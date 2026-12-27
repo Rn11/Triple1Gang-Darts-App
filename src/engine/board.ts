@@ -43,7 +43,7 @@ export function dartLabel(d: Dart): string {
   if (d.x === 'hole') return `Loch ${d.n}`;
   if (d.x) return SPECIALS[d.x];
   if (d.s === 0) return 'Daneben';
-  if (d.s === 25) return d.m === 2 ? 'Bull' : '25';
+  if (d.s === 25) return d.m === 2 ? 'D25' : '25';
   return ['', '', 'D', 'T'][d.m] + d.s;
 }
 

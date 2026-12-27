@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { Delete, Sparkles } from 'lucide-preact';
+import { Delete, Lock, Sparkles } from 'lucide-preact';
 import { RING, type Dart, type Mult } from '../engine/board';
 import type { PadLayout } from '../store';
 import { buzz } from '../native';
@@ -21,12 +21,15 @@ interface Props {
   onDart: (d: Dart) => void;
   onSpecial?: () => void;
   onUndo?: () => void;
+  /** Verbleibende Darts der Aufnahme: Triple + Daneben trägt sie alle als Fehlwürfe ein */
+  blanks?: number;
+  onBlank?: () => void;
   disabled?: boolean;
   /** Hervorgehobene Zahlen (Cricket, Rund um die Uhr) */
   mark?: number[];
 }
 
-export function Pad({ layout, onDart, onSpecial, onUndo, disabled, mark }: Props) {
+export function Pad({ layout, onDart, onSpecial, onUndo, blanks = 0, onBlank, disabled, mark }: Props) {
   const [m, setM] = useState<Mult>(1);
   const hit = (d: Dart) => {
     if (disabled) return;
@@ -34,6 +37,15 @@ export function Pad({ layout, onDart, onSpecial, onUndo, disabled, mark }: Props
     buzz();
     onDart(d);
   };
+  const zeros = m === 3 && !!onBlank && blanks > 1;
+  const miss = () => {
+    if (!zeros) return hit({ s: 0, m: 1 });
+    if (disabled) return;
+    setM(1);
+    buzz();
+    onBlank!();
+  };
+  const bull = () => { if (m < 3) hit({ s: 25, m }); };
   const typed = useRef('');
   useLayoutEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -47,8 +59,9 @@ export function Pad({ layout, onDart, onSpecial, onUndo, disabled, mark }: Props
         typed.current = '';
         e.preventDefault();
         if (s === 50) hit({ s: 25, m: 2 });
-        else if (s === 25) hit({ s: 25, m: m === 2 ? 2 : 1 });
-        else if (s <= 20) hit({ s, m: s ? m : 1 });
+        else if (s === 25) bull();
+        else if (s === 0) miss();
+        else if (s <= 20) hit({ s, m });
       }
     };
     addEventListener('keydown', key);
@@ -75,16 +88,17 @@ export function Pad({ layout, onDart, onSpecial, onUndo, disabled, mark }: Props
       {layout !== 'board' && <>
         {mod(2, 'Double')}
         {mod(3, 'Triple')}
-        <button class="key bull1" disabled={disabled} onClick={() => hit({ s: 25, m: 1 })}>25</button>
-        <button class="key bull2" disabled={disabled} onClick={() => hit({ s: 25, m: 2 })}>Bull</button>
+        <button class={`key ${m === 2 ? 'bull2' : 'bull1'}`} disabled={disabled || m === 3} aria-label={m === 2 ? 'Double 25' : m === 3 ? '25, kein Triple möglich' : '25'} onClick={bull}>
+          {m === 3 ? <Lock size={22} /> : m === 2 && <small>D</small>}25</button>
       </>}
-      <button class="key miss" disabled={disabled} onClick={() => hit({ s: 0, m: 1 })}>Daneben</button>
+      <button class="key miss" disabled={disabled} onClick={miss}>{!zeros ? 'Daneben' : blanks === 3 ? <><b>Triple 0</b>3x daneben</> : `Rest daneben (${blanks})`}</button>
+      {layout === 'board' && onBlank && <button class="key miss" disabled={disabled || blanks < 2} onClick={() => { buzz(); onBlank(); }}>{blanks === 2 ? 'Rest daneben' : 'Triple 0'}</button>}
       {onSpecial && <button class="key spec" disabled={disabled} onClick={onSpecial}><Sparkles size={18} />Spezial</button>}
       {onUndo && <button class="key undo" aria-label="Letzte Eingabe zurücknehmen" onClick={onUndo}><Delete size={24} /></button>}
     </>
   );
   return (
-    <div class={`pad ${layout} mult${m}${onUndo ? '' : ' noundo'}`}>
+    <div class={`pad ${layout} mult${m}${onUndo ? '' : ' noundo'}${onBlank ? ' blanks' : ''}`}>
       {layout === 'board' ? <Board onPick={hit} label="Scheibe zum Antippen" />
         : (layout === 'ring' ? RING : Array.from({ length: 20 }, (_, i) => i + 1)).map(Num)}
       {rest}

@@ -97,6 +97,8 @@ export interface Leg {
 export interface Match {
   id: string;
   at: number;
+  /** Zeitpunkt der letzten Eingabe */
+  last?: number;
   /** Zeitpunkt des Endes, gesetzt sobald der Sieger bestätigt ist */
   done?: number;
   players: string[];

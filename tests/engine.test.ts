@@ -3,7 +3,7 @@ import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
 import { detect } from '../src/engine/specials';
-import { computeStats } from '../src/engine/stats';
+import { computeStats, form } from '../src/engine/stats';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
 import { DEFAULT_CONFIG, type Action, type Config, type Hero, type Match } from '../src/engine/types';
 
@@ -266,5 +266,42 @@ describe('Turnier', () => {
   it('Kampflos zählt', () => {
     const v = buildTournament(T({ players: ['a', 'b'], walkovers: { 'w1-0': 'b' } }), () => undefined);
     expect(v.champion).toBe('b');
+  });
+});
+
+describe('Feedback zur ersten Version', () => {
+  it.each([
+    ['20 T20 D20', 'Shanghai!'], ['T20 D20 20', 'Shanghai!'], ['20 D20 T20', 'Shanghai!'], ['D7 7 T7', '7er-Shanghai'],
+    ['1 1 5', 'Dartnotruf'], ['5 1 1', 'Dartnotruf'], ['1 T5 1', 'SUPER DARTNOTRUF'],
+  ])('%s = %s', (t, name) => expect(detect(ds(t))?.name).toBe(name));
+  it.each(['D1 1 5', '1 1 D5', '25 25 D25'])('%s ist nichts Besonderes', (t) => expect(detect(ds(t.replace('D25', 'BULL')))).toBeUndefined());
+
+  it('hält eine überworfene 180 getrennt fest', () => {
+    const s = computeStats([play(match({ start: 181 }), 'T20 T20 T20')], 'a');
+    expect(s.named).toEqual({ '180 (überworfen)': 1 });
+    expect([s.over[180], s.overBust[180], s.busts]).toEqual([0, 1, 1]);
+    expect(s.x01).toEqual({ points: 0, darts: 3, turns: 1 });
+  });
+  it('trennt Leerläufe beim Checken von denen beim Punkten', () => {
+    const s = computeStats([play(match({ start: 100 }), '0 0 0 1 1 1 20 20 20 1 1 1 0 0 0')], 'a');
+    expect(s.blank).toEqual({ scoring: 1, finish: 1 });
+  });
+  it('erkennt den Littler, auch über die Aufnahme hinweg', () => {
+    const l = (t: string, cfg: Partial<Config> = { start: 40 }) => computeStats([play(match(cfg), t)], 'a').littler;
+    expect(l('20 D10')).toEqual({ hit: 1, of: 1 });
+    expect(l('0 20 D10')).toEqual({ hit: 1, of: 1 });
+    expect(l('0 0 20 1 1 1 D10')).toEqual({ hit: 1, of: 1 });
+    expect(l('20 0 D10')).toEqual({ hit: 0, of: 1 });
+    expect(l('20 10 D5')).toEqual({ hit: 0, of: 1 });
+    expect(l('0 0 0 1 1 1 D20')).toEqual({ hit: 0, of: 0 });
+    expect(l('20 D10', { start: 40, out: 'single' })).toEqual({ hit: 0, of: 0 });
+    expect(l('D20 D10', { start: 60 })).toEqual({ hit: 0, of: 0 });
+  });
+  it('liefert den Verlauf der Averages in zeitlicher Reihenfolge', () => {
+    const a = { ...play(match({ start: 60 }), '20 D20'), id: 'neu', at: 9 };
+    const b = { ...play(match({ start: 40 }), 'D20'), id: 'alt', at: 2 };
+    const f = form([a, b, match({ mode: 'atc' })], ['a', 'b']);
+    expect(f.map((p) => p.match)).toEqual(['alt', 'neu']);
+    expect(f[1].avg).toEqual({ a: 90 });
   });
 });
