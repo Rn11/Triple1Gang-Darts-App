@@ -1,17 +1,13 @@
-import { useMemo, useState } from 'preact/hooks';
+import { useMemo } from 'preact/hooks';
+import { ChartLine } from 'lucide-preact';
 import { SPECIALS, type Special } from '../engine/board';
-import { average, computeStats, matchesFilter, OVER, type Best, type Filter } from '../engine/stats';
-import { MODE_NAMES, OUT_NAMES, type Mode, type OutMode } from '../engine/types';
+import { average, computeStats, form, OVER, type Best } from '../engine/stats';
 import { profile, useDb, viewOf } from '../store';
 import { Avatar, Page, day, go, num, pct, swap } from './bits';
 import { Board } from './Board';
+import { Filters, useFilters } from './Filters';
 import { describe } from './Game';
-
-const parseDay = (s: string, plus = 0) => {
-  if (!s) return;
-  const [y, m, d] = s.split('-').map(Number);
-  return new Date(y, m - 1, d + plus).getTime();
-};
+import { LineChart } from './LineChart';
 
 function Tile({ label, value, sub, best }: { label: string; value: string; sub?: string; best?: Best }) {
   const body = <><small>{label}</small><b>{value}</b>{sub && <i>{sub}</i>}</>;
@@ -20,16 +16,14 @@ function Tile({ label, value, sub, best }: { label: string; value: string; sub?:
 
 export function Statistics({ player }: { player?: string }) {
   const { matches, profiles } = useDb();
-  const [f, setF] = useState<Filter>({});
-  const [span, setSpan] = useState('all');
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
-  const range = useMemo(() => span === 'own' ? { from: parseDay(from), to: parseDay(to, 1) }
-    : span === 'all' ? {} : { from: Date.now() - Number(span) * 864e5 }, [span, from, to]);
-  const list = useMemo(() => matches.filter((m) => m.done && matchesFilter(m, { ...f, ...range }) && (!player || m.players.includes(player))), [matches, f, range, player]);
+  const { match, ...filters } = useFilters();
+  const list = useMemo(() => matches.filter((m) => m.done && match(m) && (!player || m.players.includes(player))), [matches, match, player]);
   const s = useMemo(() => computeStats(list, player, viewOf), [list, player]);
+  const points = useMemo(() => (player ? form(list, [player], 20, viewOf) : []), [list, player]);
+  const blanks = s.blank.scoring + s.blank.finish;
   const most = Math.max(1, ...Object.values(s.fields).flat());
   const x = s.x01.turns > 0;
+  const overBust = OVER.some((n) => s.overBust[n] > 0);
   const q = (n: number, of: number) => pct({ hit: n, of });
   const totals = Object.entries(s.fields).map(([n, c]) => ({ n: Number(n), c, sum: c[0] + c[1] + c[2] })).sort((a, b) => b.sum - a.sum);
   return (
@@ -38,13 +32,8 @@ export function Statistics({ player }: { player?: string }) {
         <button role="radio" aria-checked={!player} onClick={() => swap('stats')}>Gesamt</button>
         {profiles.filter((p) => !p.gone || p.id === player).map((p) => <button key={p.id} role="radio" aria-checked={p.id === player} onClick={() => swap('stats-' + p.id)}><Avatar id={p.id} size={28} />{p.name}</button>)}
       </div>
-      <div class="filters">
-        <label>Modus<select value={f.mode ?? ''} onChange={(e) => setF({ ...f, mode: (e.currentTarget.value || undefined) as Mode, out: undefined })}><option value="">Alle</option>{Object.entries(MODE_NAMES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
-        {f.mode === 'x01' && <label>Check-out<select value={f.out ?? ''} onChange={(e) => setF({ ...f, out: (e.currentTarget.value || undefined) as OutMode })}><option value="">Alle</option>{Object.entries(OUT_NAMES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
-        <label>Art<select value={f.tour ?? ''} onChange={(e) => setF({ ...f, tour: (e.currentTarget.value || undefined) as Filter['tour'] })}><option value="">Alle Spiele</option><option value="only">Nur Turniere</option><option value="none">Ohne Turniere</option></select></label>
-        <label>Zeitraum<select value={span} onChange={(e) => setSpan(e.currentTarget.value)}><option value="all">Insgesamt</option><option value="7">7 Tage</option><option value="30">30 Tage</option><option value="365">1 Jahr</option><option value="own">Eigener</option></select></label>
-        {span === 'own' && <><label>Von<input type="date" value={from} onChange={(e) => setFrom(e.currentTarget.value)} /></label><label>Bis<input type="date" value={to} onChange={(e) => setTo(e.currentTarget.value)} /></label></>}
-      </div>
+      {profiles.filter((p) => !p.gone).length > 1 && <button onClick={() => go('compare')}><ChartLine size={20} />Spieler vergleichen</button>}
+      <Filters {...filters} />
       {!list.length ? <p class="empty">{matches.some((m) => m.done) ? 'Keine Matches mit diesen Filtern.' : 'Sobald ein Match beendet ist, erscheinen hier die Zahlen dazu.'}</p> : <>
         <section><h2>Bilanz</h2><div class="tiles">
           {player ? <>
@@ -53,6 +42,7 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Legs gewonnen" value={pct(s.legs)} sub={`${s.legs.hit} von ${s.legs.of}`} />
           </> : <><Tile label="Matches" value={String(list.length)} /><Tile label="Sätze" value={String(s.sets.hit)} /><Tile label="Legs" value={String(s.legs.hit)} /></>}
           <Tile label="Darts geworfen" value={s.darts.toLocaleString('de-DE')} sub={`${q(s.misses, s.darts)} ohne Punkte`} />
+          <Tile label="Triple 0 (drei Fehlwürfe)" value={String(blanks)} sub={x ? `davon ${s.blank.finish} beim Checken` : `${q(blanks, s.fullTurns)} der Aufnahmen`} />
         </div></section>
         {x && <>
           <section><h2>Averages (X01)</h2><div class="tiles">
@@ -63,8 +53,9 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Bester Satz" value={num(s.bestSet?.value, 2)} sub={`im Schnitt ${num(s.avgSet, 2)}`} best={s.bestSet} />
             <Tile label="Bestes gewonnenes Leg" value={num(s.bestLeg?.value, 2)} sub={`im Schnitt ${num(s.avgLeg, 2)}`} best={s.bestLeg} />
           </div></section>
+          {player && points.length > 1 && <section><h2>Average im Verlauf (X01)</h2><LineChart points={points} series={[{ id: player, color: 'var(--s1)' }]} /></section>}
           <section><h2>Hohe Aufnahmen</h2><table class="data bars"><tbody>
-            {OVER.map((n) => <tr key={n}><th scope="row">{n === 180 ? '180' : `${n}+`}</th><td class="bar"><i style={{ width: `${(100 * s.over[n]) / s.x01.turns}%` }} /></td><td>{s.over[n]}</td><td>{q(s.over[n], s.x01.turns)}</td></tr>)}
+            {OVER.map((n) => <tr key={n}><th scope="row">{n === 180 ? '180' : `${n}+`}</th><td class="bar"><i style={{ width: `${(100 * s.over[n]) / s.x01.turns}%` }} /></td><td>{s.over[n]}</td><td>{q(s.over[n], s.x01.turns)}</td>{overBust && <td>{s.overBust[n] > 0 && `+${s.overBust[n]} überworfen`}</td>}</tr>)}
           </tbody></table></section>
           <section><h2>Check-out</h2><div class="tiles">
             <Tile label="Check-out-Quote" value={pct(s.checkout)} sub={`${s.checkout.hit} von ${s.checkout.of} Darts`} />
@@ -73,7 +64,7 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Gelegt" value={pct(s.setup)} sub={`${s.setup.hit} von ${s.setup.of}`} />
             <Tile label="Korrigiert" value={pct(s.fix)} sub={`${s.fix.hit} von ${s.fix.of}`} />
             <Tile label="Überworfen" value={q(s.busts, s.x01.turns)} sub={`${s.busts} Aufnahmen`} />
-          </div><p class="hint">Gelegt: Aufnahme ab höchstens 170 Rest, nach der ein Finish mit einem Dart steht. Korrigiert: Finish verfehlt, aber in derselben Aufnahme wieder eines gestellt oder gecheckt.</p></section>
+          </div><p class="hint">Gelegt: Aufnahme ab höchstens 170 Rest, nach der ein Finish mit einem Dart steht. Triple 0 beim Checken: Der Spieler stand schon auf einem Finish mit einem Dart. Korrigiert: Finish verfehlt, aber in derselben Aufnahme wieder eines gestellt oder gecheckt.</p></section>
         </>}
         {s.mpr.rounds > 0 && <section><h2>Cricket</h2><div class="tiles"><Tile label="Marks pro Runde" value={num(s.mpr.marks / s.mpr.rounds, 2)} /></div></section>}
         <section><h2>Felder</h2><div class="split">
@@ -86,8 +77,9 @@ export function Statistics({ player }: { player?: string }) {
             {totals.map(({ n, c, sum }) => <tr key={n}><th scope="row">{n === 25 ? 'Bull' : n}</th><td>{c[0]}</td><td>{c[1]}</td><td>{n === 25 ? '' : c[2]}</td><td>{q(sum, s.darts)}</td><td>{num((n * (c[0] + 2 * c[1] + 3 * c[2])) / sum)}</td></tr>)}
           </tbody></table></details></section>
         <section><h2>Spezielle Würfe</h2>
-          {!Object.keys(s.named).length && !Object.keys(s.specials).length ? <p class="hint">Noch keine Chips, Tonnen oder Abpraller.</p>
+          {!Object.keys(s.named).length && !Object.keys(s.specials).length && !s.littler.of ? <p class="hint">Noch keine Chips, Tonnen oder Abpraller.</p>
             : <table class="data"><tbody>
+              {s.littler.of > 0 && <tr><th scope="row">Littler (Tops verfehlt, sofort D10)</th><td>{s.littler.hit}</td><td>von {s.littler.of} Versuchen</td></tr>}
               {Object.entries(s.named).sort((a, b) => b[1] - a[1]).map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.fullTurns)} der Aufnahmen</td></tr>)}
               {(Object.entries(s.specials) as [Special, number][]).sort((a, b) => b[1] - a[1]).map(([n, c]) => <tr key={n}><th scope="row">{SPECIALS[n]}{n === 'hole' && ` (${Object.entries(s.holes).map(([h, k]) => (k > 1 ? `${h} ${k}x` : h)).join(', ')})`}</th><td>{c}</td><td>{q(c, s.darts)} der Darts</td></tr>)}
             </tbody></table>}</section>

@@ -4,13 +4,13 @@ import { SPECIALS, dartLabel, points, type Dart, type Special } from '../engine/
 import { checkouts } from '../engine/checkout';
 import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
-import { CRICKET, addAction, canUndo, isHole8Check, newLeg, nextOrder, outFor, replaceDart, undo, type LegResult, type MatchView } from '../engine/match';
-import { detect } from '../engine/specials';
+import { CRICKET, addAction, canUndo, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, undo, type LegResult, type MatchView } from '../engine/match';
+import { detectTurn, isBlank, littler } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type RedoVia } from '../engine/types';
 import { db, profile, remove, save, useDb, viewOf } from '../store';
 import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
-import { celebrate, dartEffect } from './effects';
+import { blankEffect, celebrate, dartEffect } from './effects';
 import { Pad } from './Pad';
 import { BullSheet, startMatch } from './Setup';
 
@@ -18,6 +18,17 @@ export const describe = (m: Match) => {
   const c = m.cfg;
   const what = c.mode === 'x01' ? `${c.start} ${OUT_NAMES[c.out]}` : MODE_NAMES[c.mode];
   return `${what}, ${c.sets > 1 ? `${c.sets} Gewinnsätze à ` : ''}${c.legs} ${c.legs === 1 ? 'Gewinnleg' : 'Gewinnlegs'}`;
+};
+
+/** Stand eines laufenden Matches in einer Zeile, für die Liste der gespeicherten Spiele. */
+export const standing = (m: Match) => {
+  const v = viewOf(m);
+  const many = m.cfg.legs > 1 || m.cfg.sets > 1;
+  return m.legs[0].order.map((p) => {
+    const n = v.leg.score[p];
+    const now = m.cfg.mode === 'atc' ? (n > 20 ? 'Bull' : n) : m.cfg.mode === 'killer' ? `${n} Leben` : n;
+    return `${profile(p).name} ${now}${many ? ` (${m.cfg.sets > 1 ? `${v.sets[p]}:` : ''}${v.setLegs[p]})` : ''}`;
+  }).join(', ');
 };
 
 const REDO: Record<RedoVia, string> = {
@@ -260,6 +271,13 @@ export function Game({ id }: { id: string }) {
   const [hole, setHole] = useState<Dart>();
   const [bull, setBull] = useState(false);
   const [quit, setQuit] = useState(false);
+  /** Der Effekt des Siegwurfs läuft noch, das Ergebnisfenster wartet so lange */
+  const [hold, setHold] = useState(false);
+  useEffect(() => {
+    if (!hold) return;
+    const t = setTimeout(() => setHold(false), 2600);
+    return () => clearTimeout(t);
+  }, [hold]);
   if (!m) return <Page title="Spiel"><p class="empty">Dieses Match gibt es nicht mehr.</p></Page>;
   const v = viewOf(m);
   if (m.done && v.winner) return <Finished m={m} v={v} />;
@@ -267,27 +285,38 @@ export function Game({ id }: { id: string }) {
   const order = m.legs[m.legs.length - 1].order;
   const { mode } = m.cfg;
   const pg = leg.pg?.turn;
+  const last = leg.turns[leg.turns.length - 1];
 
-  const act = (a: Action) => {
-    const next = addAction(m, a, v);
+  const keep = (x: Match) => save('matches', { ...x, last: Date.now() });
+  const act = (...list: Action[]) => {
+    const next = list.reduce((x, a) => addAction(x, a), m);
     if (next === m) return;
-    const nv = viewOf(next);
-    const before = leg.turns.length - (leg.turns[leg.turns.length - 1]?.open ? 1 : 0);
-    const t = nv.leg.turns[before];
-    save('matches', next);
-    if (!isDart(a)) return;
-    const hit = t && t.darts.length === 3 ? detect(t.darts) : undefined;
-    if (hit) celebrate(hit);
+    const nl = replay(next).leg;
+    const p = leg.current;
+    const open = leg.turns[leg.turns.length - 1]?.open;
+    const at = leg.turns.length - (open ? 1 : 0);
+    const thrown = open ? leg.turns[at].darts.length : 0;
+    const t = nl.turns[at];
+    keep(next);
+    const a = list[list.length - 1];
+    if (!t || !isDart(a)) return;
+    const mine = nl.turns.filter((x) => x.p === p);
+    const lit = mode === 'x01' ? t.darts.slice(thrown).map((_, i) => littler(mine, mine.length - 1, thrown + i, outFor(m.cfg, p))).find(Boolean) : undefined;
+    const named = detectTurn(t);
+    if (nl.winner && (lit || named) && db.settings.effects) setHold(true);
+    if (lit === 'hit') celebrate({ kind: 'Littler', name: 'Gelittlert!' });
+    else if (lit) celebrate({ kind: 'Kein Littler', name: 'HIER WIRD NICHT GELITTLERT!!1' });
+    else if (named) celebrate(named);
     else if (a.x) dartEffect(a.x);
+    else if (isBlank(t)) blankEffect();
   };
   const dart = (d: Dart) => {
     if (isHole8Check(m.cfg, leg, d)) setHole(d);
     else act(d);
   };
-  const back1 = () => { if (canUndo(m)) save('matches', undo(m)); };
-  const nextLeg = (o: string[]) => { setBull(false); save('matches', { ...m, legs: [...m.legs, newLeg(m.cfg, o)] }); };
+  const back1 = () => { if (canUndo(m)) keep(undo(m)); };
+  const nextLeg = (o: string[]) => { setBull(false); keep({ ...m, legs: [...m.legs, newLeg(m.cfg, o)] }); };
 
-  const last = leg.turns[leg.turns.length - 1];
   const turn = last?.open || (leg.winner && last) ? last : undefined;
   const slots = pg?.setups.includes('one') ? 1 : pg && (turn?.darts.length ?? 0) >= 3 && !pg.finished ? 4 : Math.max(3, turn?.darts.length ?? 0);
   const left = slots - (turn?.darts.length ?? 0);
@@ -301,7 +330,7 @@ export function Game({ id }: { id: string }) {
   return (
     <div class={`game ${mode}`}>
       <header class="bar">
-        <button class="icon" aria-label="Spiel verlassen" onClick={() => setQuit(true)}><ArrowLeft /></button>
+        <button class="icon" aria-label="Spiel unterbrechen" onClick={() => setQuit(true)}><ArrowLeft /></button>
         <h1>{mode === 'x01' ? `${m.cfg.start} ${OUT_NAMES[m.cfg.out]}` : MODE_NAMES[mode]}<small>{m.cfg.sets > 1 && `Satz ${setNo}, `}Leg {legNo}</small></h1>
         <button class="icon" aria-label="Alle Würfe ansehen und korrigieren" onClick={() => setLog(true)}><ListOrdered /></button>
       </header>
@@ -323,10 +352,11 @@ export function Game({ id }: { id: string }) {
             : last && !last.open && last.notes.length ? last.notes.join('. ') : `${profile(leg.current).name} wirft`}
         </p>}
         {pg && <Skills leg={leg} act={act} />}
-        <Pad layout={db.settings.pad} onDart={dart} onSpecial={() => setSpecial(true)} onUndo={back1} disabled={!!leg.winner || !!pg?.finished} mark={mark} />
+        <Pad layout={db.settings.pad} onDart={dart} onSpecial={() => setSpecial(true)} onUndo={back1}
+          blanks={left} onBlank={() => act(...Array.from({ length: left }, () => ({ s: 0, m: 1 as const })))} disabled={!!leg.winner || !!pg?.finished} mark={mark} />
       </div>
 
-      {leg.winner && !log && !bull && <Sheet title={v.winner ? `${profile(leg.winner).name} gewinnt das Match` : `Leg für ${profile(leg.winner).name}`} onClose={() => undefined} must>
+      {leg.winner && !hold && !log && !bull && <Sheet title={v.winner ? `${profile(leg.winner).name} gewinnt das Match` : `Leg für ${profile(leg.winner).name}`} onClose={() => undefined} must>
         {mode === 'x01' && last && <p>{last.before} gecheckt mit {last.darts.map(dartLabel).join(' ')}.</p>}
         {v.winner ? <Summary m={m} v={v} /> : <p>Stand: {order.map((p) => `${profile(p).name} ${m.cfg.sets > 1 ? v.sets[p] + ':' : ''}${v.setLegs[p]}`).join(', ')}</p>}
         {v.winner ? <button class="primary" onClick={() => save('matches', { ...m, done: Date.now() })}>Match beenden</button>
@@ -337,10 +367,10 @@ export function Game({ id }: { id: string }) {
       {special && <SpecialSheet onClose={() => setSpecial(false)} onPick={(d) => { setSpecial(false); dart(d); }} />}
       {hole && <HoleCheck onNo={() => { act(hole); setHole(undefined); }} onYes={() => { act({ ...hole, c: 1 }); setHole(undefined); }} />}
       {log && <Log m={m} v={v} onClose={() => setLog(false)} />}
-      {quit && <Sheet title="Spiel verlassen" onClose={() => setQuit(false)}>
-        <p>Der Stand ist gespeichert. Du kannst später im Menü weiterspielen.</p>
-        <button class="primary" onClick={() => swap(m.tour ? 'tour-' + m.tour.id : 'home')}>Später weiterspielen</button>
-        <button class="quiet danger" onClick={() => { remove('matches', m.id); swap(m.tour ? 'tour-' + m.tour.id : 'home'); }}>Match verwerfen, ohne Statistik</button>
+      {quit && <Sheet title="Spiel unterbrechen" onClose={() => setQuit(false)}>
+        <p>Jeder Dart ist schon gespeichert, auch wenn die App geschlossen wird. Weiter geht es im Menü unter „Weiterspielen“.</p>
+        <button class="primary" onClick={() => swap(m.tour ? 'tour-' + m.tour.id : 'home')}>Speichern und später fortsetzen</button>
+        <button class="quiet danger" onClick={() => { remove('matches', m.id); swap(m.tour ? 'tour-' + m.tour.id : 'home'); }}>Match löschen, ohne Statistik</button>
       </Sheet>}
     </div>
   );

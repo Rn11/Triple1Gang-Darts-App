@@ -1,6 +1,6 @@
-import { type Special } from './board';
+import { points, type Special } from './board';
 import { oneDartFinish } from './checkout';
-import { detect } from './specials';
+import { detectTurn, isBlank, littler } from './specials';
 import { outFor, replay, type MatchView } from './match';
 import type { Match, Mode, OutMode } from './types';
 
@@ -41,6 +41,11 @@ export interface Stats {
   bestTurn?: Best;
   /** Aufnahmen ab Punktzahl */
   over: Record<number, number>;
+  /** Dasselbe für überworfene Aufnahmen, mit den geworfenen Punkten */
+  overBust: Record<number, number>;
+  /** Triple 0: drei Darts ohne Treffer, getrennt nach „stand auf einem Ein-Dart-Finish“ */
+  blank: { scoring: number; finish: number };
+  littler: Rate;
   checkout: Rate;
   setup: Rate;
   fix: Rate;
@@ -52,7 +57,6 @@ export interface Stats {
   specials: Partial<Record<Special, number>>;
   holes: Record<number, number>;
   named: Record<string, number>;
-  namedKinds: Record<string, number>;
   /** Vollständige Aufnahmen aller Modi */
   fullTurns: number;
   mpr: { marks: number; rounds: number };
@@ -66,8 +70,9 @@ export const emptyStats = (): Stats => ({
   x01: { points: 0, darts: 0, turns: 0 },
   first3: { points: 0, darts: 0 }, first9: { points: 0, darts: 0 },
   over: Object.fromEntries(OVER.map((n) => [n, 0])),
+  overBust: Object.fromEntries(OVER.map((n) => [n, 0])), blank: { scoring: 0, finish: 0 }, littler: rate(),
   checkout: rate(), setup: rate(), fix: rate(),
-  busts: 0, darts: 0, misses: 0, fields: {}, specials: {}, holes: {}, named: {}, namedKinds: {}, fullTurns: 0,
+  busts: 0, darts: 0, misses: 0, fields: {}, specials: {}, holes: {}, named: {}, fullTurns: 0,
   mpr: { marks: 0, rounds: 0 },
 });
 
@@ -118,11 +123,9 @@ export function computeStats(matches: Match[], player?: string, view: (m: Match)
           });
           if (t.darts.length === 3) {
             s.fullTurns++;
-            const n = detect(t.darts);
-            if (n) {
-              s.named[n.name] = (s.named[n.name] ?? 0) + 1;
-              s.namedKinds[n.kind] = (s.namedKinds[n.kind] ?? 0) + 1;
-            }
+            const n = detectTurn(t);
+            if (n) s.named[n.name] = (s.named[n.name] ?? 0) + 1;
+            if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && oneDartFinish(t.before, out) ? 'finish' : 'scoring']++;
           }
           if (m.cfg.mode === 'cricket') {
             s.mpr.marks += t.scored;
@@ -138,9 +141,15 @@ export function computeStats(matches: Match[], player?: string, view: (m: Match)
           if (t.bust) s.busts++;
           if (ti < 1) { s.first3.points += t.scored; s.first3.darts += darts; }
           if (ti < 3) { s.first9.points += t.scored; s.first9.darts += darts; }
-          for (const n of OVER) if (t.scored >= n) s.over[n]++;
+          const thrown = t.bust ? t.darts.reduce((a, d) => a + points(d), 0) : t.scored;
+          for (const n of OVER) if (thrown >= n) (t.bust ? s.overBust : s.over)[n]++;
           s.bestTurn = top(s.bestTurn, t.scored, m);
           t.darts.forEach((d, i) => {
+            const l = littler(turns, ti, i, out);
+            if (l) {
+              s.littler.of++;
+              if (l === 'hit') s.littler.hit++;
+            }
             const hole = d.c;
             if (!oneDartFinish(t.rests[i], out) && !hole) return;
             const last = i === t.darts.length - 1;
@@ -188,3 +197,31 @@ export function computeStats(matches: Match[], player?: string, view: (m: Match)
 }
 
 export const average = avg3;
+
+export interface FormPoint {
+  match: string;
+  at: number;
+  /** 3-Dart-Average je Spieler, der in diesem Match X01 geworfen hat */
+  avg: Record<string, number>;
+}
+
+/** Averages der letzten X01-Matches, ältestes zuerst. */
+export function form(matches: Match[], players: string[], limit = 20, view: (m: Match) => MatchView = replay): FormPoint[] {
+  return matches
+    .filter((m) => m.cfg.mode === 'x01' && players.some((p) => m.players.includes(p)))
+    .sort((a, b) => a.at - b.at)
+    .slice(-limit)
+    .map((m) => {
+      const avg: Record<string, number> = {};
+      for (const p of players) {
+        if (!m.players.includes(p)) continue;
+        const sum = { points: 0, darts: 0 };
+        for (const l of view(m).legs) for (const t of l.turns) if (t.p === p) {
+          sum.points += t.scored;
+          sum.darts += t.bust ? 3 : t.darts.length;
+        }
+        if (sum.darts) avg[p] = avg3(sum);
+      }
+      return { match: m.id, at: m.at, avg };
+    });
+}

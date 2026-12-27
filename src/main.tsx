@@ -6,22 +6,24 @@ import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { ChartColumn, ChevronRight, Play, Settings, Trophy, Users } from 'lucide-preact';
+import { ChartColumn, ChevronRight, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
 import { modern, setupNative } from './native';
-import { load, profile, useDb } from './store';
+import { load, useDb } from './store';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
 import { Effects } from './ui/effects';
-import { Game, describe } from './ui/Game';
+import { Game, standing } from './ui/Game';
 import { Options } from './ui/Options';
 import { Profiles } from './ui/Profiles';
+import { Saved, openMatches } from './ui/Saved';
 import { Setup } from './ui/Setup';
+import { Compare } from './ui/Compare';
 import { Statistics } from './ui/Stats';
 import { NewTournament, TournamentPage, Tournaments } from './ui/Tournaments';
 
 function Home() {
   const { matches, persistent } = useDb();
-  const open = matches.filter((m) => !m.done).sort((a, b) => b.at - a.at);
+  const open = openMatches(matches);
   return (
     <div class="home">
       <div class="art" aria-hidden="true"><Board /></div>
@@ -29,8 +31,9 @@ function Home() {
         <h1>TRIPLE 1 GANG<span>Darts App</span></h1>
         {!persistent && <p class="error" role="alert">Dieses Gerät erlaubt gerade kein Speichern. Matches gehen beim Schließen verloren.</p>}
         <nav>
-          <button class="primary" onClick={() => go('play')}><Play />Spielen</button>
-          {open.slice(0, 3).map((m) => <button key={m.id} class="resume" onClick={() => go('game-' + m.id)}><span>Weiterspielen: {m.players.map((p) => profile(p).name).join(', ')}<small>{describe(m)}</small></span><ChevronRight /></button>)}
+          {open[0] && <button class="primary resume" onClick={() => go('game-' + open[0].id)}><span>Weiterspielen<small>{standing(open[0])}</small></span><ChevronRight /></button>}
+          <button class={open[0] ? '' : 'primary'} onClick={() => go('play')}><Play />{open[0] ? 'Neues Spiel' : 'Spielen'}</button>
+          {open.length > 1 && <button onClick={() => go('saved')}><Save />Gespeicherte Spiele ({open.length})</button>}
           <button onClick={() => go('tours')}><Trophy />Turniere</button>
           <button onClick={() => go('profiles')}><Users />Spielerprofile</button>
           <button onClick={() => go('stats')}><ChartColumn />Statistiken</button>
@@ -58,6 +61,7 @@ function App() {
   const [page, id] = hash.split('-');
   const view = {
     play: () => <Setup />, game: () => <Game key={id} id={id} />, profiles: () => <Profiles />, stats: () => <Statistics player={id} />,
+    saved: () => <Saved />, compare: () => <Compare />,
     options: () => <Options />, tours: () => <Tournaments />, newtour: () => <NewTournament />, tour: () => <TournamentPage id={id} />,
   }[page];
   return <>{view ? view() : <Home />}<Effects /></>;

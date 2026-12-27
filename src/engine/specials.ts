@@ -1,8 +1,9 @@
 import type { Dart, Mult } from './board';
+import type { OutMode, TurnView } from './types';
 
 export interface SpecialTurn {
   /** Gruppe für die Statistik */
-  kind: 'Chips' | 'Flips' | 'Zwiebelringe' | 'Leere Tüte' | 'Tonne' | 'Jackpot' | '180';
+  kind: 'Chips' | 'Flips' | 'Zwiebelringe' | 'Leere Tüte' | 'Tonne' | 'Jackpot' | '180' | 'Shanghai' | 'Notruf' | 'Super-Notruf' | 'Littler' | 'Kein Littler';
   name: string;
 }
 
@@ -25,8 +26,13 @@ export function detect(darts: Dart[]): SpecialTurn | undefined {
     const ms = f.map((d) => d.m).join('');
     if (n === 20 && ms === '333') return { kind: '180', name: '180!' };
     if (n === 7 && ms === '111') return { kind: 'Jackpot', name: 'Jackpot!' };
+    if (n <= 20 && ms === '321') return { kind: 'Shanghai', name: n === 20 ? 'Shanghai!' : `${n}er-Shanghai` };
     if (n <= 20 && ms === '311') return { kind: 'Tonne', name: TONS[n] ?? `${n}er-Tonne` };
     return;
+  }
+  if (nums === '5,1,1' && f[1].m === 1 && f[2].m === 1) {
+    if (f[0].m === 1) return { kind: 'Notruf', name: 'Dartnotruf' };
+    if (f[0].m === 3) return { kind: 'Super-Notruf', name: 'SUPER DARTNOTRUF' };
   }
   if (nums === '5,1,0') return { kind: 'Leere Tüte', name: 'Leere Chips-Tüte' };
   if (nums === '7,3,0') return { kind: 'Leere Tüte', name: 'Leere Flips-Tüte' };
@@ -47,4 +53,28 @@ export function detect(darts: Dart[]): SpecialTurn | undefined {
       return { kind, name: size + kind + drink + extra };
     }
   return;
+}
+
+/** Wie detect, kennzeichnet aber überworfene Aufnahmen: „180 (überworfen)“ */
+export function detectTurn(t: Pick<TurnView, 'darts' | 'bust'>): SpecialTurn | undefined {
+  const n = detect(t.darts);
+  return n && t.bust ? { ...n, name: `${n.name.replace(/!$/, '')} (überworfen)` } : n;
+}
+
+/** Triple 0: drei Darts, keiner trifft ein Feld. */
+export const isBlank = (t: Pick<TurnView, 'darts' | 'won'>) => t.darts.length === 3 && !t.won && t.darts.every((d) => d.x || !d.s);
+
+/**
+ * Littler: bei 40 Rest die Tops knapp verfehlt (Single 20) und gleich der nächste Dart trifft die D10.
+ * `turns` sind die Aufnahmen eines Spielers in einem Leg, auch über den Aufnahmewechsel hinweg.
+ */
+export function littler(turns: TurnView[], ti: number, i: number, out: OutMode): 'hit' | 'miss' | undefined {
+  const t = turns[ti];
+  if (out === 'single' || t.rests[i] !== 20) return;
+  const from = i ? t : turns[ti - 1];
+  const k = i ? i - 1 : (from?.darts.length ?? 0) - 1;
+  const prev = from?.darts[k];
+  if (!prev || (!i && from.bust) || prev.x || prev.s !== 20 || prev.m !== 1 || from.rests[k] !== 40) return;
+  const d = t.darts[i];
+  return !d.x && d.s === 10 && d.m === 2 ? 'hit' : 'miss';
 }

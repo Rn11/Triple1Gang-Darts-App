@@ -47,6 +47,8 @@ const noise = (at: number, len: number, freq: number, vol = 0.5) => {
 };
 
 const crunch = () => [0, 0.09, 0.2, 0.27, 0.42].forEach((t) => noise(t, 0.09, 2500 + Math.random() * 2500, 0.9));
+/** Martinshorn: a und d im Wechsel */
+const siren = (n: number) => Array.from({ length: n * 2 }, (_, i) => tone(i % 2 ? 587 : 440, i * 0.27, 0.27, 'square', 0.1));
 const SOUNDS: Record<SpecialTurn['kind'], () => void> = {
   Chips: crunch,
   Flips: () => [0, 0.14, 0.3].forEach((t) => noise(t, 0.12, 1100, 0.9)),
@@ -54,6 +56,11 @@ const SOUNDS: Record<SpecialTurn['kind'], () => void> = {
   'Leere Tüte': () => { noise(0, 0.5, 5000, 0.4); [392, 370, 349, 262].forEach((f, i) => tone(f, 0.4 + i * 0.22, i === 3 ? 0.7 : 0.2, 'sawtooth', 0.1)); },
   Tonne: () => { tone(110, 0, 0.7, 'sine', 0.8, 35); noise(0, 0.25, 300, 1); tone(82, 0.35, 0.6, 'sine', 0.5, 35); },
   Jackpot: () => Array.from({ length: 14 }, (_, i) => tone([988, 1319, 1568][i % 3], i * 0.07, 0.18, 'square', 0.08)),
+  Shanghai: () => { tone(98, 0, 1.6, 'sine', 0.7, 92); noise(0, 0.6, 900, 0.5); [587, 659, 784, 880, 1175].forEach((f, i) => tone(f, 0.35 + i * 0.1, 0.25)); },
+  Notruf: () => siren(3),
+  'Super-Notruf': () => { siren(5); tone(70, 0, 2.6, 'sawtooth', 0.12, 140); },
+  Littler: () => { [392, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, i === 6 ? 0.9 : 0.16, 'square', 0.12)); noise(0.75, 0.9, 1800, 0.4); },
+  'Kein Littler': () => { noise(0.28, 0.2, 250, 1); [233, 220, 208, 196].forEach((f, i) => tone(f, 0.4 + i * 0.28, i === 3 ? 0.9 : 0.26, 'sawtooth', 0.14, i === 3 ? 150 : f)); },
   '180': () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, i === 3 ? 0.8 : 0.18, 'square', 0.12)),
 };
 const DART_SOUNDS: Record<Special, () => void> = {
@@ -75,6 +82,10 @@ const say = (t: string) => {
   } catch { /* Sprachausgabe gibt es nicht überall */ }
 };
 
+const BLUE = <><path d="M8 26V16a10 10 0 0 1 20 0v10Z" fill="#2f7bff" /><path d="M13 22v-6a5 5 0 0 1 4-5" stroke="#cfe2ff" stroke-width="2.5" fill="none" /><path d="M4 27h28v5H4Z" fill="#3a3632" /></>;
+const LOOK: Partial<Record<SpecialTurn['kind'], string>> = {
+  Shanghai: 'shanghai', Notruf: 'notruf', 'Super-Notruf': 'notruf super', Littler: 'littler', 'Kein Littler': 'nope',
+};
 const SHAPES: Record<string, preact.JSX.Element> = {
   Chips: <><path d="M4 22C2 10 16 2 27 6s9 18-2 23S6 32 4 22Z" fill="#eebc4a" /><path d="M9 21c1-7 8-11 15-9" stroke="#c48a22" stroke-width="2" fill="none" /></>,
   Flips: <path d="M6 24c-5-7 1-13 7-12 1-8 12-9 13-1 8 0 9 10 2 12-2 8-11 7-13 3-3 2-7 1-9-2Z" fill="#e3a860" stroke="#b97830" stroke-width="1.5" />,
@@ -82,6 +93,11 @@ const SHAPES: Record<string, preact.JSX.Element> = {
   'Leere Tüte': <><path d="M8 5h20l-2 26H10Z" fill="#c8362e" /><path d="M8 5l4 4 3-4 3 4 3-4 3 4 4-4" fill="#e8d9b5" /><circle cx="18" cy="20" r="5" fill="#e8d9b5" /></>,
   Tonne: <><path d="M9 4h18c4 9 4 19 0 28H9C5 23 5 13 9 4Z" fill="#9b6236" /><path d="M7 11h22M7 25h22" stroke="#3a3632" stroke-width="3" /></>,
   Jackpot: <><circle cx="18" cy="18" r="14" fill="#e6b93c" /><text x="18" y="25" text-anchor="middle" font-size="20" font-weight="700" fill="#8d6411">7</text></>,
+  Shanghai: <><path d="M18 1v5M18 30v5" stroke="#ffe08a" stroke-width="2" /><ellipse cx="18" cy="18" rx="14" ry="11" fill="#d5301f" /><path d="M12 8q-5 10 0 20M24 8q5 10 0 20M18 7v22" stroke="#ffb347" stroke-width="1.5" fill="none" /><path d="M12 6h12M12 30h12" stroke="#ffe08a" stroke-width="3" /></>,
+  Notruf: BLUE,
+  'Super-Notruf': BLUE,
+  Littler: <><path d="M5 14c4-9 22-9 26 0l-11 19h-4Z" fill="#e3b06a" /><path d="M7 13c5-6 17-6 22 0-5 5-17 5-22 0Z" fill="#8a4a24" /><path d="M9 13q3-5 6-1t6-1 6 1" stroke="#5fa83a" stroke-width="3" fill="none" /><circle cx="13" cy="10" r="2" fill="#d8392b" /><circle cx="22" cy="9" r="2" fill="#d8392b" /></>,
+  'Kein Littler': <path d="M7 7l22 22M29 7L7 29" stroke="#c8362e" stroke-width="8" stroke-linecap="round" />,
   '180': <path d="M18 3l4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1Z" fill="#c8362e" />,
 };
 
@@ -98,19 +114,26 @@ export function dartEffect(x: Special) {
   if (db.settings.sound) DART_SOUNDS[x]();
 }
 
+/** Triple 0: kurz und klein, das kommt oft vor */
+export function blankEffect() {
+  if (db.settings.effects) show({ key: Date.now(), title: 'Triple 0' });
+  if (db.settings.sound) [330, 262, 196].forEach((f, i) => tone(f, i * 0.13, 0.16, 'sine', 0.25));
+}
+
 export function Effects() {
   const [s, set] = useState<Show>();
   show = set;
   useEffect(() => {
     if (!s) return;
-    const t = setTimeout(() => set(undefined), s.kind ? 2600 : 1100);
+    const t = setTimeout(() => set(undefined), s.kind ? (LOOK[s.kind] ? 3200 : 2600) : 1100);
     return () => clearTimeout(t);
   }, [s]);
   if (!s) return null;
   return (
-    <div class={'fx' + (s.kind ? '' : ' small')} key={s.key} role="status">
+    <div class={`fx ${s.kind ? LOOK[s.kind] ?? '' : 'small'}`} key={s.key} role="status">
+      {modern && (s.kind === 'Shanghai' || s.kind === 'Littler') && <svg class="beam" viewBox="-100 -100 200 200">{Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 0L-16 -100H16Z" transform={`rotate(${i * 36})`} />)}</svg>}
       {s.kind && Array.from({ length: modern ? 44 : 14 }, (_, i) => (
-        <svg key={i} viewBox="0 0 36 36" style={{
+        <svg key={i} class="bit" viewBox="0 0 36 36" style={{
           left: `${(i * 37) % 100}%`, width: 34 + ((i * 13) % 40), animationDelay: `${((i * 29) % 90) / 100}s`,
           '--spin': `${((i * 97) % 720) - 360}deg`,
         }}>{SHAPES[s.kind!]}</svg>
