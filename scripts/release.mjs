@@ -51,4 +51,5 @@ if (!buildOnly) {
   const notes = `release-notes/${version}.md`;
   execFileSync('gh', ['release', 'create', tag, apk, html, '--repo', 'Rn11/Triple1Gang-Darts-App', '--target', read('git rev-parse HEAD'), '--title', `TRIPLE 1 GANG Darts App ${version}`, ...(existsSync(notes) ? ['--notes-file', notes] : ['--generate-notes'])], { stdio: 'inherit' });
 }
+if (!buildOnly) run('node scripts/web.mjs');
 console.log(`Fertig: ${apk}`);

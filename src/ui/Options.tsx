@@ -4,7 +4,7 @@ import { Page, Toggle, Seg } from './bits';
 import { GroupSection } from './Group';
 import { online } from '../sync';
 import { Pad } from './Pad';
-import { canVibrate, device, modern, shareFile } from '../native';
+import { canVibrate, device, ios, modern, shareFile } from '../native';
 import { version } from '../../package.json';
 
 export function Options() {
@@ -41,7 +41,8 @@ export function Options() {
       </section>
       <section><h2>Über die App</h2>
         <p class="hint">Version {version}. {device()}. {modern ? 'Alle Animationen sind aktiv.' : 'Auf diesem Gerät laufen die Animationen sparsamer.'}</p>
-        <a href="https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest" target="_blank" rel="noreferrer">Neueste Version ansehen</a>
+        {ios ? <p class="hint">Updates kommen von selbst, wenn du die App mit Internet neu startest.</p>
+          : <a href="https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest" target="_blank" rel="noreferrer">Neueste Version ansehen</a>}
       </section>
     </Page>
   );

@@ -19,9 +19,10 @@ const classicScript = (): Plugin => ({
   },
 });
 
+// Safari steht beim CSS dabei, damit -webkit-user-select und Co. erhalten bleiben.
 // Alles landet in einer index.html: läuft als Webseite, in der Android-App und als lose Datei.
 export default defineConfig({
   base: './',
   plugins: [preact(), viteSingleFile(), classicScript()],
-  build: { target: 'chrome57', cssTarget: 'chrome57', modulePreload: false, rollupOptions: { output: { format: 'iife' } } },
+  build: { target: 'chrome57', cssTarget: ['chrome57', 'safari15'], modulePreload: false, rollupOptions: { output: { format: 'iife' } } },
 });

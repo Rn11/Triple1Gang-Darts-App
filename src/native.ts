@@ -16,6 +16,10 @@ declare global {
 /** Neuere Browser bekommen weiche Übergänge und mehr Effekte, das Spiel selbst ist überall gleich. */
 export const modern = 'startViewTransition' in document;
 export const canVibrate = 'vibrate' in navigator && matchMedia('(pointer: coarse)').matches;
+/** iPads melden sich als Mac, haben aber einen Touchscreen. */
+export const ios = !window.T1G && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+/** Vom Home-Bildschirm gestartet. Nur dort sind die Daten unter iOS vor dem Aufräumen durch Safari sicher. */
+export const installed = matchMedia('(display-mode: standalone)').matches;
 export const buzz = () => {
   if (canVibrate && db.settings.vibrate) navigator.vibrate(12);
 };
@@ -23,10 +27,10 @@ export const buzz = () => {
 export function device(): string {
   const web = /Chrome\/(\d+)/.exec(navigator.userAgent)?.[1];
   const parts = [window.T1G && `Android ${window.T1G.android()}`, web && `${window.T1G ? 'WebView' : 'Chrome'} ${web}`].filter(Boolean);
-  return parts.join(', ') || 'Browser';
+  return parts.join(', ') || (ios ? `iPhone/iPad, ${installed ? 'vom Home-Bildschirm' : 'im Browser'}` : 'Browser');
 }
 
-/** Speichert im Browser als Download, unter Android über den Speichern-Dialog. Gibt eine Meldung zurück. */
+/** Speichert im Browser als Download, unter Android über den Speichern-Dialog, unter iOS über das Teilen-Menü. Gibt eine Meldung zurück. */
 export async function shareFile(name: string, data: string): Promise<string> {
   if (window.T1G) {
     const ok = await new Promise<boolean>((done) => {
@@ -34,6 +38,18 @@ export async function shareFile(name: string, data: string): Promise<string> {
       window.T1G!.save(name, data);
     });
     return ok ? 'Sicherung gespeichert.' : 'Die Sicherung wurde nicht gespeichert.';
+  }
+  if (ios) {
+    // Downloads führen in Apps vom Home-Bildschirm in eine Vorschau ohne Zurück
+    const file = new File([data], name, { type: 'application/json' });
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file] });
+        return 'Sicherung übergeben.';
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return 'Die Sicherung wurde nicht gespeichert.';
+      }
+    }
   }
   const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
   const a = document.createElement('a');
