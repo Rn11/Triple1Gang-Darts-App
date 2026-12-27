@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
-import { ArrowDown, ArrowUp, Plus, X } from 'lucide-preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { ArrowDown, ArrowUp, GripVertical, Plus, X } from 'lucide-preact';
 import { CLASSES, CLASS_IDS, SKILLS, SKILL_IDS, skillsOf, type SkillId } from '../engine/dartpg-data';
 import { firstOrder, newLeg, startFor } from '../engine/match';
 import { DEFAULT_CONFIG, MODE_NAMES, OUT_NAMES, type Config, type Hero, type LegOrder, type Match, type Mode, type OutMode } from '../engine/types';
@@ -126,6 +126,67 @@ export function startMatch(cfg: Config, order: string[], tour?: Match['tour']): 
   return m.id;
 }
 
+interface Drag {
+  from: number;
+  to: number;
+  dy: number;
+}
+/** Zeilen am Griff ziehen. Mit Pointer Events statt HTML-Drag-and-drop, das geht per Finger nicht. */
+function useSort(onMove: (from: number, to: number) => void) {
+  const list = useRef<HTMLOListElement>(null);
+  const [drag, setDrag] = useState<Drag>();
+  const stop = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => stop.current?.(), []);
+  const grab = (from: number) => (e: PointerEvent) => {
+    if (e.button || stop.current) return;
+    e.preventDefault();
+    const id = e.pointerId;
+    const rows = [...list.current!.children].map((r) => { const b = r.getBoundingClientRect(); return { mid: b.top + b.height / 2, h: b.height }; });
+    const startY = e.clientY;
+    const startScroll = pageYOffset;
+    let y = startY;
+    let now: Drag = { from, to: from, dy: 0 };
+    const update = () => {
+      const first = rows[0].mid - rows[from].mid;
+      const dy = Math.min(rows[rows.length - 1].mid - rows[from].mid, Math.max(first, y - startY + pageYOffset - startScroll));
+      const mid = rows[from].mid + dy;
+      const to = rows.filter((r, i) => (i < from ? r.mid + rows[from].h / 2 <= mid : i > from && r.mid - rows[from].h / 2 <= mid)).length;
+      if (dy === now.dy && to === now.to) return;
+      now = { from, to, dy };
+      setDrag(now);
+    };
+    const move = (ev: PointerEvent) => { if (ev.pointerId === id) { y = ev.clientY; update(); } };
+    // Am Bildschirmrand mitscrollen, sonst sind lange Listen nicht erreichbar
+    const timer = setInterval(() => {
+      const by = y < 90 ? -10 : y > innerHeight - 110 ? 10 : 0;
+      if (by && y !== startY) { scrollBy(0, by); update(); }
+    }, 16);
+    const end = (ev?: PointerEvent) => {
+      if (ev && ev.pointerId !== id) return;
+      clearInterval(timer);
+      removeEventListener('pointermove', move);
+      removeEventListener('pointerup', end);
+      removeEventListener('pointercancel', end);
+      stop.current = undefined;
+      if (!ev) return;
+      setDrag(undefined);
+      if (ev.type === 'pointerup' && now.to !== from) onMove(from, now.to);
+    };
+    stop.current = () => end();
+    addEventListener('pointermove', move);
+    addEventListener('pointerup', end);
+    addEventListener('pointercancel', end);
+    setDrag(now);
+  };
+  const shift = (i: number) => {
+    if (!drag) return undefined;
+    const { from, to, dy } = drag;
+    const y = i === from ? `${dy}px` : i > from && i <= to ? '-100%' : i < from && i >= to ? '100%' : '';
+    return y ? { transform: `translateY(${y})` } : undefined;
+  };
+  return { list, drag, grab, shift };
+}
+
 export function PlayerPicker({ players, onChange }: { players: string[]; onChange: (p: string[]) => void }) {
   const [adding, setAdding] = useState(false);
   const move = (i: number, by: number) => {
@@ -133,13 +194,19 @@ export function PlayerPicker({ players, onChange }: { players: string[]; onChang
     [n[i], n[i + by]] = [n[i + by], n[i]];
     onChange(n);
   };
+  const { list, drag, grab, shift } = useSort((from, to) => {
+    const n = [...players];
+    n.splice(to, 0, ...n.splice(from, 1));
+    onChange(n);
+  });
   const free = activeProfiles().filter((p) => !players.includes(p.id));
   return (
     <section>
       <h2>Spieler</h2>
-      {players.length > 0 && <ol class="order">
+      {players.length > 0 && <ol class={`order${drag ? ' sorting' : ''}`} ref={list}>
         {players.map((p, i) => (
-          <li key={p}>
+          <li key={p} class={drag?.from === i ? 'held' : ''} style={shift(i)}>
+            {players.length > 1 && <span class="grip" title="Ziehen zum Sortieren" aria-hidden="true" onPointerDown={grab(i)}><GripVertical size={22} /></span>}
             <Avatar id={p} size={36} /><span>{profile(p).name}</span>
             <button class="icon" aria-label={`${profile(p).name} nach oben`} disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={20} /></button>
             <button class="icon" aria-label={`${profile(p).name} nach unten`} disabled={i === players.length - 1} onClick={() => move(i, 1)}><ArrowDown size={20} /></button>

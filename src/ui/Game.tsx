@@ -5,7 +5,7 @@ import { checkouts } from '../engine/checkout';
 import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
 import { CRICKET, addAction, canUndo, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, undo, type LegResult, type MatchView } from '../engine/match';
-import { detectTurn, isBlank, littler } from '../engine/specials';
+import { detectTurn, isBlank, littler, schnapszahl } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type RedoVia } from '../engine/types';
 import { db, profile, remove, save, useDb, viewOf } from '../store';
@@ -313,6 +313,8 @@ export function Game({ id }: { id: string }) {
     else if (named) celebrate(named);
     else if (a.x) dartEffect(a.x);
     else if (isBlank(t)) blankEffect();
+    const schnaps = mode === 'x01' ? schnapszahl(t) : undefined;
+    if (schnaps) celebrate(schnaps, lit || named || a.x ? 2700 : 0); // erst den Wurf feiern, dann ansagen
   };
   const dart = (d: Dart) => {
     if (isHole8Check(m.cfg, leg, d)) setHole(d);

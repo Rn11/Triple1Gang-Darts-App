@@ -25,7 +25,7 @@ export function Options() {
         <Toggle label="Effekte bei speziellen Würfen" value={s.effects} onChange={(effects) => set({ effects })} />
         <Toggle label="Töne" value={s.sound} onChange={(sound) => set({ sound })} />
         {canVibrate && <Toggle label="Beim Tippen vibrieren" value={s.vibrate} onChange={(vibrate) => set({ vibrate })} />}
-        <Toggle label="Würfe ansagen" hint="Liest Chips, Tonnen, Dartnotrufe und andere besondere Aufnahmen vor, wenn das Gerät Sprachausgabe kann" value={s.voice} onChange={(voice) => set({ voice })} />
+        <Toggle label="Würfe ansagen" hint="Liest Chips, Tonnen, Dartnotrufe, Schnapszahlen und andere besondere Aufnahmen vor, wenn das Gerät Sprachausgabe kann" value={s.voice} onChange={(voice) => set({ voice })} />
       </section>
       <section><h2>DartPG</h2>
         <Toggle label="Special Darts frei wählen" hint="Jede Klasse darf alle Special Darts nehmen" value={s.freeSkills} onChange={(freeSkills) => set({ freeSkills })} />

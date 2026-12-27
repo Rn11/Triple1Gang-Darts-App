@@ -136,3 +136,4 @@ export const num = (n: number | undefined, digits = 1) =>
   n === undefined ? '–' : n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 export const pct = (r: { hit: number; of: number }) => (r.of ? `${num((r.hit / r.of) * 100, r.hit === r.of ? 0 : 1)} %` : '–');
 export const day = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+export const stamp = (t: number) => `${day(t)}, ${new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;

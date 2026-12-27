@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { leaveGroup, pending, useDb } from '../store';
 import { createGroup, joinGroup, showCode, status, sync } from '../sync';
-import { day } from './bits';
+import { stamp } from './bits';
 
 export function GroupSection() {
   const { group } = useDb();
@@ -35,7 +35,7 @@ export function GroupSection() {
     </section>
   );
 
-  const at = group.at && `${day(group.at)}, ${new Date(group.at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr`;
+  const at = group.at && stamp(group.at);
   return (
     <section><h2>Online-Gruppe</h2>
       <p class="hint">Mit diesem Code treten andere Geräte bei. Wer ihn hat, sieht und ändert alles in der Gruppe, gib ihn also nur an eure Runde. Löschen gilt für alle Geräte.</p>
