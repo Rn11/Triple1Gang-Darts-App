@@ -396,6 +396,7 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 
 /* iPhone und iPad: seitliche Aussparung im Querformat, sichtbare Höhe ohne Safari-Leisten */
 body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-inset-right); }
+.home { margin-right: calc(0px - env(safe-area-inset-right)); }
 .install { max-width: 460px; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); font-size: 15px; }
 .install summary { padding: 0; }
 .install ol { list-style: decimal; padding-left: 20px; margin: 8px 0; }

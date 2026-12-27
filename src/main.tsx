@@ -32,15 +32,6 @@ function Home() {
       <div class="menu">
         <h1>TRIPLE 1 GANG<span>Darts App</span></h1>
         {!persistent && <p class="error" role="alert">Dieses Gerät erlaubt gerade kein Speichern. Matches gehen beim Schließen verloren.</p>}
-        <nav>
-          {open[0] && <button class="primary resume" onClick={() => go('game-' + open[0].id)}><span>Weiterspielen<small>{standing(open[0])}</small></span><ChevronRight /></button>}
-          <button class={open[0] ? '' : 'primary'} onClick={() => go('play')}><Play />{open[0] ? 'Neues Spiel' : 'Spielen'}</button>
-          {open.length > 1 && <button onClick={() => go('saved')}><Save />Gespeicherte Spiele ({open.length})</button>}
-          <button onClick={() => go('tours')}><Trophy />Turniere</button>
-          <button onClick={() => go('profiles')}><Users />Spielerprofile</button>
-          <button onClick={() => go('stats')}><ChartColumn />Statistiken</button>
-          <button onClick={() => go('options')}><Settings />Optionen</button>
-        </nav>
         {ios && !installed && (
           <details class="install" open={!matches.length}>
             <summary>Als App installieren</summary>
@@ -52,6 +43,15 @@ function Home() {
             <p class="hint">Dann läuft die App im Vollbild und ohne Internet. Installiere sie vor dem ersten Match: Was du hier im Browser spielst, wandert nicht mit und kann von Safari gelöscht werden.</p>
           </details>
         )}
+        <nav>
+          {open[0] && <button class="primary resume" onClick={() => go('game-' + open[0].id)}><span>Weiterspielen<small>{standing(open[0])}</small></span><ChevronRight /></button>}
+          <button class={open[0] ? '' : 'primary'} onClick={() => go('play')}><Play />{open[0] ? 'Neues Spiel' : 'Spielen'}</button>
+          {open.length > 1 && <button onClick={() => go('saved')}><Save />Gespeicherte Spiele ({open.length})</button>}
+          <button onClick={() => go('tours')}><Trophy />Turniere</button>
+          <button onClick={() => go('profiles')}><Users />Spielerprofile</button>
+          <button onClick={() => go('stats')}><ChartColumn />Statistiken</button>
+          <button onClick={() => go('options')}><Settings />Optionen</button>
+        </nav>
       </div>
     </div>
   );
