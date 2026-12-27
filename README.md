@@ -1,6 +1,6 @@
 # TRIPLE 1 GANG Darts App
 
-Darts-Zähler für Android und Windows: X01, Cricket, Killer, Rund um die Uhr und der eigene Modus DartPG, dazu Spielerprofile, Statistiken und Turniere (Liga, K.-o. mit Losers-Bracket, Schweizer System). Läuft ohne Internet, alle Daten liegen auf dem Gerät. Wer will, gleicht sie über eine Online-Gruppe mit anderen Geräten ab.
+Darts-Zähler für Android, iPhone, iPad und Windows: X01, Cricket, Killer, Rund um die Uhr und der eigene Modus DartPG, dazu Spielerprofile, Statistiken und Turniere (Liga, K.-o. mit Losers-Bracket, Schweizer System). Läuft ohne Internet, alle Daten liegen auf dem Gerät. Wer will, gleicht sie über eine Online-Gruppe mit anderen Geräten ab.
 
 ## Entwickeln
 
@@ -43,7 +43,7 @@ VITE_FIREBASE_EMULATOR=127.0.0.1 npx vitest run tests/sync.test.ts
 Eine einzige APK für alle Geräte ab Android 5 (API 21). Die Hülle in `android/` kommt ohne Bibliotheken aus. Entscheidend ist die Version von „Android System WebView“: nötig ist Chrome 57 oder neuer, darunter zeigt die App einen Hinweis zum Aktualisieren.
 
 - Der Build senkt die JavaScript-Syntax ab, fehlende Funktionen ergänzt `src/polyfills.ts`.
-- CSS braucht Rückfallwerte für `clamp()`, `env()` und Flexbox-`gap` (Klasse `nogap`). Kein `:has()`, `dvh` oder `color-mix()`.
+- CSS braucht Rückfallwerte für `clamp()`, `env()` und Flexbox-`gap` (Klasse `nogap`). Kein `:has()` oder `color-mix()`, `dvh` nur in `@supports`.
 - `modern` in `src/native.ts` schaltet auf neueren Geräten Zusatzeffekte frei. Das Spiel selbst darf davon nie abhängen.
 - Die Adresse `https://localhost` in `MainActivity.java` nie ändern, daran hängen die gespeicherten Daten.
 
@@ -56,7 +56,14 @@ Der Signaturschlüssel entsteht beim ersten Mal im Benutzerordner unter `.triple
 
 `npm run apk` baut nur, ohne zu veröffentlichen.
 
+## Web-App für iPhone und iPad
+
+`npm run web` baut `dist/` und legt es auf den Branch `gh-pages`, den GitHub Pages unter https://rn11.github.io/Triple1Gang-Darts-App/ ausliefert. `npm run release` erledigt das am Ende mit. Die Adresse nie ändern, daran hängen die gespeicherten Daten.
+
+`public/sw.js` holt beim Start die neueste Version und fällt ohne Netz oder nach vier Sekunden auf die gespeicherte zurück.
+
 ## Installieren und aktualisieren
 
 - **Android:** In [Obtainium](https://github.com/ImranR98/Obtainium) „App hinzufügen“ wählen und `https://github.com/Rn11/Triple1Gang-Darts-App` eintragen. Neue Releases werden dort als Update angeboten. Obtainium selbst braucht Android 8. Auf älteren Geräten die APK aus dem [neuesten Release](https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest) direkt laden und über die alte Version installieren, die Daten bleiben erhalten.
+- **iPhone und iPad:** https://rn11.github.io/Triple1Gang-Darts-App/ in Safari öffnen, „Teilen“ und „Zum Home-Bildschirm“ wählen, danach immer über das neue Symbol starten. Updates kommen beim Start von selbst. Browser und Home-Bildschirm-App haben getrennte Daten.
 - **Windows:** Die Datei `...-windows.html` aus dem [neuesten Release](https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest) laden und im Browser öffnen. Vor dem Wechsel auf eine neue Datei unter Optionen eine Sicherung erstellen.

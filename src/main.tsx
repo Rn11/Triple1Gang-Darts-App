@@ -7,7 +7,7 @@ import './style.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ChartColumn, ChevronRight, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
-import { modern, setupNative } from './native';
+import { installed, ios, modern, setupNative } from './native';
 import { load, useDb } from './store';
 import { startSync } from './sync';
 import { Board } from './ui/Board';
@@ -32,6 +32,17 @@ function Home() {
       <div class="menu">
         <h1>TRIPLE 1 GANG<span>Darts App</span></h1>
         {!persistent && <p class="error" role="alert">Dieses Gerät erlaubt gerade kein Speichern. Matches gehen beim Schließen verloren.</p>}
+        {ios && !installed && (
+          <details class="install" open={!matches.length}>
+            <summary>Als App installieren</summary>
+            <ol>
+              <li>In Safari auf „Teilen“ tippen, je nach Version erst auf die drei Punkte.</li>
+              <li>„Zum Home-Bildschirm“ wählen und „Hinzufügen“ tippen.</li>
+              <li>Ab jetzt immer über das neue Symbol starten.</li>
+            </ol>
+            <p class="hint">Dann läuft die App im Vollbild und ohne Internet. Installiere sie vor dem ersten Match: Was du hier im Browser spielst, wandert nicht mit und kann von Safari gelöscht werden.</p>
+          </details>
+        )}
         <nav>
           {open[0] && <button class="primary resume" onClick={() => go('game-' + open[0].id)}><span>Weiterspielen<small>{standing(open[0])}</small></span><ChevronRight /></button>}
           <button class={open[0] ? '' : 'primary'} onClick={() => go('play')}><Play />{open[0] ? 'Neues Spiel' : 'Spielen'}</button>
