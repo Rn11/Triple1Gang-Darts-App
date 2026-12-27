@@ -1,6 +1,7 @@
 import { useState } from 'preact/hooks';
 import { ChartColumn, Pencil, Plus } from 'lucide-preact';
 import { activeProfiles, db, remove, save, uid, useDb, type Profile } from '../store';
+import { awardsOf, titleOf } from './Player';
 import { Avatar, COLORS, Face, ICONS, Page, Sheet, go } from './bits';
 
 async function shrink(file: File): Promise<string> {
@@ -58,6 +59,11 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
   );
 }
 
+const cups = (id: string) => {
+  const n = awardsOf(id).trophies.length;
+  return n ? `${n} ${n === 1 ? 'Trophäe' : 'Trophäen'}` : '';
+};
+
 export function Profiles() {
   useDb();
   const [edit, setEdit] = useState<string>();
@@ -67,7 +73,7 @@ export function Profiles() {
       {!list.length && <p class="empty">Noch keine Spieler. Lege für jeden aus der Gang ein Profil an, dann werden Statistiken mitgeschrieben.</p>}
       <ul class="rows">
         {list.map((p) => (
-          <li key={p.id}><Avatar id={p.id} size={48} /><span>{p.name}<small>{db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches</small></span>
+          <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<small>{[titleOf(p.id), `${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small></span></button>
             <button class="icon" aria-label={`Statistik von ${p.name}`} onClick={() => go('stats-' + p.id)}><ChartColumn /></button>
             <button class="icon" aria-label={`${p.name} bearbeiten`} onClick={() => setEdit(p.id)}><Pencil /></button></li>
         ))}
