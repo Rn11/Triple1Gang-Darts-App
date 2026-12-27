@@ -1,12 +1,14 @@
 import { useState } from 'preact/hooks';
 import { backup, restore, set, useDb } from '../store';
 import { Page, Toggle, Seg } from './bits';
+import { GroupSection } from './Group';
+import { online } from '../sync';
 import { Pad } from './Pad';
 import { canVibrate, device, modern, shareFile } from '../native';
 import { version } from '../../package.json';
 
 export function Options() {
-  const { settings: s, matches } = useDb();
+  const { settings: s, matches, group } = useDb();
   const [msg, setMsg] = useState('');
   const load = async (f?: File) => {
     if (!f) return;
@@ -28,8 +30,9 @@ export function Options() {
       <section><h2>DartPG</h2>
         <Toggle label="Special Darts frei wählen" hint="Jede Klasse darf alle Special Darts nehmen" value={s.freeSkills} onChange={(freeSkills) => set({ freeSkills })} />
       </section>
+      {online && <GroupSection />}
       <section><h2>Datensicherung</h2>
-        <p class="hint">Profile, Turniere und {matches.length} Matches liegen nur auf diesem Gerät. Mit einer Sicherung ziehst du auf ein anderes um.</p>
+        <p class="hint">Profile, Turniere und {matches.length} Matches liegen {group ? 'auf diesem Gerät und in deiner Gruppe' : 'nur auf diesem Gerät'}. Eine Sicherung hebt sie zusätzlich als Datei auf.</p>
         <div class="actions">
           <button onClick={async () => setMsg(await shareFile('triple1gang-sicherung.json', backup()))}>Sicherung erstellen</button>
           <label class="file">Sicherung laden<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>

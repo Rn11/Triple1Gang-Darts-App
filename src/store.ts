@@ -12,6 +12,8 @@ export interface Profile {
   photo?: string;
   /** Ausgeblendet statt gelöscht, damit alte Matches ihren Namen behalten */
   gone?: boolean;
+  /** Mit diesem Profil zusammengeführt, siehe mergeProfiles */
+  into?: string;
 }
 
 export type PadLayout = 'ring' | 'rows' | 'board';
@@ -37,14 +39,35 @@ interface Data {
   tours: Tournament[];
   settings: Settings;
 }
-type Table = 'matches' | 'profiles' | 'tours';
+export type Table = 'matches' | 'profiles' | 'tours';
+type Item = Match | Profile | Tournament;
+/** Zeitpunkt der letzten Änderung, für den Abgleich zwischen Geräten */
+type Stamped = { id: string; mod?: number };
 
-export const db: Data & { ready: boolean; persistent: boolean } = {
+/** Gruppe, mit der dieses Gerät abgeglichen wird, siehe sync.ts */
+export interface Group {
+  code: string;
+  /** Bis zu diesem Serverzeitpunkt (ms) ist alles geladen */
+  cursor: number;
+  /** App-Version des letzten Abgleichs. Nach einem Update wird alles neu geladen, falls die alte Version etwas nicht lesen konnte. */
+  app: string;
+  /** Letzter erfolgreicher Abgleich */
+  at?: number;
+}
+/** Noch nicht hochgeladene Änderung, `gone` = gelöscht */
+export interface Pending {
+  table: Table;
+  id: string;
+  mod: number;
+  gone?: boolean;
+}
+
+export const db: Data & { ready: boolean; persistent: boolean; group?: Group; refreshToken?: string } = {
   matches: [], profiles: [], tours: [], settings: DEFAULTS, ready: false, persistent: true,
 };
 
 const listeners = new Set<() => void>();
-const changed = () => listeners.forEach((l) => l());
+export const changed = () => listeners.forEach((l) => l());
 export function useDb() {
   const [, set] = useState(0);
   useEffect(() => {
@@ -57,18 +80,18 @@ export function useDb() {
 }
 
 let idb: IDBDatabase | undefined;
-const TABLES: Table[] = ['matches', 'profiles', 'tours'];
+export const TABLES: Table[] = ['matches', 'profiles', 'tours'];
 const failed = () => {
   db.persistent = false;
   changed();
 };
 
-function write(table: string, fn: (s: IDBObjectStore) => void) {
+function write(tables: string[], fn: (store: (table: string) => IDBObjectStore) => void) {
   if (!idb) return;
   try {
-    const tx = idb.transaction(table, 'readwrite');
+    const tx = idb.transaction(tables, 'readwrite');
     tx.onerror = tx.onabort = failed;
-    fn(tx.objectStore(table));
+    fn((t) => tx.objectStore(t));
   } catch {
     failed();
   }
@@ -102,7 +125,12 @@ export async function load() {
     db.matches = (m as Match[]).sort((a, b) => a.at - b.at);
     db.profiles = p as Profile[];
     db.tours = (t as Tournament[]).sort((a, b) => a.at - b.at);
-    db.settings = withDefaults((kv as { id: string; value: Settings }[]).find((x) => x.id === 'settings')?.value);
+    const rows = kv as { id: string; value: unknown }[];
+    const one = <T,>(id: string) => rows.find((x) => x.id === id)?.value as T | undefined;
+    db.settings = withDefaults(one<Settings>('settings'));
+    db.group = one<Group>('group');
+    db.refreshToken = one<string>('refreshToken');
+    rows.filter((x) => x.id.startsWith('out:')).forEach((x) => pending.set(x.id, x.value as Pending));
     void navigator.storage?.persist?.().catch(() => undefined);
   } catch {
     db.persistent = false;
@@ -111,25 +139,162 @@ export async function load() {
   changed();
 }
 
-export function save<T extends Table>(table: T, item: Data[T][number]) {
-  const list = db[table] as { id: string }[];
-  const i = list.findIndex((x) => x.id === item.id);
-  const next = i < 0 ? [...list, item] : list.map((x, k) => (k === i ? item : x));
-  (db as unknown as Record<string, unknown>)[table] = next;
-  write(table, (s) => s.put(item));
+/** Noch nicht hochgeladene Änderungen. Bleibt leer, solange das Gerät in keiner Gruppe ist. */
+export const pending = new Map<string, Pending>();
+const keyOf = (table: Table, id: string) => `out:${table}/${id}`;
+const lists = db as unknown as Record<Table, Stamped[]>;
+
+type Change = { table: Table; id: string; item?: Item };
+/** Ändert Daten und merkt sie in derselben Transaktion fürs Hochladen vor, damit ein Absturz nichts verliert. */
+function apply(changes: Change[], track: (c: Change) => Pending | undefined) {
+  if (!changes.length) return;
+  for (const t of TABLES) {
+    const own = changes.filter((c) => c.table === t);
+    if (!own.length) continue;
+    const map = new Map(lists[t].map((x) => [x.id, x]));
+    own.forEach((c) => (c.item ? map.set(c.id, c.item) : map.delete(c.id)));
+    lists[t] = [...map.values()];
+  }
+  // Auch ohne Speicherzugriff vormerken, dann läuft der Abgleich wenigstens bis zum Schließen
+  const marks = changes.map((c) => {
+    const key = keyOf(c.table, c.id);
+    const value = track(c);
+    const had = value ? !!pending.set(key, value) : pending.delete(key);
+    return { key, value, had };
+  });
+  write([...TABLES, 'kv'], (store) => {
+    for (const c of changes) {
+      if (c.item) store(c.table).put(c.item);
+      else store(c.table).delete(c.id);
+    }
+    for (const { key, value, had } of marks) {
+      if (value) store('kv').put({ id: key, value });
+      else if (had) store('kv').delete(key);
+    }
+  });
   changed();
 }
 
-export function remove(table: Table, id: string) {
-  (db as unknown as Record<string, unknown>)[table] = (db[table] as { id: string }[]).filter((x) => x.id !== id);
-  write(table, (s) => s.delete(id));
+/** Eigene Änderung: Zeitstempel setzen, immer später als der bisherige, auch wenn die Uhr falsch geht. */
+function change(changes: Change[]) {
+  const stamped = changes.map((c) => {
+    const mod = Math.max(Date.now(), (lists[c.table].find((x) => x.id === c.id)?.mod ?? 0) + 1);
+    return { mod, c: c.item ? { ...c, item: Object.assign(c.item, { mod }) } : c };
+  });
+  const mods = new Map(stamped.map((x) => [x.c, x.mod]));
+  apply(stamped.map((x) => x.c), (c) => (db.group ? { table: c.table, id: c.id, mod: mods.get(c)!, gone: !c.item } : undefined));
+}
+
+export const save = <T extends Table>(table: T, item: Data[T][number]) => change([{ table, id: item.id, item }]);
+export const remove = (table: Table, id: string) => change([{ table, id }]);
+
+export interface Remote {
+  table: Table;
+  id: string;
+  mod: number;
+  /** Fehlt, wenn der Eintrag gelöscht wurde */
+  item?: Item;
+}
+/** Übernimmt Änderungen anderer Geräte. Bei gleichzeitigen Änderungen gewinnt die spätere. */
+export function receive(rows: Remote[]) {
+  const known = {} as Record<Table, Map<string, Stamped>>;
+  TABLES.forEach((t) => (known[t] = new Map(lists[t].map((x) => [x.id, x]))));
+  const take: Remote[] = [];
+  const same: string[] = [];
+  for (const r of rows) {
+    const key = keyOf(r.table, r.id);
+    const mine = pending.get(key);
+    const local = known[r.table].get(r.id);
+    if (mine && mine.mod > r.mod) continue;
+    if (mine?.mod === r.mod) same.push(key);
+    else if (r.item ? !local || (local.mod ?? 0) !== r.mod : local) take.push(r);
+    else if (mine) same.push(key);
+  }
+  settle(same);
+  apply(take, () => undefined);
+  followMerges();
+}
+
+/** Streicht erledigte Einträge aus der Warteschlange. */
+export function settle(keys: string[]) {
+  const done = keys.filter((k) => pending.delete(k));
+  if (done.length) write(['kv'], (store) => done.forEach((k) => store('kv').delete(k)));
+}
+
+const setKv = (id: string, value: unknown) =>
+  write(['kv'], (store) => (value === undefined ? store('kv').delete(id) : store('kv').put({ id, value })));
+export function setGroup(group: Group) {
+  db.group = group;
+  setKv('group', group);
+}
+export function setRefreshToken(token: string | undefined) {
+  db.refreshToken = token;
+  setKv('refreshToken', token);
+}
+
+/** Tritt einer Gruppe bei: Alles Vorhandene wird zum Hochladen vorgemerkt. */
+export function enterGroup(group: Group) {
+  settle([...pending.keys()]);
+  db.group = group;
+  TABLES.forEach((table) => lists[table].forEach(({ id, mod = 0 }) => pending.set(keyOf(table, id), { table, id, mod })));
+  write(['kv'], (store) => {
+    store('kv').put({ id: 'group', value: group });
+    pending.forEach((value, id) => store('kv').put({ id, value }));
+  });
+  changed();
+}
+/** Verlässt die Gruppe. Die Daten bleiben auf dem Gerät. */
+export function leaveGroup() {
+  settle([...pending.keys()]);
+  db.group = undefined;
+  setKv('group', undefined);
   changed();
 }
 
 export function set(patch: Partial<Settings>) {
   db.settings = { ...db.settings, ...patch };
-  write('kv', (s) => s.put({ id: 'settings', value: db.settings }));
+  setKv('settings', db.settings);
   changed();
+}
+
+/** Gleichnamige aktive Profile, entstehen wenn mehrere Geräte einer Gruppe beitreten. Das älteste steht vorn. */
+export function doubles(): Profile[][] {
+  const by = new Map<string, Profile[]>();
+  activeProfiles().forEach((p) => {
+    const k = p.name.trim().toLowerCase();
+    by.set(k, [...(by.get(k) ?? []), p]);
+  });
+  return [...by.values()].filter((l) => l.length > 1).map((l) => l.sort((a, b) => (a.id < b.id ? -1 : 1)));
+}
+const together = (x: { players: string[] }, a: string, b: string) => x.players.includes(a) && x.players.includes(b);
+/** Zwei Profile, die gegeneinander gespielt haben, sind nicht dieselbe Person. */
+export const canMerge = ([keep, ...rest]: Profile[]) =>
+  rest.every((p, i) => [keep, ...rest.slice(0, i)].every((q) => ![...db.matches, ...db.tours].some((x) => together(x, p.id, q.id))));
+export function mergeProfiles([keep, ...rest]: Profile[]) {
+  change(rest.map((p) => ({ table: 'profiles' as const, id: p.id, item: { ...p, gone: true, into: keep.id } })));
+  followMerges();
+}
+/** Schreibt Matches und Turniere auf das verbliebene Profil um, auch solche, die später von anderen Geräten kommen. */
+function followMerges() {
+  const merged = db.profiles.filter((p) => p.into);
+  if (!merged.length) return;
+  const target = (id: string, depth = 0): string => {
+    const next = db.profiles.find((p) => p.id === id)?.into;
+    return next && depth < 20 ? target(next, depth + 1) : id;
+  };
+  const to = new Map(merged.map((p) => [p.id, target(p.id)]));
+  // Spieler-IDs sind eindeutig und stehen auch als Schlüssel in den Daten, darum über den Text ersetzen
+  const rewrite = <T extends { players: string[] }>(x: T): T | undefined => {
+    const old = x.players.filter((id) => to.has(id) && to.get(id) !== id && !together(x, id, to.get(id)!));
+    if (!old.length || new Set(x.players.map((id) => to.get(id) ?? id)).size < x.players.length) return undefined;
+    return JSON.parse(old.reduce((s, id) => s.split(`"${id}"`).join(`"${to.get(id)}"`), JSON.stringify(x))) as T;
+  };
+  const list = (table: 'matches' | 'tours') =>
+    (db[table] as (Match | Tournament)[]).map((x) => rewrite(x)).filter((x) => !!x).map((item) => ({ table, id: item.id, item }));
+  const changes = [...list('matches'), ...list('tours')];
+  if (changes.length) change(changes);
+  const { setup } = db.settings;
+  if (setup.players.some((id) => to.has(id))) set({ setup: { ...setup, players: [...new Set(setup.players.map((id) => to.get(id) ?? id))] } });
 }
 
 const views = new WeakMap<Match, MatchView>();
@@ -162,9 +327,11 @@ export function restore(text: string): number {
   if (d.app !== 'triple1gang' || !Array.isArray(d.matches) || !Array.isArray(d.profiles) || !Array.isArray(d.tours)) throw new Error('format');
   // erst alles durchrechnen, damit eine kaputte Datei nichts überschreibt
   d.matches.forEach((m) => replay(m));
-  d.profiles.forEach((p) => save('profiles', p));
-  d.tours.forEach((t) => save('tours', t));
-  d.matches.forEach((m) => save('matches', m));
+  change([
+    ...d.profiles.map((item) => ({ table: 'profiles' as const, id: item.id, item })),
+    ...d.tours.map((item) => ({ table: 'tours' as const, id: item.id, item })),
+    ...d.matches.map((item) => ({ table: 'matches' as const, id: item.id, item })),
+  ]);
   if (d.settings) set(withDefaults(d.settings));
   return d.matches.length;
 }
