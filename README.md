@@ -21,6 +21,15 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 
 Klassen und Special Darts für DartPG stehen in `src/engine/dartpg-data.ts`.
 
+## Alte Geräte
+
+Eine einzige APK für alle Geräte ab Android 5 (API 21). Die Hülle in `android/` kommt ohne Bibliotheken aus. Entscheidend ist die Version von „Android System WebView“: nötig ist Chrome 57 oder neuer, darunter zeigt die App einen Hinweis zum Aktualisieren.
+
+- Der Build senkt die JavaScript-Syntax ab, fehlende Funktionen ergänzt `src/polyfills.ts`.
+- CSS braucht Rückfallwerte für `clamp()`, `env()` und Flexbox-`gap` (Klasse `nogap`). Kein `:has()`, `dvh` oder `color-mix()`.
+- `modern` in `src/native.ts` schaltet auf neueren Geräten Zusatzeffekte frei. Das Spiel selbst darf davon nie abhängen.
+- Die Adresse `https://localhost` in `MainActivity.java` nie ändern, daran hängen die gespeicherten Daten.
+
 ## Android-Version veröffentlichen
 
 1. `version` in `package.json` erhöhen und nach `main` bringen.
@@ -32,5 +41,5 @@ Der Signaturschlüssel entsteht beim ersten Mal im Benutzerordner unter `.triple
 
 ## Installieren und aktualisieren
 
-- **Android:** In [Obtainium](https://github.com/ImranR98/Obtainium) „App hinzufügen“ wählen und `https://github.com/Rn11/Triple1Gang-Darts-App` eintragen. Neue Releases werden dort als Update angeboten.
+- **Android:** In [Obtainium](https://github.com/ImranR98/Obtainium) „App hinzufügen“ wählen und `https://github.com/Rn11/Triple1Gang-Darts-App` eintragen. Neue Releases werden dort als Update angeboten. Obtainium selbst braucht Android 8. Auf älteren Geräten die APK aus dem [neuesten Release](https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest) direkt laden und über die alte Version installieren, die Daten bleiben erhalten.
 - **Windows:** Die Datei `...-windows.html` aus dem [neuesten Release](https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest) laden und im Browser öffnen. Vor dem Wechsel auf eine neue Datei unter Optionen eine Sicherung erstellen.

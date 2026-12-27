@@ -1,3 +1,4 @@
+import './polyfills';
 import '@fontsource/barlow/latin-400.css';
 import '@fontsource/barlow/latin-600.css';
 import '@fontsource/barlow-condensed/latin-600.css';
@@ -6,7 +7,7 @@ import './style.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ChartColumn, ChevronRight, Play, Settings, Trophy, Users } from 'lucide-preact';
-import { setupNative } from './native';
+import { modern, setupNative } from './native';
 import { load, profile, useDb } from './store';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
@@ -44,7 +45,12 @@ function App() {
   const { ready } = useDb();
   const [hash, setHash] = useState(location.hash.slice(1));
   useEffect(() => {
-    const f = () => { setHash(location.hash.slice(1)); scrollTo(0, 0); };
+    const show = () => { setHash(location.hash.slice(1)); scrollTo(0, 0); };
+    // Weiche Seitenwechsel gibt es nur, wo der Browser sie kann
+    const f = () => {
+      if (!modern || matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
+      document.startViewTransition(() => { show(); return new Promise((ok) => setTimeout(ok, 20)); });
+    };
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
@@ -57,6 +63,14 @@ function App() {
   return <>{view ? view() : <Home />}<Effects /></>;
 }
 
+{
+  const t = document.createElement('div');
+  t.style.cssText = 'display:flex;flex-direction:column;row-gap:1px;position:absolute';
+  t.append(document.createElement('i'), document.createElement('i'));
+  document.body.append(t);
+  if (t.scrollHeight !== 1) document.documentElement.classList.add('nogap');
+  t.remove();
+}
 setupNative(back);
 void load();
 render(<App />, document.getElementById('app')!);

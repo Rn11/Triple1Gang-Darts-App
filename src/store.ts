@@ -20,13 +20,14 @@ export interface Settings {
   effects: boolean;
   sound: boolean;
   voice: boolean;
+  vibrate: boolean;
   freeSkills: boolean;
   start: 'list' | 'random' | 'bull' | 'last';
   newcomers: boolean;
   setup: { cfg: Config; players: string[] };
 }
 const DEFAULTS: Settings = {
-  pad: 'ring', effects: true, sound: true, voice: false, freeSkills: false, start: 'list', newcomers: false,
+  pad: 'ring', effects: true, sound: true, voice: false, vibrate: true, freeSkills: false, start: 'list', newcomers: false,
   setup: { cfg: DEFAULT_CONFIG, players: [] },
 };
 

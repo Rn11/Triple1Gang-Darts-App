@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TRIPLE 1 GANG Darts App</string>
+    <string name="old_webview">Auf diesem Gerät ist „Android System WebView“ zu alt (Version %1$d, nötig ist 57). Bitte im Play Store aktualisieren und die App neu starten.</string>
+    <string name="no_webview">Auf diesem Gerät fehlt „Android System WebView“ oder wird gerade aktualisiert. Bitte im Play Store prüfen und die App neu starten.</string>
+    <string name="open_store">Play Store öffnen</string>
+    <color name="ic_launcher_background">#171614</color>
+    <style name="AppTheme" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/ic_launcher_background</item>
+        <item name="android:statusBarColor">@color/ic_launcher_background</item>
+        <item name="android:navigationBarColor">@color/ic_launcher_background</item>
+    </style>
+</resources>
