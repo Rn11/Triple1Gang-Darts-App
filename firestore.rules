@@ -1,0 +1,30 @@
+rules_version = '2';
+
+// Eine Gruppe ist nur über ihren Code erreichbar. Er hat 12 zufällige Zeichen und lässt sich nicht auflisten.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function allowed(code) {
+      return request.auth != null && code.matches('^[2-9A-HJKMNP-Z]{12}$');
+    }
+
+    match /groups/{code} {
+      allow get: if allowed(code);
+      allow create: if allowed(code)
+        && request.resource.data.keys().hasOnly(['u'])
+        && request.resource.data.u == request.time;
+
+      match /items/{id} {
+        allow get: if allowed(code);
+        allow list: if allowed(code) && request.query.limit <= 50;
+        allow create, update: if allowed(code)
+          && id.matches('^(matches|profiles|tours)_[A-Za-z0-9-]{1,60}$')
+          && request.resource.data.keys().hasAll(['d', 'm', 'u'])
+          && request.resource.data.keys().hasOnly(['d', 'm', 'u'])
+          && request.resource.data.d is string
+          && request.resource.data.d.size() < 900000
+          && request.resource.data.m is int
+          && request.resource.data.u == request.time;
+      }
+    }
+  }
+}

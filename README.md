@@ -1,6 +1,6 @@
 # TRIPLE 1 GANG Darts App
 
-Darts-Zähler für Android und Windows: X01, Cricket, Killer, Rund um die Uhr und der eigene Modus DartPG, dazu Spielerprofile, Statistiken und Turniere (Liga, K.-o. mit Losers-Bracket, Schweizer System). Läuft ohne Internet, alle Daten bleiben auf dem Gerät.
+Darts-Zähler für Android und Windows: X01, Cricket, Killer, Rund um die Uhr und der eigene Modus DartPG, dazu Spielerprofile, Statistiken und Turniere (Liga, K.-o. mit Losers-Bracket, Schweizer System). Läuft ohne Internet, alle Daten liegen auf dem Gerät. Wer will, gleicht sie über eine Online-Gruppe mit anderen Geräten ab.
 
 ## Entwickeln
 
@@ -17,9 +17,26 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 - `src/engine/`: Spielregeln ohne Oberfläche. Gespeichert werden nur die Eingaben, Stand, Sieger und Statistik werden immer daraus berechnet. Darum sind Zurücknehmen und Korrigieren jederzeit möglich, auch nach dem Matchende.
 - `src/ui/`: Oberfläche (Preact).
 - `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung.
-- `tests/`: Regeltests.
+- `src/sync.ts`: Abgleich der Online-Gruppe.
+- `tests/`: Regeltests und Abgleichtests.
 
 Klassen und Special Darts für DartPG stehen in `src/engine/dartpg-data.ts`.
+
+## Online-Gruppe
+
+Unter Optionen erstellt ein Gerät eine Gruppe, die anderen treten mit dem Code bei. Abgeglichen werden Profile, Turniere und Matches, Einstellungen nicht.
+
+- Gespeichert wird immer zuerst lokal. Änderungen und Löschungen warten in IndexedDB (`out:`-Einträge), bis sie hochgeladen sind. Bei gleichzeitigen Änderungen gewinnt die spätere (`mod`).
+- `src/sync.ts` nutzt die REST-Schnittstelle von Firestore statt des Firebase-SDKs, damit es ab WebView 57 läuft und klein bleibt.
+- Den Schutz übernehmen der zufällige 12-stellige Code und `firestore.rules`. Die Werte in `src/firebase.ts` sind nicht geheim. Änderungen an den Regeln müssen in der [Firebase-Konsole](https://console.firebase.google.com/project/tripe1darts/firestore/rules) eingefügt werden.
+- Beim Verlassen bleiben die Daten auf dem Gerät und in der Gruppe. Ganz löschen lässt sich eine Gruppe nur in der Konsole.
+
+Abgleich und Regeln gegen den Emulator testen (braucht Java 21 oder neuer):
+
+```
+npx firebase-tools@14 emulators:start --only firestore,auth --project demo-darts
+VITE_FIREBASE_EMULATOR=127.0.0.1 npx vitest run tests/sync.test.ts
+```
 
 ## Alte Geräte
 
@@ -32,7 +49,7 @@ Eine einzige APK für alle Geräte ab Android 5 (API 21). Die Hülle in `android
 
 ## Android-Version veröffentlichen
 
-1. `version` in `package.json` erhöhen und nach `main` bringen.
+1. `version` in `package.json` erhöhen, Neuigkeiten in `release-notes/<version>.md` schreiben und beides nach `main` bringen.
 2. `npm run release` baut lokal eine signierte APK und legt sie als GitHub-Release ab.
 
 Der Signaturschlüssel entsteht beim ersten Mal im Benutzerordner unter `.triple1gang`. Er gehört nicht ins Repo und muss gesichert werden: Android installiert Updates nur mit demselben Schlüssel.

@@ -48,6 +48,7 @@ copyFileSync('android/app/build/outputs/apk/release/app-release.apk', apk);
 copyFileSync('dist/index.html', html);
 
 if (!buildOnly) {
-  execFileSync('gh', ['release', 'create', tag, apk, html, '--repo', 'Rn11/Triple1Gang-Darts-App', '--target', read('git rev-parse HEAD'), '--title', `TRIPLE 1 GANG Darts App ${version}`, '--generate-notes'], { stdio: 'inherit' });
+  const notes = `release-notes/${version}.md`;
+  execFileSync('gh', ['release', 'create', tag, apk, html, '--repo', 'Rn11/Triple1Gang-Darts-App', '--target', read('git rev-parse HEAD'), '--title', `TRIPLE 1 GANG Darts App ${version}`, ...(existsSync(notes) ? ['--notes-file', notes] : ['--generate-notes'])], { stdio: 'inherit' });
 }
 console.log(`Fertig: ${apk}`);

@@ -1,0 +1,140 @@
+// Abgleich zwischen zwei Geräten gegen den Firebase-Emulator, siehe README. Ohne Emulator werden die Tests übersprungen.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { addAction, newLeg } from '../src/engine/match';
+import { DEFAULT_CONFIG, type Match } from '../src/engine/types';
+
+const device = async () => {
+  vi.resetModules();
+  const store = await import('../src/store');
+  const sync = await import('../src/sync');
+  return { ...store, ...sync };
+};
+type Device = Awaited<ReturnType<typeof device>>;
+const match = (id: string, players: string[], at = 1): Match => {
+  const cfg = { ...DEFAULT_CONFIG, legs: 1 };
+  return { id, at, players, cfg, legs: [newLeg(cfg, players)] };
+};
+const face = (id: string, name: string) => ({ id, name, icon: 'dart', color: '#fff' });
+const ids = (l: { id: string }[]) => l.map((x) => x.id).sort();
+
+describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => {
+  let a: Device, b: Device, code: string;
+  const both = async () => {
+    for (const d of [a, b, a]) {
+      while (d.status.busy) await new Promise((ok) => setTimeout(ok, 5));
+      await d.sync();
+      expect(d.status.problem).toBeUndefined();
+    }
+  };
+  beforeEach(async () => {
+    a = await device();
+    b = await device();
+    expect(a.db).not.toBe(b.db);
+    a.save('profiles', face('pa', 'Max'));
+    a.save('matches', match('m1', ['pa', 'x']));
+    b.save('profiles', face('pb', 'max'));
+    b.save('matches', match('m2', ['pb', 'y']));
+    expect(a.pending.size).toBe(0);
+    expect(await a.createGroup()).toBeUndefined();
+    code = a.db.group!.code;
+    expect(await b.joinGroup(b.showCode(code).toLowerCase())).toBeUndefined();
+    await both();
+  });
+
+  it('bringt beide Geräte auf denselben Stand', () => {
+    for (const d of [a, b]) {
+      expect(ids(d.db.profiles)).toEqual(['pa', 'pb']);
+      expect(ids(d.db.matches)).toEqual(['m1', 'm2']);
+      expect(d.pending.size).toBe(0);
+    }
+  });
+  it('überträgt Änderungen und Löschungen', async () => {
+    a.save('matches', { ...addAction(a.db.matches.find((m) => m.id === 'm2')!, { s: 20, m: 3 }) });
+    b.remove('matches', 'm1');
+    await both();
+    for (const d of [a, b]) {
+      expect(ids(d.db.matches)).toEqual(['m2']);
+      expect(d.db.matches[0].legs[0].turns).toHaveLength(1);
+    }
+  });
+  it('behält bei gleichzeitigen Änderungen die spätere', async () => {
+    const m = () => a.db.matches.find((x) => x.id === 'm1')!;
+    b.save('profiles', { ...face('pa', 'Früher') });
+    await new Promise((ok) => setTimeout(ok, 5));
+    a.save('profiles', { ...face('pa', 'Später') });
+    a.remove('matches', 'm1');
+    await new Promise((ok) => setTimeout(ok, 5));
+    b.save('matches', { ...b.db.matches.find((x) => x.id === 'm1')!, done: 5 });
+    await both();
+    for (const d of [a, b]) expect(d.profile('pa').name).toBe('Später');
+    expect(m().done).toBe(5);
+  });
+  it('führt gleichnamige Profile zusammen, auch für später eintreffende Matches', async () => {
+    const [double] = a.doubles();
+    expect(ids(double)).toEqual(['pa', 'pb']);
+    expect(a.canMerge(double)).toBe(true);
+    b.save('matches', match('m3', ['pb', 'z'])); // b weiß noch nichts davon
+    a.mergeProfiles(double);
+    await both();
+    await both();
+    for (const d of [a, b]) {
+      expect(d.activeProfiles().map((p) => p.id)).toEqual(['pa']);
+      expect(d.db.matches.every((m) => m.players[0] === 'pa' && m.legs[0].order.includes('pa'))).toBe(true);
+      expect(d.db.matches).toHaveLength(3);
+      expect(d.pending.size).toBe(0);
+    }
+  });
+  it('lädt mehr als eine Seite', async () => {
+    for (let i = 0; i < 120; i++) a.save('matches', match(`n${i}`, ['pa', 'x'], i));
+    await both();
+    expect(b.db.matches).toHaveLength(122);
+  });
+  it('lässt nach dem Verlassen alles auf dem Gerät und überträgt nichts mehr', async () => {
+    b.leaveGroup();
+    b.save('matches', match('m9', ['pb', 'y']));
+    expect(b.pending.size).toBe(0);
+    await a.sync();
+    expect(ids(a.db.matches)).toEqual(['m1', 'm2']);
+    expect(ids(b.db.matches)).toEqual(['m1', 'm2', 'm9']);
+  });
+  it('weist falsche Codes ab', async () => {
+    expect(await b.joinGroup('ABC')).toMatch(/12 Zeichen/);
+    expect(await b.joinGroup('ABCD-EFGH-0123')).toMatch(/nicht vor/);
+    expect(await b.joinGroup('ABCD-EFGH-2345')).toMatch(/gibt es nicht/);
+  });
+
+  describe('Regeln', () => {
+    const host = `http://${import.meta.env.VITE_FIREBASE_EMULATOR}`;
+    const root = 'projects/demo-darts/databases/(default)/documents';
+    const call = async (path: string, body?: unknown, auth = true, method = body ? 'POST' : 'GET') => {
+      const user = (await (await fetch(`${host}:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=k`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"returnSecureToken":true}' })).json()) as { idToken: string };
+      return (await fetch(`${host}:8080/v1/${root}${path}`, { method, headers: auth ? { Authorization: `Bearer ${user.idToken}` } : {}, body: body ? JSON.stringify(body) : undefined })).status;
+    };
+    const query = (from: object, limit?: number) => ({ structuredQuery: { from: [from], limit } });
+    const write = (fields: object, id = 'matches_q', stamp = true) => ({ writes: [{ update: { name: `${root}/groups/${code}/items/${id}`, fields }, ...(stamp ? { updateTransforms: [{ fieldPath: 'u', setToServerValue: 'REQUEST_TIME' }] } : {}) }] });
+    const good = { d: { stringValue: '' }, m: { integerValue: '1' } };
+
+    it('erlaubt nur, was die App braucht', async () => {
+      const path = `/groups/${code}`;
+      expect(await call(path)).toBe(200);
+      expect(await call(`${path}:runQuery`, query({ collectionId: 'items' }, 50))).toBe(200);
+      expect(await call(':commit', write(good))).toBe(200);
+      const denied: [string, unknown?, boolean?, string?][] = [
+        [path, undefined, false],
+        [`${path}:runQuery`, query({ collectionId: 'items' }, 50), false],
+        [`${path}:runQuery`, query({ collectionId: 'items' })],
+        [':runQuery', query({ collectionId: 'groups' }, 10)],
+        [':runQuery', query({ collectionId: 'items', allDescendants: true }, 10)],
+        ['/groups'],
+        [':commit', write(good), false],
+        [':commit', write(good, 'matches_q', false)],
+        [':commit', write(good, 'fremd_q')],
+        [':commit', write({ ...good, extra: { stringValue: 'x' } })],
+        [':commit', write({ ...good, d: { stringValue: 'x'.repeat(900_001) } })],
+        [`${path}/items/matches_q`, undefined, true, 'DELETE'],
+        [path, undefined, true, 'DELETE'],
+      ];
+      for (const [p, body, auth, method] of denied) expect([p, body && JSON.stringify(body).slice(0, 200), await call(p, body, auth, method)]).toEqual([p, body && JSON.stringify(body).slice(0, 200), 403]);
+    });
+  });
+});

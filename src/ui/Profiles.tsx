@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { ChartColumn, Pencil, Plus } from 'lucide-preact';
-import { activeProfiles, db, remove, save, uid, useDb, type Profile } from '../store';
+import { activeProfiles, canMerge, db, doubles, mergeProfiles, remove, save, uid, useDb, type Profile } from '../store';
 import { awardsOf, titleOf } from './Player';
 import { Avatar, COLORS, Face, ICONS, Page, Sheet, go } from './bits';
 
@@ -29,7 +29,8 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
   };
   const del = () => {
     if (!sure) return setSure(true);
-    if (db.matches.some((m) => m.players.includes(p.id)) || db.tours.some((t) => t.players.includes(p.id))) save('profiles', { ...p, gone: true });
+    // In einer Gruppe kann ein anderes Gerät Matches mit diesem Profil haben, die hier noch fehlen
+    if (db.group || db.matches.some((m) => m.players.includes(p.id)) || db.tours.some((t) => t.players.includes(p.id))) save('profiles', { ...p, gone: true });
     else remove('profiles', p.id);
     onClose();
   };
@@ -59,6 +60,18 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
   );
 }
 
+function Double({ list }: { list: Profile[] }) {
+  const [sure, setSure] = useState(false);
+  const { name } = list[0];
+  if (!canMerge(list)) return <p class="hint">„{name}“ gibt es mehrfach. Die Profile haben gegeneinander gespielt, gib einem davon einen anderen Namen.</p>;
+  return (
+    <div class="actions">
+      <p class="hint">„{name}“ gibt es {list.length}-mal, vermutlich von verschiedenen Geräten. Zusammengeführt zählen alle Matches für ein Profil.</p>
+      <button onClick={() => (sure ? mergeProfiles(list) : setSure(true))}>{sure ? 'Wirklich zusammenführen? Das lässt sich nicht trennen.' : `${name} zusammenführen`}</button>
+    </div>
+  );
+}
+
 const cups = (id: string) => {
   const n = awardsOf(id).trophies.length;
   return n ? `${n} ${n === 1 ? 'Trophäe' : 'Trophäen'}` : '';
@@ -71,6 +84,7 @@ export function Profiles() {
   return (
     <Page title="Spielerprofile" foot={<button class="primary" onClick={() => setEdit('')}><Plus size={20} />Neuer Spieler</button>}>
       {!list.length && <p class="empty">Noch keine Spieler. Lege für jeden aus der Gang ein Profil an, dann werden Statistiken mitgeschrieben.</p>}
+      {doubles().map((d) => <Double key={d[0].id} list={d} />)}
       <ul class="rows">
         {list.map((p) => (
           <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<small>{[titleOf(p.id), `${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small></span></button>

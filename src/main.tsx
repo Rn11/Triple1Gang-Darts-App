@@ -9,6 +9,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { ChartColumn, ChevronRight, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
 import { modern, setupNative } from './native';
 import { load, useDb } from './store';
+import { startSync } from './sync';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
 import { Effects } from './ui/effects';
@@ -77,5 +78,5 @@ function App() {
   t.remove();
 }
 setupNative(back);
-void load();
+void load().then(startSync);
 render(<App />, document.getElementById('app')!);

@@ -97,6 +97,11 @@ input:not([type=checkbox]):not([type=file]), select { min-height: 48px; padding:
 .rows li > span:not(.avatar), .rows li button > span:not(.avatar) { flex: 1; font-weight: 600; word-break: break-word; overflow-wrap: anywhere; }
 .rows li > button:not(.icon) { flex: 1; background: none; border: 0; padding: 4px 0; justify-content: flex-start; text-align: left; }
 .actions { display: grid; grid-gap: 8px; gap: 8px; }
+.join { display: flex; align-items: flex-end; }
+.join label { flex: 1; min-width: 0; margin-right: 8px; }
+.join input { width: 100%; text-transform: uppercase; }
+.join input::placeholder { color: var(--muted); }
+.code { font: 700 30px var(--num); letter-spacing: .06em; -webkit-user-select: all; user-select: all; }
 .classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); grid-gap: 6px; gap: 6px; }
 .classes button { flex-direction: column; grid-gap: 0; gap: 0; padding: 6px; }
 .classes [aria-checked=true], .skillpick [aria-pressed=true] { border-color: var(--hot); box-shadow: inset 0 0 0 1px var(--hot); }
