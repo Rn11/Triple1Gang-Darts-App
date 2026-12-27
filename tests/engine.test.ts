@@ -1,0 +1,270 @@
+import { describe, expect, it } from 'vitest';
+import type { Dart, Mult } from '../src/engine/board';
+import { checkouts, oneDartFinish } from '../src/engine/checkout';
+import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
+import { detect } from '../src/engine/specials';
+import { computeStats } from '../src/engine/stats';
+import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
+import { DEFAULT_CONFIG, type Action, type Config, type Hero, type Match } from '../src/engine/types';
+
+const d = (t: string): Dart => {
+  if (t === 'BULL') return { s: 25, m: 2 };
+  const m = ({ D: 2, T: 3 }[t[0]] ?? 1) as Mult;
+  return { s: Number(m > 1 ? t.slice(1) : t), m };
+};
+const ds = (s: string) => s.split(' ').map(d);
+const match = (cfg: Partial<Config> = {}, players = ['a', 'b']): Match => {
+  const c = { ...DEFAULT_CONFIG, legs: 1, ...cfg };
+  return { id: 'm', at: 1, players, cfg: c, legs: [newLeg(c, players)] };
+};
+const play = (m: Match, s: string | Action[]) => (typeof s === 'string' ? ds(s) : s).reduce((x, a) => addAction(x, a), m);
+
+describe('X01', () => {
+  it('wechselt nach 3 Darts und zieht Punkte ab', () => {
+    const v = replay(play(match(), 'T20 20 5 1'));
+    expect(v.leg.score).toEqual({ a: 416, b: 500 });
+    expect(v.leg.current).toBe('b');
+  });
+  it('überwirft bei Rest 1 und ohne Double', () => {
+    let v = replay(play(match({ start: 40 }), '20 19'));
+    expect(v.leg.turns[0].bust).toBe(true);
+    expect(v.leg.score.a).toBe(40);
+    v = replay(play(match({ start: 40 }), '20 20'));
+    expect(v.leg.turns[0].bust).toBe(true);
+    expect(replay(play(match({ start: 40, out: 'single' }), '20 20')).winner).toBe('a');
+    expect(replay(play(match({ start: 60, out: 'master' }), 'T20')).winner).toBe('a');
+    expect(replay(play(match({ start: 60 }), 'T20')).winner).toBeUndefined();
+  });
+  it('rechnet Handicaps pro Spieler', () => {
+    const v = replay(match({ handicaps: { b: { start: -200, out: 'single' } } }));
+    expect(v.leg.score).toEqual({ a: 501, b: 301 });
+  });
+  it('checkt über beide Löcher der 8 nur bei 16 Rest', () => {
+    const hole: Dart = { s: 0, m: 1, x: 'hole', n: 8 };
+    let m = match({ start: 16 });
+    expect(isHole8Check(m.cfg, replay(m).leg, hole)).toBe(false);
+    m = addAction(m, hole);
+    expect(isHole8Check(m.cfg, replay(m).leg, hole)).toBe(true);
+    expect(isHole8Check({ ...m.cfg, hole8: false }, replay(m).leg, hole)).toBe(false);
+    expect(replay(addAction(m, { ...hole, c: 1 })).winner).toBe('a');
+  });
+});
+
+describe('Rollback', () => {
+  it('nimmt einen falschen Sieger zurück, auch über Legs', () => {
+    let m = play(match({ start: 40, legs: 2 }), 'D20');
+    expect(replay(m).legWins.a).toBe(1);
+    m = { ...m, legs: [...m.legs, newLeg(m.cfg, nextOrder(m, replay(m)))] };
+    expect(m.legs[1].order).toEqual(['b', 'a']);
+    m = play(m, '1');
+    m = undo(undo(m));
+    expect(m.legs).toHaveLength(1);
+    m = undo(m);
+    expect(replay(m).legWins.a).toBe(0);
+    expect(computeStats([m]).legs.of).toBe(0);
+  });
+  it('korrigiert alte Darts und verwirft nur, was nicht mehr passt', () => {
+    const m = play(match(), '20 20 20 1 1 1 5');
+    const r = replaceDart(m, 0, 0, 0, d('T20'));
+    expect(r.dropped).toBe(0);
+    expect(replay(r.match).leg.score).toEqual({ a: 501 - 100 - 5, b: 498 });
+    const w = play(match({ start: 40 }), '1 1 1 2 2 2 5');
+    const x = replaceDart(w, 0, 0, 0, d('D20'));
+    expect(x.dropped).toBe(6);
+    expect(replay(x.match).winner).toBe('a');
+    expect(x.match.legs[0].turns).toHaveLength(1);
+  });
+  it('macht ein Match wieder offen, wenn der Siegdart korrigiert wird', () => {
+    const m = { ...play(match({ start: 40 }), 'D20'), done: 5 };
+    const r = replaceDart(m, 0, 0, 0, d('20'));
+    expect(r.match.done).toBeUndefined();
+    expect(replay(r.match).leg.score.a).toBe(20);
+  });
+});
+
+describe('Sätze und Reihenfolge', () => {
+  it('zählt Legs zu Sätzen', () => {
+    let m = match({ start: 2, legs: 2, sets: 2 });
+    for (let i = 0; i < 4; i++) {
+      if (i) m = { ...m, legs: [...m.legs, newLeg(m.cfg, ['a', 'b'])] };
+      m = play(m, 'D1');
+    }
+    const v = replay(m);
+    expect(v.sets.a).toBe(2);
+    expect(v.setOf).toEqual([0, 0, 1, 1]);
+    expect(v.winner).toBe('a');
+  });
+  it('höchster Rest beginnt', () => {
+    const m = play(match({ start: 60, legs: 2, legOrder: 'rest' }, ['a', 'b', 'c']), '20 0 0 1 0 0 2 0 0 D20');
+    expect(nextOrder(m, replay(m))).toEqual(['b', 'c', 'a']);
+  });
+  it('Neueinsteiger beginnen und bullen aus', () => {
+    const last = play(match({ start: 40 }), 'D20');
+    expect(firstOrder(['a', 'b', 'x'], 'list', true, last)).toEqual({ order: ['x', 'a', 'b'], bull: [] });
+    expect(firstOrder(['a', 'x', 'y'], 'list', true, last).bull).toEqual(['x', 'y']);
+  });
+});
+
+describe('Cricket, Killer, Rund um die Uhr', () => {
+  it('Cricket schließt und punktet', () => {
+    const v = replay(play(match({ mode: 'cricket' }), 'T20 T20 1 20 20 20 20'));
+    expect(v.leg.score.a).toBe(60);
+    expect(v.leg.marks.b[20]).toBe(3);
+    expect(replay(play(match({ mode: 'cricket' }), 'T20 T19 T18 0 0 0 T17 T16 T15 0 0 0 BULL 25')).winner).toBe('a');
+    expect(replay(play(match({ mode: 'cricket', cricket: 'cutthroat' }), 'T20 T20')).leg.score.b).toBe(60);
+  });
+  it('Killer nimmt Leben und überspringt Ausgeschiedene', () => {
+    const m = match({ mode: 'killer', lives: 1 }, ['a', 'b', 'c']);
+    m.legs[0].numbers = { a: 20, b: 19, c: 18 };
+    const v = replay(play(m, 'D20 D19 0'));
+    expect(v.leg.score.b).toBe(0);
+    expect(v.leg.current).toBe('c');
+    expect(replay(play(m, 'D20 D19 D18')).winner).toBe('a');
+  });
+  it('Rund um die Uhr endet mit Bull', () => {
+    const m = match({ mode: 'atc' }, ['a']);
+    expect(replay(play(m, Array.from({ length: 20 }, (_, i) => i + 1).join(' ') + ' 25')).winner).toBe('a');
+  });
+});
+
+describe('Checkout', () => {
+  it('kennt Standardwege', () => {
+    expect(checkouts(170, 3, 'double')[0].darts).toEqual(ds('T20 T20 BULL'));
+    expect(checkouts(169, 3, 'double')).toEqual([]);
+    expect(checkouts(40, 3, 'double')[0].darts).toEqual(ds('D20'));
+    expect(checkouts(100, 2, 'double')[0].darts).toEqual(ds('T20 D20'));
+    expect(checkouts(180, 3, 'master')).toHaveLength(1);
+    expect(oneDartFinish(60, 'double')).toBe(false);
+    expect(oneDartFinish(60, 'master')).toBe(true);
+  });
+});
+
+describe('Spezielle Würfe', () => {
+  it.each([
+    ['5 20 1', 'Chips'], ['3 19 7', 'Flips'], ['25 5 1', 'Zwiebelringe'], ['25 7 3', 'Zwiebelringe'],
+    ['T20 5 1', 'Große Chips'], ['BULL 5 1', 'Große Zwiebelringe'], ['20 T5 1', 'Chips Cola'], ['19 D7 3', 'Flips kleine Cola'],
+    ['20 5 T1', 'Chips mit extra Dip'], ['D19 7 D3', 'Mittelgroße Flips mit einer Prise Salz'],
+    ['T20 T5 1', 'Große Chips Cola'], ['T20 T5 T1', 'Chips Royal'], ['BULL T5 T1', 'Zwiebelringe Royal'],
+    ['D20 T5 1', 'Chips Shanghai'], ['5 1 0', 'Leere Chips-Tüte'], ['20 T20 20', 'Tonne'], ['T19 19 19', 'Quasi-Tonne'],
+    ['T5 5 5', 'Mülltonne'], ['T1 1 1', 'Schottentonne'], ['T7 7 7', 'Casino-Tonne'], ['16 16 T16', '16er-Tonne'], ['7 7 7', 'Jackpot!'],
+  ])('%s = %s', (t, name) => expect(detect(ds(t))?.name).toBe(name));
+  it('erkennt Normales nicht', () => expect(detect(ds('20 20 5'))).toBeUndefined());
+});
+
+describe('DartPG', () => {
+  const E: Action = { end: 1 };
+  const pg = (a: Hero, b: Hero = { cls: 'warrior', skills: [] }, half = true) =>
+    match({ mode: 'dartpg', heroes: { a, b }, halfMana: half });
+  const sp = (m: Match) => replay(m).leg.score;
+  it('gibt Mana pro Runde und startet mit Klassenwerten', () => {
+    const v = replay(pg({ cls: 'mage', skills: [] }, undefined, false));
+    expect(v.leg.score).toEqual({ a: 1200, b: 1000 });
+    expect(v.leg.mana.a).toBe(4);
+    expect(replay(play(pg({ cls: 'mage', skills: [] }, undefined, false), [d('T20'), d('T20'), d('1'), E])).leg.mana.a).toBe(6);
+  });
+  it('Blast, Double Time, All in', () => {
+    const m = pg({ cls: 'mage', skills: ['blast', 'doubletime'] });
+    expect(sp(play(m, [{ cast: 'blast' }, d('20')])).a).toBe(1200 - 66);
+    expect(sp(play(m, [{ cast: 'doubletime' }, d('T20')])).a).toBe(1200 - 120);
+    const r = pg({ cls: 'berserker', skills: ['allin'] });
+    expect(sp(play(r, [{ cast: 'allin', v: 20 }, d('T20')])).a).toBe(1350 - 180);
+    expect(sp(play(r, [{ cast: 'fury', v: 20 }, d('5')])).a).toBe(1350);
+  });
+  it('Chosen, Overdrive, One, Ricochet', () => {
+    const r = (skill: 'chosen' | 'overdrive' | 'one' | 'ricochet', t: string) =>
+      1150 - sp(play(pg({ cls: 'rogue', skills: [skill] }), [{ cast: skill }, ...ds(t)])).a;
+    expect(r('chosen', '20 5 1')).toBe(60);
+    expect(r('overdrive', '20 5 1')).toBe(46);
+    expect(r('ricochet', '20 5 2')).toBe(42);
+    const one = replay(play(pg({ cls: 'rogue', skills: ['one'] }), [{ cast: 'one' }, d('20')])).leg;
+    expect(one.pg!.turn.finished).toBe(true);
+    expect(one.score.a).toBe(1090);
+  });
+  it('Drain, Aegis und Curse', () => {
+    const m = play(pg({ cls: 'vampire', skills: ['curse'] }), [{ cast: 'curse' }, d('20'), d('20'), d('20'), E]);
+    expect(sp(m).b).toBe(1006);
+    expect(sp(play(m, [d('20'), d('5')])).b).toBe(1006 + 20 - 5);
+    const p = play(pg({ cls: 'vampire', skills: [] }, { cls: 'paladin', skills: [] }), [...ds('20 20 20'), E]);
+    expect(sp(p).b).toBe(1300);
+  });
+  it('Wiederholen und Überwerfen', () => {
+    const c = (cls: Hero['cls'], start: number): Match => {
+      const m = pg({ cls, skills: [] });
+      return { ...m, cfg: { ...m.cfg, handicaps: { a: { start } } } };
+    };
+    const w = play(c('warden', -900), [d('T20')]);
+    expect(replay(w).leg.pg!.turn.redo).toEqual(['convergence']);
+    expect(replay(play(w, [{ redo: 'convergence' }, d('BULL'), E])).winner).toBe('a');
+    const t = play(c('trickster', -1150), [d('T20'), E]);
+    expect(sp(t)).toEqual({ a: 50, b: 1010 });
+    expect(replay(play(c('monk', -1080), [d('20'), E])).winner).toBe('a');
+  });
+  it('Malevolence wird am Rundenende abgerechnet', () => {
+    const m = play(pg({ cls: 'berserker', skills: ['malevolence'] }), [{ cast: 'malevolence' }, ...ds('20 20 20'), E, ...ds('1 1 1'), E]);
+    expect(sp(m).b).toBe(1000 - 3 + 20);
+  });
+  it('Foresight gibt einen vierten Dart', () => {
+    const t = replay(play(pg({ cls: 'mage', skills: ['foresight'] }), [{ cast: 'foresight', v: 40 }, ...ds('20 20 1')])).leg.pg!.turn;
+    expect(t.finished).toBe(false);
+  });
+});
+
+describe('Statistik', () => {
+  it('berechnet Average, Checkout- und Korrekturquote', () => {
+    // a: 180, dann 141 aus
+    const m = play(match({ start: 321 }), 'T20 T20 T20 0 0 0 T20 T19 D12');
+    const s = computeStats([m], 'a');
+    expect(s.x01).toEqual({ points: 321, darts: 6, turns: 2 });
+    expect(s.over[140]).toBe(2);
+    expect(s.over[180]).toBe(1);
+    expect(s.checkout).toEqual({ hit: 1, of: 1 });
+    expect(s.highestCheckout?.value).toBe(141);
+    const f = computeStats([play(match({ start: 40 }), '1 7 D16')], 'a');
+    expect(f.fix).toEqual({ hit: 1, of: 1 });
+  });
+});
+
+describe('Turnier', () => {
+  const T = (o: Partial<Tournament>): Tournament => ({
+    id: 't', at: 0, name: 'T', format: 'ko', players: ['1', '2', '3', '4', '5', '6', '7'], cfg: DEFAULT_CONFIG,
+    double: false, losers: false, rounds: 3, playoffs: 0, walkovers: {}, ...o,
+  });
+  const best: Lookup = (_i, a, b) => ({ winner: a < b ? a : b, legs: {} });
+  it('K.-o. mit Freilos', () => {
+    const v = buildTournament(T({}), best);
+    expect(v.champion).toBe('1');
+    expect(v.games).toHaveLength(7);
+  });
+  it.each([2, 3, 4, 5, 6, 8, 11, 16])('Losers-Bracket mit %i Spielern: jeder andere verliert genau zweimal', (n) => {
+    const players = Array.from({ length: n }, (_, i) => String.fromCharCode(65 + i));
+    for (const pick of [best, ((_i, a, b) => ({ winner: a > b ? a : b, legs: {} })) as Lookup]) {
+      const v = buildTournament(T({ players, losers: true }), pick);
+      expect(v.champion).toBeDefined();
+      const lost: Record<string, number> = {};
+      for (const g of v.games)
+        if (g.winner && g.a !== '-' && g.b !== '-') {
+          const l = g.winner === g.a ? g.b! : g.a!;
+          lost[l] = (lost[l] ?? 0) + 1;
+        }
+      for (const p of players) if (p !== v.champion) expect(lost[p]).toBe(2);
+    }
+  });
+  it('Liga: jede Paarung genau einmal, danach Playoffs', () => {
+    const v = buildTournament(T({ format: 'league', playoffs: 4 }), best);
+    const r = v.games.filter((g) => g.stage === 'round');
+    expect(new Set(r.map((g) => [g.a, g.b].sort().join())).size).toBe(21);
+    expect(r).toHaveLength(21);
+    expect(v.games.filter((g) => g.id.startsWith('p-'))).toHaveLength(3);
+    expect(v.champion).toBe('1');
+  });
+  it('Schweizer System ohne Wiederholungen, nächste Runde erst nach der vorigen', () => {
+    const v = buildTournament(T({ format: 'swiss' }), best);
+    const r = v.games.filter((g) => g.b !== '-');
+    expect(new Set(r.map((g) => [g.a, g.b].sort().join())).size).toBe(9);
+    expect(buildTournament(T({ format: 'swiss' }), () => undefined).games.every((g) => g.round === 1)).toBe(true);
+  });
+  it('Kampflos zählt', () => {
+    const v = buildTournament(T({ players: ['a', 'b'], walkovers: { 'w1-0': 'b' } }), () => undefined);
+    expect(v.champion).toBe('b');
+  });
+});

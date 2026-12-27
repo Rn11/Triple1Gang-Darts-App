@@ -1,0 +1,39 @@
+import { useState } from 'preact/hooks';
+import { backup, restore, set, useDb } from '../store';
+import { Page, Toggle, Seg } from './bits';
+import { Pad } from './Pad';
+import { shareFile } from '../native';
+
+export function Options() {
+  const { settings: s, matches } = useDb();
+  const [msg, setMsg] = useState('');
+  const load = async (f?: File) => {
+    if (!f) return;
+    try { setMsg(`Sicherung geladen: ${restore(await f.text())} Matches.`); } catch { setMsg('Diese Datei ist keine Sicherung dieser App. Es wurde nichts verändert.'); }
+  };
+  return (
+    <Page title="Optionen">
+      <section><h2>Eingabefeld</h2>
+        <Seg label="Anordnung" value={s.pad} options={[['ring', 'Wie die Scheibe'], ['rows', 'Zahlenreihe'], ['board', 'Scheibe antippen']]} onChange={(pad) => set({ pad })} />
+        <div class="padview" aria-hidden="true" inert><Pad layout={s.pad} onDart={() => undefined} onSpecial={() => undefined} onUndo={() => undefined} /></div>
+        <p class="hint">Mit Tastatur: D oder T, dann die Zahl und Enter. Rücktaste nimmt zurück.</p>
+      </section>
+      <section><h2>Effekte</h2>
+        <Toggle label="Effekte bei speziellen Würfen" value={s.effects} onChange={(effects) => set({ effects })} />
+        <Toggle label="Töne" value={s.sound} onChange={(sound) => set({ sound })} />
+        <Toggle label="Würfe ansagen" hint="Liest Chips, Tonnen und Jackpots vor, wenn das Gerät Sprachausgabe kann" value={s.voice} onChange={(voice) => set({ voice })} />
+      </section>
+      <section><h2>DartPG</h2>
+        <Toggle label="Special Darts frei wählen" hint="Jede Klasse darf alle Special Darts nehmen" value={s.freeSkills} onChange={(freeSkills) => set({ freeSkills })} />
+      </section>
+      <section><h2>Datensicherung</h2>
+        <p class="hint">Profile, Turniere und {matches.length} Matches liegen nur auf diesem Gerät. Mit einer Sicherung ziehst du auf ein anderes um.</p>
+        <div class="actions">
+          <button onClick={async () => setMsg(await shareFile('triple1gang-sicherung.json', backup()))}>Sicherung erstellen</button>
+          <label class="file">Sicherung laden<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
+        </div>
+        {msg && <p role="status">{msg}</p>}
+      </section>
+    </Page>
+  );
+}

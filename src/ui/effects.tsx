@@ -1,0 +1,120 @@
+import { useEffect, useState } from 'preact/hooks';
+import { SPECIALS, type Special } from '../engine/board';
+import type { SpecialTurn } from '../engine/specials';
+import { db } from '../store';
+
+let ctx: AudioContext | undefined;
+const audio = () => {
+  try {
+    ctx ??= new AudioContext();
+    void ctx.resume();
+    return ctx;
+  } catch {
+    return;
+  }
+};
+const tone = (f: number, at: number, len: number, type: OscillatorType = 'triangle', vol = 0.25, to = f) => {
+  const c = audio();
+  if (!c) return;
+  const o = c.createOscillator();
+  const g = c.createGain();
+  const t = c.currentTime + at;
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len);
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(g).connect(c.destination);
+  o.start(t);
+  o.stop(t + len);
+};
+const noise = (at: number, len: number, freq: number, vol = 0.5) => {
+  const c = audio();
+  if (!c) return;
+  const b = c.createBuffer(1, Math.ceil(c.sampleRate * len), c.sampleRate);
+  const d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 3;
+  const s = c.createBufferSource();
+  const f = c.createBiquadFilter();
+  const g = c.createGain();
+  s.buffer = b;
+  f.type = 'bandpass';
+  f.frequency.value = freq;
+  g.gain.value = vol;
+  s.connect(f).connect(g).connect(c.destination);
+  s.start(c.currentTime + at);
+};
+
+const crunch = () => [0, 0.09, 0.2, 0.27, 0.42].forEach((t) => noise(t, 0.09, 2500 + Math.random() * 2500, 0.9));
+const SOUNDS: Record<SpecialTurn['kind'], () => void> = {
+  Chips: crunch,
+  Flips: () => [0, 0.14, 0.3].forEach((t) => noise(t, 0.12, 1100, 0.9)),
+  Zwiebelringe: () => { crunch(); tone(500, 0.5, 0.35, 'sine', 0.2, 900); },
+  'Leere Tüte': () => { noise(0, 0.5, 5000, 0.4); [392, 370, 349, 262].forEach((f, i) => tone(f, 0.4 + i * 0.22, i === 3 ? 0.7 : 0.2, 'sawtooth', 0.1)); },
+  Tonne: () => { tone(110, 0, 0.7, 'sine', 0.8, 35); noise(0, 0.25, 300, 1); tone(82, 0.35, 0.6, 'sine', 0.5, 35); },
+  Jackpot: () => Array.from({ length: 14 }, (_, i) => tone([988, 1319, 1568][i % 3], i * 0.07, 0.18, 'square', 0.08)),
+  '180': () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, i === 3 ? 0.8 : 0.18, 'square', 0.12)),
+};
+const DART_SOUNDS: Record<Special, () => void> = {
+  bounce: () => { tone(900, 0, 0.08); tone(600, 0.12, 0.07); tone(700, 0.22, 0.05); },
+  robin: () => { noise(0, 0.05, 3000); [660, 880, 1320].forEach((f, i) => tone(f, 0.1 + i * 0.09, 0.25)); },
+  oops: () => tone(300, 0, 0.35, 'sine', 0.3, 700),
+  curse: () => tone(180, 0, 0.45, 'square', 0.15),
+  wood: () => { noise(0, 0.06, 500, 1); tone(190, 0, 0.09, 'triangle', 0.6, 140); },
+  hole: () => tone(700, 0, 0.5, 'sine', 0.3, 90),
+  trick: () => [523, 784, 659, 1047].forEach((f, i) => tone(f, i * 0.08, 0.15)),
+};
+
+const say = (t: string) => {
+  try {
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = 'de-DE';
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch { /* Sprachausgabe gibt es nicht überall */ }
+};
+
+const SHAPES: Record<string, preact.JSX.Element> = {
+  Chips: <><path d="M4 22C2 10 16 2 27 6s9 18-2 23S6 32 4 22Z" fill="#eebc4a" /><path d="M9 21c1-7 8-11 15-9" stroke="#c48a22" stroke-width="2" fill="none" /></>,
+  Flips: <path d="M6 24c-5-7 1-13 7-12 1-8 12-9 13-1 8 0 9 10 2 12-2 8-11 7-13 3-3 2-7 1-9-2Z" fill="#e3a860" stroke="#b97830" stroke-width="1.5" />,
+  Zwiebelringe: <><ellipse cx="18" cy="18" rx="12" ry="10" fill="none" stroke="#c57d2c" stroke-width="8" /><ellipse cx="18" cy="17" rx="12" ry="10" fill="none" stroke="#e9ab55" stroke-width="4" /></>,
+  'Leere Tüte': <><path d="M8 5h20l-2 26H10Z" fill="#c8362e" /><path d="M8 5l4 4 3-4 3 4 3-4 3 4 4-4" fill="#e8d9b5" /><circle cx="18" cy="20" r="5" fill="#e8d9b5" /></>,
+  Tonne: <><path d="M9 4h18c4 9 4 19 0 28H9C5 23 5 13 9 4Z" fill="#9b6236" /><path d="M7 11h22M7 25h22" stroke="#3a3632" stroke-width="3" /></>,
+  Jackpot: <><circle cx="18" cy="18" r="14" fill="#e6b93c" /><text x="18" y="25" text-anchor="middle" font-size="20" font-weight="700" fill="#8d6411">7</text></>,
+  '180': <path d="M18 3l4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1Z" fill="#c8362e" />,
+};
+
+type Show = { key: number; title: string; kind?: SpecialTurn['kind'] };
+let show: (s: Show) => void = () => undefined;
+
+export function celebrate(t: SpecialTurn) {
+  if (db.settings.effects) show({ key: Date.now(), title: t.name, kind: t.kind });
+  if (db.settings.sound) SOUNDS[t.kind]();
+  if (db.settings.voice) say(t.name);
+}
+export function dartEffect(x: Special) {
+  if (db.settings.effects) show({ key: Date.now(), title: SPECIALS[x] });
+  if (db.settings.sound) DART_SOUNDS[x]();
+}
+
+export function Effects() {
+  const [s, set] = useState<Show>();
+  show = set;
+  useEffect(() => {
+    if (!s) return;
+    const t = setTimeout(() => set(undefined), s.kind ? 2600 : 1100);
+    return () => clearTimeout(t);
+  }, [s]);
+  if (!s) return null;
+  return (
+    <div class={'fx' + (s.kind ? '' : ' small')} key={s.key} role="status">
+      {s.kind && Array.from({ length: 26 }, (_, i) => (
+        <svg key={i} viewBox="0 0 36 36" style={{
+          left: `${(i * 37) % 100}%`, width: 34 + ((i * 13) % 40), animationDelay: `${((i * 29) % 90) / 100}s`,
+          '--spin': `${((i * 97) % 720) - 360}deg`,
+        }}>{SHAPES[s.kind!]}</svg>
+      ))}
+      <strong>{s.title}</strong>
+    </div>
+  );
+}
