@@ -1,5 +1,6 @@
 import { version } from '../package.json';
 import { FIREBASE } from './firebase';
+import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
   TABLES, changed, db, enterGroup, pending, receive, setGroup, setRefreshToken, settle, viewOf, type Pending, type Profile, type Remote, type Table,
@@ -109,7 +110,7 @@ function parse(doc: Doc): Remote | undefined {
     if (item.id !== id) return undefined;
     if (row.table === 'matches') viewOf(item as Match);
     else if (row.table === 'profiles') { if (typeof (item as Profile).name !== 'string') return undefined; }
-    else if (!Array.isArray(item.players)) return undefined;
+    else buildTournament(item as Tournament, () => undefined);
     return { ...row, item };
   } catch {
     return undefined;

@@ -49,7 +49,7 @@ Eine einzige APK für alle Geräte ab Android 5 (API 21). Die Hülle in `android
 
 ## Android-Version veröffentlichen
 
-1. `version` in `package.json` erhöhen und nach `main` bringen.
+1. `version` in `package.json` erhöhen, Neuigkeiten in `release-notes/<version>.md` schreiben und beides nach `main` bringen.
 2. `npm run release` baut lokal eine signierte APK und legt sie als GitHub-Release ab.
 
 Der Signaturschlüssel entsteht beim ersten Mal im Benutzerordner unter `.triple1gang`. Er gehört nicht ins Repo und muss gesichert werden: Android installiert Updates nur mit demselben Schlüssel.

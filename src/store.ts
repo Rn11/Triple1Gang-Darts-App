@@ -10,6 +10,8 @@ export interface Profile {
   color: string;
   /** Eigenes Bild als data:-URL */
   photo?: string;
+  /** Gewählter Titel, Schlüssel aus TITLES in engine/awards.ts */
+  title?: string;
   /** Ausgeblendet statt gelöscht, damit alte Matches ihren Namen behalten */
   gone?: boolean;
   /** Mit diesem Profil zusammengeführt, siehe mergeProfiles */
