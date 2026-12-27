@@ -118,7 +118,14 @@ export function Toggle({ label, hint, value, onChange }: { label: string; hint?:
 
 export const go = (to: string) => { location.hash = to; };
 /** Ersetzt die aktuelle Seite, damit „Zurück“ nicht in abgeschlossene Formulare führt. */
-export const swap = (to: string) => { location.replace('#' + to); };
+export const swap = (to: string) => {
+  try {
+    history.replaceState(null, '', '#' + to);
+    dispatchEvent(new HashChangeEvent('hashchange'));
+  } catch {
+    location.hash = to; // eingebettete Vorschau ohne eigene Adresse
+  }
+};
 let depth = 0;
 addEventListener('hashchange', () => depth++);
 export const back = () => {

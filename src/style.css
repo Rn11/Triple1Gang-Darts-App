@@ -108,7 +108,7 @@ input:not([type=checkbox], [type=file]), select { min-height: 48px; padding: 8px
 dialog { border: 0; padding: 0; background: var(--raise); color: var(--ink); width: 100%; max-width: 560px; max-height: 92dvh; margin: auto auto 0; border-radius: 12px 12px 0 0; }
 dialog::backdrop { background: rgb(0 0 0 / .66); }
 @media (min-width: 640px) { dialog { margin: auto; border-radius: 12px; } }
-.sheet, .sheet form { display: flex; flex-direction: column; gap: 14px; }
+.sheet, .sheet .stack { display: flex; flex-direction: column; gap: 14px; }
 .sheet { padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); }
 .sheet header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .sheet h2 { font-size: 28px; }

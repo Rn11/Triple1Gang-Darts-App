@@ -49,6 +49,7 @@ export function useDb() {
   useEffect(() => {
     const l = () => set((n) => n + 1);
     listeners.add(l);
+    l(); // falls sich vor dem Abonnieren schon etwas geändert hat (Laden schlägt sofort fehl)
     return () => void listeners.delete(l);
   }, []);
   return db;

@@ -3,7 +3,7 @@ import { SPECIALS, type Special } from '../engine/board';
 import { average, computeStats, matchesFilter, OVER, type Best, type Filter } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, type Mode, type OutMode } from '../engine/types';
 import { profile, useDb, viewOf } from '../store';
-import { Avatar, Page, day, go, num, pct } from './bits';
+import { Avatar, Page, day, go, num, pct, swap } from './bits';
 import { Board } from './Board';
 import { describe } from './Game';
 
@@ -35,8 +35,8 @@ export function Statistics({ player }: { player?: string }) {
   return (
     <Page title="Statistiken">
       <div class="chips who" role="radiogroup" aria-label="Spieler">
-        <button role="radio" aria-checked={!player} onClick={() => location.replace('#stats')}>Gesamt</button>
-        {profiles.filter((p) => !p.gone || p.id === player).map((p) => <button key={p.id} role="radio" aria-checked={p.id === player} onClick={() => location.replace('#stats-' + p.id)}><Avatar id={p.id} size={28} />{p.name}</button>)}
+        <button role="radio" aria-checked={!player} onClick={() => swap('stats')}>Gesamt</button>
+        {profiles.filter((p) => !p.gone || p.id === player).map((p) => <button key={p.id} role="radio" aria-checked={p.id === player} onClick={() => swap('stats-' + p.id)}><Avatar id={p.id} size={28} />{p.name}</button>)}
       </div>
       <div class="filters">
         <label>Modus<select value={f.mode ?? ''} onChange={(e) => setF({ ...f, mode: (e.currentTarget.value || undefined) as Mode, out: undefined })}><option value="">Alle</option>{Object.entries(MODE_NAMES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
