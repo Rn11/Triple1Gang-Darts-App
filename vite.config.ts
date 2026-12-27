@@ -1,6 +1,27 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import preact from '@preact/preset-vite';
 import { viteSingleFile } from 'vite-plugin-singlefile';
 
-// Alles landet in einer index.html: läuft als Webseite, als installierte PWA und als lose Datei.
-export default defineConfig({ base: './', plugins: [preact(), viteSingleFile()] });
+/** Alte WebViews: klassisches Skript am Ende des Body statt type="module" im Kopf. */
+const classicScript = (): Plugin => ({
+  name: 'classic-script',
+  enforce: 'post',
+  generateBundle: {
+    order: 'post',
+    handler(_, bundle) {
+      const page = bundle['index.html'];
+      if (page?.type !== 'asset') throw new Error('index.html fehlt');
+      let code = '';
+      const html = String(page.source).replace(/<script type="module"[^>]*>([\s\S]*?)<\/script>/, (_all, js: string) => ((code = js), ''));
+      if (!code) throw new Error('Skript nicht gefunden');
+      page.source = html.replace('</body>', () => `<script>${code}</script>\n</body>`);
+    },
+  },
+});
+
+// Alles landet in einer index.html: läuft als Webseite, in der Android-App und als lose Datei.
+export default defineConfig({
+  base: './',
+  plugins: [preact(), viteSingleFile(), classicScript()],
+  build: { target: 'chrome57', cssTarget: 'chrome57', modulePreload: false, rollupOptions: { output: { format: 'iife' } } },
+});

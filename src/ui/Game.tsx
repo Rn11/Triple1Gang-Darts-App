@@ -299,13 +299,13 @@ export function Game({ id }: { id: string }) {
   const legNo = v.setOf.filter((s) => s === setNo - 1).length;
 
   return (
-    <div class="game">
+    <div class={`game ${mode}`}>
       <header class="bar">
         <button class="icon" aria-label="Spiel verlassen" onClick={() => setQuit(true)}><ArrowLeft /></button>
         <h1>{mode === 'x01' ? `${m.cfg.start} ${OUT_NAMES[m.cfg.out]}` : MODE_NAMES[mode]}<small>{m.cfg.sets > 1 && `Satz ${setNo}, `}Leg {legNo}</small></h1>
         <button class="icon" aria-label="Alle Würfe ansehen und korrigieren" onClick={() => setLog(true)}><ListOrdered /></button>
       </header>
-      <div class={`scores n${Math.min(order.length, 3)} ${mode}`}>
+      <div class={`scores n${Math.min(order.length, 3)} ${mode}${order.length === 2 && mode !== 'cricket' ? ' duo' : ''}`}>
         {mode === 'cricket' ? <CricketTable m={m} v={v} order={order} />
           : order.map((p) => <Score key={p} m={m} v={v} p={p} compact={order.length > 2} />)}
       </div>

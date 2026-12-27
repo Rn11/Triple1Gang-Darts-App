@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Delete, Sparkles } from 'lucide-preact';
 import { RING, type Dart, type Mult } from '../engine/board';
 import type { PadLayout } from '../store';
+import { buzz } from '../native';
 import { Board } from './Board';
 
 /** Rasterplatz (Spalte, Zeile) jeder Zahl: 7×5-Rahmen, im Uhrzeigersinn wie auf der Scheibe. */
@@ -30,6 +31,7 @@ export function Pad({ layout, onDart, onSpecial, onUndo, disabled, mark }: Props
   const hit = (d: Dart) => {
     if (disabled) return;
     setM(1);
+    buzz();
     onDart(d);
   };
   const typed = useRef('');
@@ -82,7 +84,7 @@ export function Pad({ layout, onDart, onSpecial, onUndo, disabled, mark }: Props
     </>
   );
   return (
-    <div class={`pad ${layout} mult${m}`}>
+    <div class={`pad ${layout} mult${m}${onUndo ? '' : ' noundo'}`}>
       {layout === 'board' ? <Board onPick={hit} label="Scheibe zum Antippen" />
         : (layout === 'ring' ? RING : Array.from({ length: 20 }, (_, i) => i + 1)).map(Num)}
       {rest}

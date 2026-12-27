@@ -12,15 +12,18 @@ const wedge = (r0: number, r1: number, i: number) => {
 };
 const PARTS: [Mult, number, number][] = [[1, R.ring, R.t0], [3, R.t0, R.t1], [1, R.t1, R.d0], [2, R.d0, R.d1]];
 
+/** Mischt --raise und --hot, color-mix() fehlt in alten WebViews */
+const glow = (x: number) => `rgb(${[[36, 240], [33, 192], [30, 74]].map(([a, b]) => Math.round(a + (b - a) * x)).join()})`;
+
 /** Dartscheibe: Dekoration, Eingabefeld (onPick) oder Trefferkarte (heat: 0 bis 1). */
 export function Board({ onPick, heat, label }: { onPick?: (d: Dart) => void; heat?: (s: number, m: Mult) => number; label?: string }) {
   // Beim Tippen dürfen die schmalen Ringe breiter sein als auf der echten Scheibe
   const parts: typeof PARTS = onPick ? [[1, 22, 84], [3, 84, 110], [1, 110, 146], [2, 146, 172]] : PARTS;
   const fill = (i: number, m: Mult) =>
-    heat ? `color-mix(in oklab, var(--hot) ${Math.round(heat(RING[i], m) * 100)}%, var(--raise))`
+    heat ? glow(heat(RING[i], m))
       : m === 1 ? (i % 2 ? 'var(--sisal)' : 'var(--key)') : i % 2 ? 'var(--green)' : 'var(--red)';
   const pick = (d: Dart) => (onPick ? { onClick: () => onPick(d) } : {});
-  const bull = (m: 1 | 2) => (heat ? `color-mix(in oklab, var(--hot) ${Math.round(heat(25, m) * 100)}%, var(--raise))` : m === 1 ? 'var(--green)' : 'var(--red)');
+  const bull = (m: 1 | 2) => (heat ? glow(heat(25, m)) : m === 1 ? 'var(--green)' : 'var(--red)');
   return (
     <svg class={'board' + (onPick ? ' live' : '')} viewBox="-206 -206 412 412" role="img" aria-label={label ?? 'Dartscheibe'}>
       <circle r={R.edge} fill="#0d0c0b" {...pick({ s: 0, m: 1 })} />

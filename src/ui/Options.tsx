@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { backup, restore, set, useDb } from '../store';
 import { Page, Toggle, Seg } from './bits';
 import { Pad } from './Pad';
-import { shareFile } from '../native';
+import { canVibrate, device, modern, shareFile } from '../native';
+import { version } from '../../package.json';
 
 export function Options() {
   const { settings: s, matches } = useDb();
@@ -21,6 +22,7 @@ export function Options() {
       <section><h2>Effekte</h2>
         <Toggle label="Effekte bei speziellen Würfen" value={s.effects} onChange={(effects) => set({ effects })} />
         <Toggle label="Töne" value={s.sound} onChange={(sound) => set({ sound })} />
+        {canVibrate && <Toggle label="Beim Tippen vibrieren" value={s.vibrate} onChange={(vibrate) => set({ vibrate })} />}
         <Toggle label="Würfe ansagen" hint="Liest Chips, Tonnen und Jackpots vor, wenn das Gerät Sprachausgabe kann" value={s.voice} onChange={(voice) => set({ voice })} />
       </section>
       <section><h2>DartPG</h2>
@@ -33,6 +35,10 @@ export function Options() {
           <label class="file">Sicherung laden<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
         </div>
         {msg && <p role="status">{msg}</p>}
+      </section>
+      <section><h2>Über die App</h2>
+        <p class="hint">Version {version}. {device()}. {modern ? 'Alle Animationen sind aktiv.' : 'Auf diesem Gerät laufen die Animationen sparsamer.'}</p>
+        <a href="https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest" target="_blank" rel="noreferrer">Neueste Version ansehen</a>
       </section>
     </Page>
   );

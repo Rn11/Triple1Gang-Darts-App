@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { SPECIALS, type Special } from '../engine/board';
 import type { SpecialTurn } from '../engine/specials';
+import { modern } from '../native';
 import { db } from '../store';
 
 let ctx: AudioContext | undefined;
@@ -108,7 +109,7 @@ export function Effects() {
   if (!s) return null;
   return (
     <div class={'fx' + (s.kind ? '' : ' small')} key={s.key} role="status">
-      {s.kind && Array.from({ length: 26 }, (_, i) => (
+      {s.kind && Array.from({ length: modern ? 44 : 14 }, (_, i) => (
         <svg key={i} viewBox="0 0 36 36" style={{
           left: `${(i * 37) % 100}%`, width: 34 + ((i * 13) % 40), animationDelay: `${((i * 29) % 90) / 100}s`,
           '--spin': `${((i * 97) % 720) - 360}deg`,

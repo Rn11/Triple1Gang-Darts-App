@@ -38,8 +38,7 @@ if (!existsSync(store)) {
 
 run('npm ci');
 run('npm run ci');
-run('npx cap sync android');
-run(`${win ? '.\\gradlew.bat' : './gradlew'} assembleRelease`, 'android');
+run(`${win ? '.\\gradlew.bat' : './gradlew'} clean assembleRelease`, 'android');
 
 rmSync('release', { recursive: true, force: true });
 mkdirSync('release');
