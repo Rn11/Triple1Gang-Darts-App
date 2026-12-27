@@ -1,6 +1,6 @@
 import { points, type Special } from './board';
 import { oneDartFinish } from './checkout';
-import { detectTurn, isBlank, littler } from './specials';
+import { detectTurn, gag106, isBlank, littler } from './specials';
 import { outFor, replay, type MatchView } from './match';
 import type { Match, Mode, OutMode } from './types';
 
@@ -46,6 +46,8 @@ export interface Stats {
   /** Triple 0: drei Darts ohne Treffer, getrennt nach „stand auf einem Ein-Dart-Finish“ */
   blank: { scoring: number; finish: number };
   littler: Rate;
+  /** 106 über D8, D25, D20: Versuche nach Anzahl der Treffer in Folge, [0, nur D8, D8 + D25, geschafft] */
+  gag106: [number, number, number, number];
   checkout: Rate;
   setup: Rate;
   fix: Rate;
@@ -70,7 +72,7 @@ export const emptyStats = (): Stats => ({
   x01: { points: 0, darts: 0, turns: 0 },
   first3: { points: 0, darts: 0 }, first9: { points: 0, darts: 0 },
   over: Object.fromEntries(OVER.map((n) => [n, 0])),
-  overBust: Object.fromEntries(OVER.map((n) => [n, 0])), blank: { scoring: 0, finish: 0 }, littler: rate(),
+  overBust: Object.fromEntries(OVER.map((n) => [n, 0])), blank: { scoring: 0, finish: 0 }, littler: rate(), gag106: [0, 0, 0, 0],
   checkout: rate(), setup: rate(), fix: rate(),
   busts: 0, darts: 0, misses: 0, fields: {}, specials: {}, holes: {}, named: {}, fullTurns: 0,
   mpr: { marks: 0, rounds: 0 },
@@ -121,10 +123,11 @@ export function computeStats(matches: Match[], player?: string, view: (m: Match)
             if (d.x || !d.s) s.misses++;
             else (s.fields[d.s] ??= [0, 0, 0])[d.m - 1]++;
           });
+          const n = detectTurn(t);
+          // Die 106 hat eine eigene Zeile mit Versuchen
+          if (n && n.kind !== '106') s.named[n.name] = (s.named[n.name] ?? 0) + 1;
           if (t.darts.length === 3) {
             s.fullTurns++;
-            const n = detectTurn(t);
-            if (n) s.named[n.name] = (s.named[n.name] ?? 0) + 1;
             if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && oneDartFinish(t.before, out) ? 'finish' : 'scoring']++;
           }
           if (m.cfg.mode === 'cricket') {
@@ -144,6 +147,8 @@ export function computeStats(matches: Match[], player?: string, view: (m: Match)
           const thrown = t.bust ? t.darts.reduce((a, d) => a + points(d), 0) : t.scored;
           for (const n of OVER) if (thrown >= n) (t.bust ? s.overBust : s.over)[n]++;
           s.bestTurn = top(s.bestTurn, t.scored, m);
+          const gag = gag106(t);
+          if (gag !== undefined) s.gag106[gag]++;
           t.darts.forEach((d, i) => {
             const l = littler(turns, ti, i, out);
             if (l) {

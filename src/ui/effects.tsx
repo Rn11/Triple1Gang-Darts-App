@@ -49,6 +49,8 @@ const noise = (at: number, len: number, freq: number, vol = 0.5) => {
 const crunch = () => [0, 0.09, 0.2, 0.27, 0.42].forEach((t) => noise(t, 0.09, 2500 + Math.random() * 2500, 0.9));
 /** Martinshorn: a und d im Wechsel */
 const siren = (n: number) => Array.from({ length: n * 2 }, (_, i) => tone(i % 2 ? 587 : 440, i * 0.27, 0.27, 'square', 0.1));
+/** Aufsteigende Blubberblasen */
+const bubbles = (n: number, f: number) => Array.from({ length: n }, (_, i) => tone(f * (1 + Math.random()), i * 0.09, 0.1, 'sine', 0.3, f * 3));
 const SOUNDS: Record<SpecialTurn['kind'], () => void> = {
   Chips: crunch,
   Flips: () => [0, 0.14, 0.3].forEach((t) => noise(t, 0.12, 1100, 0.9)),
@@ -61,6 +63,10 @@ const SOUNDS: Record<SpecialTurn['kind'], () => void> = {
   'Super-Notruf': () => { siren(5); tone(70, 0, 2.6, 'sawtooth', 0.12, 140); },
   Littler: () => { [392, 523, 659, 784, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.11, i === 6 ? 0.9 : 0.16, 'square', 0.12)); noise(0.75, 0.9, 1800, 0.4); },
   'Kein Littler': () => { noise(0.28, 0.2, 250, 1); [233, 220, 208, 196].forEach((f, i) => tone(f, 0.4 + i * 0.28, i === 3 ? 0.9 : 0.26, 'sawtooth', 0.14, i === 3 ? 150 : f)); },
+  'Big Fish': () => { bubbles(9, 180); [131, 165, 196, 262, 196, 262, 330].forEach((f, i) => tone(f, 0.5 + i * 0.16, i === 6 ? 1.2 : 0.2, 'sawtooth', 0.14)); tone(55, 0, 1.6, 'sine', 0.6, 110); },
+  'Little Fish': () => { bubbles(12, 520); [784, 988, 1175].forEach((f, i) => tone(f, 0.75 + i * 0.1, 0.25)); },
+  '106': () => { tone(300, 0, 0.5, 'sine', 0.3, 1500); tone(1500, 0.5, 0.4, 'sine', 0.3, 250); noise(0.92, 0.2, 400, 1); [392, 392, 523].forEach((f, i) => tone(f, 1.1 + i * 0.16, i === 2 ? 0.9 : 0.12, 'square', 0.12)); },
+  Schnapszahl: () => [0, 0.05, 0.5, 0.55].forEach((t, i) => tone(i % 2 ? 3140 : 2350, t, 0.45, 'sine', 0.2)),
   '180': () => [523, 659, 784, 1047].forEach((f, i) => tone(f, i * 0.12, i === 3 ? 0.8 : 0.18, 'square', 0.12)),
 };
 const DART_SOUNDS: Record<Special, () => void> = {
@@ -83,8 +89,10 @@ const say = (t: string) => {
 };
 
 const BLUE = <><path d="M8 26V16a10 10 0 0 1 20 0v10Z" fill="#2f7bff" /><path d="M13 22v-6a5 5 0 0 1 4-5" stroke="#cfe2ff" stroke-width="2.5" fill="none" /><path d="M4 27h28v5H4Z" fill="#3a3632" /></>;
+const FISH = (body: string, belly: string) => <><path d="M25 18l10-9v18Z" fill={body} /><path d="M1 19C5 9 20 7 28 18 20 29 5 29 1 19Z" fill={body} /><path d="M3 21c5 7 16 7 22-1-7 3-15 4-22 1Z" fill={belly} /><path d="M13 10l8-5 1 8Z" fill={body} /><circle cx="8" cy="16" r="2.4" fill="#fff" /><circle cx="7.5" cy="16" r="1.2" fill="#171614" /></>;
 const LOOK: Partial<Record<SpecialTurn['kind'], string>> = {
   Shanghai: 'shanghai', Notruf: 'notruf', 'Super-Notruf': 'notruf super', Littler: 'littler', 'Kein Littler': 'nope',
+  'Big Fish': 'fish big', 'Little Fish': 'fish', '106': 'gag',
 };
 const SHAPES: Record<string, preact.JSX.Element> = {
   Chips: <><path d="M4 22C2 10 16 2 27 6s9 18-2 23S6 32 4 22Z" fill="#eebc4a" /><path d="M9 21c1-7 8-11 15-9" stroke="#c48a22" stroke-width="2" fill="none" /></>,
@@ -98,13 +106,23 @@ const SHAPES: Record<string, preact.JSX.Element> = {
   'Super-Notruf': BLUE,
   Littler: <><path d="M5 14c4-9 22-9 26 0l-11 19h-4Z" fill="#e3b06a" /><path d="M7 13c5-6 17-6 22 0-5 5-17 5-22 0Z" fill="#8a4a24" /><path d="M9 13q3-5 6-1t6-1 6 1" stroke="#5fa83a" stroke-width="3" fill="none" /><circle cx="13" cy="10" r="2" fill="#d8392b" /><circle cx="22" cy="9" r="2" fill="#d8392b" /></>,
   'Kein Littler': <path d="M7 7l22 22M29 7L7 29" stroke="#c8362e" stroke-width="8" stroke-linecap="round" />,
+  'Big Fish': FISH('#3f8fc4', '#cfe6f2'),
+  'Little Fish': FISH('#f08a2c', '#ffe0b0'),
+  '106': <><circle cx="18" cy="18" r="17" fill="#171614" stroke="#ff5fb0" stroke-width="2" /><text x="18" y="24" text-anchor="middle" font-size="17" font-weight="700" fill="#ffe14a">106</text></>,
+  Schnapszahl: <><path d="M9 6h18l-3 25H12Z" fill="#dfeef2" opacity=".55" /><path d="M10 14h16l-2 15H12Z" fill="#e6a93c" /><path d="M9 6h18l-3 25H12Z" fill="none" stroke="#f5efe2" stroke-width="2" /></>,
   '180': <path d="M18 3l4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1Z" fill="#c8362e" />,
 };
 
 type Show = { key: number; title: string; kind?: SpecialTurn['kind'] };
 let show: (s: Show) => void = () => undefined;
 
-export function celebrate(t: SpecialTurn) {
+let queued: ReturnType<typeof setTimeout> | undefined;
+export function celebrate(t: SpecialTurn, wait = 0) {
+  clearTimeout(queued);
+  if (wait) {
+    queued = setTimeout(() => celebrate(t), wait);
+    return;
+  }
   if (db.settings.effects) show({ key: Date.now(), title: t.name, kind: t.kind });
   if (db.settings.sound) SOUNDS[t.kind]();
   if (db.settings.voice) say(t.name);
@@ -134,10 +152,11 @@ export function Effects() {
       {modern && (s.kind === 'Shanghai' || s.kind === 'Littler') && <svg class="beam" viewBox="-100 -100 200 200">{Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 0L-16 -100H16Z" transform={`rotate(${i * 36})`} />)}</svg>}
       {s.kind && Array.from({ length: modern ? 44 : 14 }, (_, i) => (
         <svg key={i} class="bit" viewBox="0 0 36 36" style={{
-          left: `${(i * 37) % 100}%`, width: 34 + ((i * 13) % 40), animationDelay: `${((i * 29) % 90) / 100}s`,
+          left: `${(i * 37) % 100}%`, '--y': `${(i * 41) % 92}vh`, width: 34 + ((i * 13) % 40), animationDelay: `${((i * 29) % 90) / 100}s`,
           '--spin': `${((i * 97) % 720) - 360}deg`,
         }}>{SHAPES[s.kind!]}</svg>
       ))}
+      {s.kind === 'Big Fish' && <svg class="whopper" viewBox="0 0 36 36">{SHAPES['Big Fish']}</svg>}
       <strong>{s.title}</strong>
     </div>
   );

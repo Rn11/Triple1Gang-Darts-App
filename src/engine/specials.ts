@@ -1,9 +1,11 @@
 import type { Dart, Mult } from './board';
 import type { OutMode, TurnView } from './types';
 
+type Shown = Pick<TurnView, 'darts' | 'bust' | 'before' | 'after'>;
+
 export interface SpecialTurn {
   /** Gruppe für die Statistik */
-  kind: 'Chips' | 'Flips' | 'Zwiebelringe' | 'Leere Tüte' | 'Tonne' | 'Jackpot' | '180' | 'Shanghai' | 'Notruf' | 'Super-Notruf' | 'Littler' | 'Kein Littler';
+  kind: 'Chips' | 'Flips' | 'Zwiebelringe' | 'Leere Tüte' | 'Tonne' | 'Jackpot' | '180' | 'Shanghai' | 'Notruf' | 'Super-Notruf' | 'Littler' | 'Kein Littler' | 'Big Fish' | 'Little Fish' | '106' | 'Schnapszahl';
   name: string;
 }
 
@@ -55,9 +57,35 @@ export function detect(darts: Dart[]): SpecialTurn | undefined {
   return;
 }
 
-/** Wie detect, kennzeichnet aber überworfene Aufnahmen: „180 (überworfen)“ */
-export function detectTurn(t: Pick<TurnView, 'darts' | 'bust'>): SpecialTurn | undefined {
-  const n = detect(t.darts);
+const is = (d: Dart | undefined, s: number, m: Mult) => !!d && !d.x && d.s === s && d.m === m;
+
+/** Besondere Checks. Little Fish darf mit Fehlwurf davor sein, solange die 110 mit T20 und D25 ausgehen. */
+function detectFinish({ darts, before, after }: Shown): SpecialTurn | undefined {
+  if (after !== 0) return;
+  if (before === 170) return { kind: 'Big Fish', name: 'Big Fish' };
+  if (before === 110 && is(darts[darts.length - 2], 20, 3) && is(darts[darts.length - 1], 25, 2)) return { kind: 'Little Fish', name: 'Little Fish' };
+  if (gag106({ before, darts }) === 3) return { kind: '106', name: '106!' };
+  return;
+}
+
+/**
+ * 106 auf dem albernen Weg D8, D25, D20: Wie viele der drei Darts saßen der Reihe nach?
+ * Ein Versuch ist es, wenn der erste Dart in der 8 landet, denn dorthin zielt bei 106 Rest sonst niemand.
+ */
+export function gag106({ before, darts }: Pick<TurnView, 'before' | 'darts'>): 0 | 1 | 2 | 3 | undefined {
+  if (before !== 106 || !darts[0] || darts[0].x || darts[0].s !== 8) return;
+  if (!is(darts[0], 8, 2)) return 0;
+  if (!is(darts[1], 25, 2)) return 1;
+  return is(darts[2], 20, 2) ? 3 : 2;
+}
+
+/** Schnapszahl: Nach der Aufnahme stehen 111, 222, 333 usw. Rest. Bleibt der Rest gleich, wird er nicht noch einmal angesagt. */
+export const schnapszahl = (t: Pick<TurnView, 'before' | 'after' | 'open'>): SpecialTurn | undefined =>
+  !t.open && t.after !== t.before && /^(\d)\1{2,}$/.test(String(t.after)) ? { kind: 'Schnapszahl', name: `Schnapszahl ${t.after}!` } : undefined;
+
+/** Wie detect, erkennt aber auch besondere Checks und kennzeichnet überworfene Aufnahmen: „180 (überworfen)“ */
+export function detectTurn(t: Shown): SpecialTurn | undefined {
+  const n = detectFinish(t) ?? detect(t.darts);
   return n && t.bust ? { ...n, name: `${n.name.replace(/!$/, '')} (überworfen)` } : n;
 }
 

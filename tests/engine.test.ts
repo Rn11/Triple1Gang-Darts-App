@@ -3,7 +3,7 @@ import { awards } from '../src/engine/awards';
 import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
-import { detect } from '../src/engine/specials';
+import { detect, detectTurn, schnapszahl } from '../src/engine/specials';
 import { computeStats, form } from '../src/engine/stats';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
 import { DEFAULT_CONFIG, type Action, type Config, type Hero, type Match } from '../src/engine/types';
@@ -335,5 +335,43 @@ describe('Trophäen und Titel', () => {
     const t = (id: string) => awards('a', [m], [], best).titles.find((x) => x.id === id)!.have;
     expect(t('snacks')).toBe(2);
     expect(t('shanghai')).toBe(0);
+  });
+});
+
+describe('Spezialwürfe der Version 2', () => {
+  const first = (start: number, t: string, cfg: Partial<Config> = {}) => detectTurn(replay(play(match({ start, ...cfg }), t)).leg.turns[0])?.name;
+  it('erkennt Big Fish und Little Fish nur als Check', () => {
+    expect(first(170, 'T20 T20 BULL')).toBe('Big Fish');
+    expect(first(501, 'T20 T20 BULL')).toBeUndefined();
+    expect(first(110, 'T20 BULL')).toBe('Little Fish');
+    expect(first(110, '0 T20 BULL')).toBe('Little Fish');
+    expect(first(167, 'T19 T20 BULL')).toBeUndefined();
+    expect(first(110, '20 BULL D20')).toBeUndefined();
+    const s = computeStats([play(match({ start: 110 }), 'T20 BULL')], 'a');
+    expect(s.named).toEqual({ 'Little Fish': 1 });
+  });
+  it('gibt den Titel Big Fish genau für die 170', () => {
+    const title = (m: Match) => awards('a', [{ ...m, done: 1 }], [], () => () => undefined).titles.find((t) => t.id === 'out170')!.done;
+    expect(title(play(match({ start: 170 }), 'T20 T20 BULL'))).toBe(true);
+    expect(title(play(match({ start: 180, out: 'master' }), 'T20 T20 T20'))).toBe(false);
+  });
+  it('zählt Versuche, Teilerfolge und Erfolge bei der 106', () => {
+    const g = (t: string) => computeStats([play(match({ start: 106 }), t)], 'a').gag106;
+    expect(g('D8 BULL D20')).toEqual([0, 0, 0, 1]);
+    expect(g('D8 BULL 20')).toEqual([0, 0, 1, 0]);
+    expect(g('D8 25 D20')).toEqual([0, 1, 0, 0]);
+    expect(g('8 BULL D20')).toEqual([1, 0, 0, 0]);
+    expect(g('T20 6 D20')).toEqual([0, 0, 0, 0]);
+    expect(first(106, 'D8 BULL D20')).toBe('106!');
+    expect(first(106, 'BULL D8 D20')).toBeUndefined();
+  });
+  it('sagt Schnapszahlen erst nach der Aufnahme an', () => {
+    const last = (start: number, t: string) => schnapszahl(replay(play(match({ start }), t)).leg.turns.slice(-1)[0])?.name;
+    expect(last(171, 'T20 0 0')).toBe('Schnapszahl 111!');
+    expect(last(171, 'T20')).toBeUndefined();
+    expect(last(111, '0 0 0')).toBeUndefined();
+    expect(last(111, 'T20 T20')).toBeUndefined();
+    expect(last(82, '20 20 20')).toBeUndefined();
+    expect(last(1171, 'T20 0 0')).toBe('Schnapszahl 1111!');
   });
 });
