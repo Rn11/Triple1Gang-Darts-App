@@ -5,3 +5,11 @@ pluginManagement {
     }
 }
 include ':app'
+
+// Auch ohne eigene Bibliotheken nötig: Das Gradle-Plugin lädt aapt2 von hier
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
