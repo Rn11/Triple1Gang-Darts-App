@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { awards } from '../src/engine/awards';
 import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
@@ -303,5 +304,36 @@ describe('Feedback zur ersten Version', () => {
     const f = form([a, b, match({ mode: 'atc' })], ['a', 'b']);
     expect(f.map((p) => p.match)).toEqual(['alt', 'neu']);
     expect(f[1].avg).toEqual({ a: 90 });
+  });
+});
+
+describe('Trophäen und Titel', () => {
+  const T: Tournament = { id: 't', at: 1, name: 'Cup', format: 'ko', players: ['a', 'b', 'c'], cfg: DEFAULT_CONFIG, double: false, losers: false, rounds: 3, playoffs: 0, walkovers: {} };
+  const best = (): Lookup => (_i, a, b) => ({ winner: a < b ? a : b, legs: {} });
+  const won = (id: string, at: number, t = 'D20', players = ['a', 'b']) => ({ ...play(match({ start: 40 }, players), t), id, done: at });
+  const done = (p: string, ms: Match[], ts: Tournament[] = []) => awards(p, ms, ts, best).titles.filter((t) => t.done).map((t) => t.id);
+  it('gibt den Pokal nur dem Sieger', () => {
+    expect(awards('a', [], [T], best).trophies).toEqual([T]);
+    expect(done('a', [], [T])).toEqual(['cup1']);
+    expect(awards('b', [], [T], best).trophies).toEqual([]);
+    expect(awards('a', [], [T], () => () => undefined).trophies).toEqual([]);
+  });
+  it('zählt Serien und bricht sie bei einer Niederlage', () => {
+    const five = [1, 2, 3, 4, 5].map((n) => won('m' + n, n));
+    expect(done('a', five)).toContain('streak5');
+    expect(done('a', [...five.slice(0, 4), won('x', 4.5, '0 0 0 D20'), five[4]])).not.toContain('streak5');
+    expect(done('a', five.map((m) => ({ ...m, players: ['a'], legs: m.legs.map((l) => ({ ...l, order: ['a'] })) })))).not.toContain('streak5');
+  });
+  it('verliert den Titel, wenn der Wurf korrigiert wird', () => {
+    const m = { ...play(match({ start: 220 }), 'T20 T20 T20 0 0 0 D20'), done: 1 };
+    expect(done('a', [m])).toContain('max1');
+    const fixed = replaceDart(m, 0, 0, 0, d('20')).match;
+    expect(done('a', [{ ...fixed, done: 1 }])).not.toContain('max1');
+  });
+  it('zählt Snacks ohne leere Tüten und trennt Chips Shanghai vom Shanghai', () => {
+    const m = { ...play(match({ start: 501 }), '20 5 1 5 1 0 D20 T5 1'), done: 1 };
+    const t = (id: string) => awards('a', [m], [], best).titles.find((x) => x.id === id)!.have;
+    expect(t('snacks')).toBe(2);
+    expect(t('shanghai')).toBe(0);
   });
 });

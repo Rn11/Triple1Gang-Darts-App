@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { ArrowLeft, Crown, ListOrdered, Skull, Trash2, Undo2 } from 'lucide-preact';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { ArrowLeft, ChevronRight, Crown, ListOrdered, Skull, Trash2, Undo2 } from 'lucide-preact';
 import { SPECIALS, dartLabel, points, type Dart, type Special } from '../engine/board';
 import { checkouts } from '../engine/checkout';
 import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
@@ -9,9 +9,10 @@ import { detectTurn, isBlank, littler } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type RedoVia } from '../engine/types';
 import { db, profile, remove, save, useDb, viewOf } from '../store';
-import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
+import { Avatar, Page, Sheet, Stepper, back, go, num, pct, swap } from './bits';
 import { blankEffect, celebrate, dartEffect } from './effects';
 import { Pad } from './Pad';
+import { newTitles } from './Player';
 import { BullSheet, startMatch } from './Setup';
 
 export const describe = (m: Match) => {
@@ -179,6 +180,8 @@ function Summary({ m, v }: { m: Match; v: MatchView }) {
 function Finished({ m, v }: { m: Match; v: MatchView }) {
   const [log, setLog] = useState(false);
   const [sure, setSure] = useState(false);
+  // Nur beim neuesten Match, sonst wären alle später verdienten Titel falsch zugeordnet
+  const fresh = useMemo(() => (db.matches.some((x) => (x.done ?? 0) > m.done!) ? [] : newTitles(m)), [m]);
   const again = () => {
     const base = m.legs[0].order;
     swap('game-' + startMatch(m.cfg, [...base.slice(1), base[0]]));
@@ -188,6 +191,7 @@ function Finished({ m, v }: { m: Match; v: MatchView }) {
       ? <button class="primary" onClick={() => swap('tour-' + m.tour!.id)}>Zum Turnier</button>
       : <><button class="primary" onClick={again}>Revanche</button><button onClick={() => swap('home')}>Menü</button></>}>
       <p class="hint">{describe(m)}</p>
+      {fresh.length > 0 && <section><h2>Neue Titel</h2><ul class="rows">{fresh.map((t) => <li key={t.p + t.name}><button onClick={() => go('player-' + t.p)}><Avatar id={t.p} /><span>{t.name}<small>{profile(t.p).name}</small></span><ChevronRight /></button></li>)}</ul></section>}
       <Summary m={m} v={v} />
       <div class="actions">
         <button onClick={() => setLog(true)}><ListOrdered size={20} />Würfe ansehen und korrigieren</button>

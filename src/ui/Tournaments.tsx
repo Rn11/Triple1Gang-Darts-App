@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { Plus, Trash2 } from 'lucide-preact';
+import { Plus, Trash2, Trophy } from 'lucide-preact';
 import { BYE, FORMAT_NAMES, buildTournament, type Format, type Game, type Tournament } from '../engine/tournament';
 import { DEFAULT_CONFIG, type Config } from '../engine/types';
 import { activeProfiles, db, profile, remove, resultsFor, save, uid, useDb } from '../store';
@@ -92,7 +92,7 @@ export function TournamentPage({ id }: { id: string }) {
   };
   return (
     <Page title={t.name}>
-      {v.champion && <div class="champion"><Avatar id={v.champion} size={72} /><p><b>{profile(v.champion).name}</b> gewinnt das Turnier</p></div>}
+      {v.champion && <div class="champion"><Avatar id={v.champion} size={72} /><p><b>{profile(v.champion).name}</b> gewinnt das Turnier</p><button onClick={() => go('player-' + v.champion)}><Trophy size={20} />Trophäen</button></div>}
       {v.table && <section><h2>Tabelle</h2><table class="data"><thead><tr><th>Spieler</th><th>Spiele</th><th>Siege</th><th>Legs</th></tr></thead><tbody>
         {v.table.map((r, i) => <tr key={r.p} class={t.playoffs && i === t.playoffs - 1 ? 'cut' : ''}><th scope="row">{i + 1}. {profile(r.p).name}</th><td>{r.played}</td><td>{r.won}</td><td>{r.diff > 0 ? '+' : ''}{r.diff}</td></tr>)}
       </tbody></table></section>}
@@ -103,7 +103,7 @@ export function TournamentPage({ id }: { id: string }) {
         return <section key={title}><h2>{title === 'Winners-Bracket' && !t.losers ? (t.format === 'ko' ? 'Turnierbaum' : 'Playoffs') : title}</h2>
           <div class={`bracket${title === 'Runden' ? ' wrap' : ''}`}>{rounds.map((r) => { const gs = games.filter((g) => g.round === r); return <div key={r}><h3>{gs[0].title}</h3><div>{gs.map(Card)}</div></div>; })}</div></section>;
       })}
-      <button class="quiet danger" onClick={() => { if (!sure) return setSure(true); remove('tours', t.id); back(); }}><Trash2 size={20} />{sure ? 'Wirklich löschen? Die Matches bleiben in der Statistik.' : 'Turnier löschen'}</button>
+      <button class="quiet danger" onClick={() => { if (!sure) return setSure(true); remove('tours', t.id); back(); }}><Trash2 size={20} />{sure ? 'Wirklich löschen? Die Trophäe geht verloren, die Matches bleiben in der Statistik.' : 'Turnier löschen'}</button>
       {open && !bull && <Sheet title={`${name(open.a)} gegen ${name(open.b)}`} onClose={() => setOpen(undefined)}>
         {open.winner && <p>Kampflos für {name(open.winner)} gewertet.</p>}
         {[open.a!, open.b!].map((p, i) => <button key={p} class={i ? '' : 'primary'} onClick={() => start(i ? [open.b!, open.a!] : [open.a!, open.b!])}>{profile(p).name} beginnt</button>)}

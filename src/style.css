@@ -286,6 +286,11 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 :root { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; }
 .chips .pickd { border-color: var(--ink); }
 .dot { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; flex: none; }
+.gold { color: var(--hot); flex: none; }
+.pick [aria-checked=true] { border-color: var(--hot); box-shadow: inset 0 0 0 1px var(--hot); }
+.locked { color: var(--muted); }
+.locked b { font: 700 20px var(--num); }
+.locked svg { flex: none; }
 .chips .dot { margin: 0; }
 .nogap .chips .dot { margin-left: 8px; }
 .legend { display: flex; flex-wrap: wrap; margin: -4px -8px; font-size: 15px; }

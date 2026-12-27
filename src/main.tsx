@@ -14,6 +14,7 @@ import { back, go } from './ui/bits';
 import { Effects } from './ui/effects';
 import { Game, standing } from './ui/Game';
 import { Options } from './ui/Options';
+import { Player } from './ui/Player';
 import { Profiles } from './ui/Profiles';
 import { Saved, openMatches } from './ui/Saved';
 import { Setup } from './ui/Setup';
@@ -61,7 +62,7 @@ function App() {
   const [page, id] = hash.split('-');
   const view = {
     play: () => <Setup />, game: () => <Game key={id} id={id} />, profiles: () => <Profiles />, stats: () => <Statistics player={id} />,
-    saved: () => <Saved />, compare: () => <Compare />,
+    player: () => <Player id={id} />, saved: () => <Saved />, compare: () => <Compare />,
     options: () => <Options />, tours: () => <Tournaments />, newtour: () => <NewTournament />, tour: () => <TournamentPage id={id} />,
   }[page];
   return <>{view ? view() : <Home />}<Effects /></>;
