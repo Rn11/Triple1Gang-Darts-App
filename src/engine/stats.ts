@@ -1,7 +1,7 @@
 import { points, type Special } from './board';
 import { oneDartFinish } from './checkout';
-import { detectTurn, gag106, isBlank, littler } from './specials';
-import { outFor, replay, type MatchView } from './match';
+import { detectTurn, finishesOf, gag106, isBlank, isFinish, littler, quasi106, tacticalZero, wrongDouble } from './specials';
+import { outFor, replay, startFor, type MatchView } from './match';
 import type { Match, Mode, OutMode } from './types';
 
 export interface Filter {
@@ -37,6 +37,10 @@ export interface Stats {
   avgSet?: number;
   avgLeg?: number;
   shortestLeg?: Best;
+  /** Kürzestes gewonnenes Leg je Startpunktzahl */
+  short301?: Best;
+  short501?: Best;
+  short701?: Best;
   highestCheckout?: Best;
   bestTurn?: Best;
   /** Aufnahmen ab Punktzahl */
@@ -48,6 +52,20 @@ export interface Stats {
   littler: Rate;
   /** 106 über D8, D25, D20: Versuche nach Anzahl der Treffer in Folge, [0, nur D8, D8 + D25, geschafft] */
   gag106: [number, number, number, number];
+  /** Dasselbe über zwei Aufnahmen verteilt, zählt nur bei Erfolg */
+  quasi106: number;
+  /** Checks ab Punktzahl */
+  finishes: Record<number, number>;
+  /** Checks, die alle drei Darts gebraucht haben */
+  finish3: number;
+  /** Besondere Checks nach Namen. Ein Check kann mehrfach zählen, etwa als Big Fish und Bullseye-Finish. */
+  checks: Record<string, number>;
+  /** Aufnahmen mit Taktischer Null */
+  tactical: number;
+  /** Falsche Doubles: „D6 statt D10“ */
+  wrong: Record<string, number>;
+  /** X01-Matches ab diesem Average */
+  good: Record<number, number>;
   checkout: Rate;
   setup: Rate;
   fix: Rate;
@@ -65,6 +83,10 @@ export interface Stats {
 }
 
 export const OVER = [95, 100, 133, 140, 180];
+export const FINISHES = [80, 100, 120, 140, 160];
+export const GOOD = [40, 50, 60, 70, 80];
+/** Ab diesem Average zählt ein X01-Match als gutes Match */
+export const GOOD_FROM = 50;
 
 const rate = (): Rate => ({ hit: 0, of: 0 });
 export const emptyStats = (): Stats => ({
@@ -72,7 +94,9 @@ export const emptyStats = (): Stats => ({
   x01: { points: 0, darts: 0, turns: 0 },
   first3: { points: 0, darts: 0 }, first9: { points: 0, darts: 0 },
   over: Object.fromEntries(OVER.map((n) => [n, 0])),
-  overBust: Object.fromEntries(OVER.map((n) => [n, 0])), blank: { scoring: 0, finish: 0 }, littler: rate(), gag106: [0, 0, 0, 0],
+  overBust: Object.fromEntries(OVER.map((n) => [n, 0])), blank: { scoring: 0, finish: 0 }, littler: rate(), gag106: [0, 0, 0, 0], quasi106: 0,
+  finishes: Object.fromEntries(FINISHES.map((n) => [n, 0])), finish3: 0, checks: {}, tactical: 0, wrong: {},
+  good: Object.fromEntries(GOOD.map((n) => [n, 0])),
   checkout: rate(), setup: rate(), fix: rate(),
   busts: 0, darts: 0, misses: 0, fields: {}, specials: {}, holes: {}, named: {}, fullTurns: 0,
   mpr: { marks: 0, rounds: 0 },
@@ -117,15 +141,15 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       t.darts.forEach((d) => {
         s.darts++;
         if (d.x) {
-          s.specials[d.x] = (s.specials[d.x] ?? 0) + 1;
+          const x = d.x === 'curse' ? 'oops' : d.x;
+          s.specials[x] = (s.specials[x] ?? 0) + 1;
           if (d.x === 'hole' && d.n) s.holes[d.n] = (s.holes[d.n] ?? 0) + 1;
         }
         if (d.x || !d.s) s.misses++;
         else (s.fields[d.s] ??= [0, 0, 0])[d.m - 1]++;
       });
       const n = detectTurn(t);
-      // Die 106 hat eine eigene Zeile mit Versuchen
-      if (n && n.kind !== '106') s.named[n.name] = (s.named[n.name] ?? 0) + 1;
+      if (n && !isFinish(n)) s.named[n.name] = (s.named[n.name] ?? 0) + 1;
       if (t.darts.length === 3) {
         s.fullTurns++;
         if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && oneDartFinish(t.before, out) ? 'finish' : 'scoring']++;
@@ -147,6 +171,7 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       const thrown = t.bust ? t.darts.reduce((a, d) => a + points(d), 0) : t.scored;
       if (thrown >= OVER[0]) for (const n of OVER) if (thrown >= n) (t.bust ? s.overBust : s.over)[n]++;
       s.bestTurn = top(s.bestTurn, t.scored, m.id);
+      if (tacticalZero(t)) s.tactical++;
       const gag = gag106(t);
       if (gag !== undefined) s.gag106[gag]++;
       t.darts.forEach((d, i) => {
@@ -155,6 +180,8 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
           s.littler.of++;
           if (l === 'hit') s.littler.hit++;
         }
+        const wrong = wrongDouble(d, t.rests[i], out);
+        if (wrong) s.wrong[wrong] = (s.wrong[wrong] ?? 0) + 1;
         const hole = d.c;
         if (!oneDartFinish(t.rests[i], out) && !hole) return;
         const last = i === t.darts.length - 1;
@@ -170,7 +197,12 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
         s.setup.of++;
         if (!t.bust && oneDartFinish(t.after, out)) s.setup.hit++;
       }
-      if (t.won) s.highestCheckout = top(s.highestCheckout, t.before, m.id);
+      if (!t.won) return;
+      s.highestCheckout = top(s.highestCheckout, t.before, m.id);
+      for (const n of FINISHES) if (t.before >= n) s.finishes[n]++;
+      if (t.darts.length === 3) s.finish3++;
+      for (const { kind } of finishesOf(t)) if (kind !== '106') s.checks[kind] = (s.checks[kind] ?? 0) + 1; // die 106 hat eine eigene Zeile mit Versuchen
+      if (quasi106(turns, ti)) s.quasi106++;
     });
     if (!legSum.darts) return;
     total.points += legSum.points;
@@ -182,6 +214,8 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
     if (leg.winner === p) {
       s.bestLeg = top(s.bestLeg, avg3(legSum), m.id);
       s.shortestLeg = top(s.shortestLeg, legSum.darts, m.id, true);
+      const start = startFor(m.cfg, p);
+      if (start === 301 || start === 501 || start === 701) s[`short${start}`] = top(s[`short${start}`], legSum.darts, m.id, true);
     }
   });
   if (!total.darts) return toPart(s, avgs);
@@ -189,6 +223,7 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
   s.x01.darts += total.darts;
   push(avgs.m, avg3(total));
   s.bestMatch = top(s.bestMatch, avg3(total), m.id);
+  for (const n of GOOD) if (avg3(total) >= n) s.good[n]++;
   for (const x of Object.values(perSet)) {
     push(avgs.s, avg3(x));
     s.bestSet = top(s.bestSet, avg3(x), m.id);
@@ -207,7 +242,9 @@ interface Part {
 }
 const BITS = 20;
 const MAX = 2 ** BITS - 1;
-const BESTS = ['bestMatch', 'bestSet', 'bestLeg', 'shortestLeg', 'highestCheckout', 'bestTurn'] as const;
+const BESTS = ['bestMatch', 'bestSet', 'bestLeg', 'shortestLeg', 'highestCheckout', 'bestTurn', 'short301', 'short501', 'short701'] as const;
+/** Hier ist der kleinste Wert der beste */
+export const isLow = (k: string) => k.startsWith('short');
 const FIRST_BEST = 6;
 
 /** Nummern der Zähler, verschachtelt wie Stats. Neue Zähler bekommen beim ersten Auftreten eine Nummer. */
@@ -311,7 +348,7 @@ export function computeStats(matches: Match[], player?: string, view: (m: Match)
       for (let j = 0; j < FIRST_BEST; j++) marks[j] += part.marks[j];
       BESTS.forEach((k, j) => {
         const value = part.marks[FIRST_BEST + j];
-        if (value >= 0) s[k] = top(s[k], value, m.id, k === 'shortestLeg');
+        if (value >= 0) s[k] = top(s[k], value, m.id, isLow(k));
       });
     });
   }

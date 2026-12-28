@@ -4,7 +4,8 @@ import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
 import { fromRow, pack, toRow } from '../src/engine/pack';
-import { detect, detectTurn, schnapszahl } from '../src/engine/specials';
+import { callRest, detect, detectTurn, finishTier, street, thrown111 } from '../src/engine/specials';
+import { newRecords } from '../src/engine/records';
 import { computeStats, form, loadStats, prepareStats, saveStats } from '../src/engine/stats';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
 import { DEFAULT_CONFIG, type Action, type Config, type Hero, type Match } from '../src/engine/types';
@@ -68,7 +69,7 @@ describe('Gepackte Matches', () => {
     const before = JSON.parse(JSON.stringify(m));
     const p = pack(m);
     prepareStats(p, replay);
-    const row = structuredClone(toRow(p, { app: 'x', legs: {}, stats: saveStats(p) }));
+    const row = structuredClone(toRow(p, { app: 'x', legs: {}, order: [], score: {}, stats: saveStats(p) }));
     expect(typeof row.legs).toBe('string');
     const back = fromRow(row);
     loadStats(back, row.sum.stats);
@@ -81,7 +82,7 @@ describe('Gepackte Matches', () => {
     const all: Dart[] = [{ s: 0, m: 1 }];
     for (const s of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25]) for (const k of [1, 2, 3] as const) if (s < 25 || k < 3) all.push({ s, m: k });
     const m: Match = { ...match(), done: 1, legs: [{ order: ['a', 'b'], turns: [{ p: 'a', a: all }, { p: 'b', a: [d('T20'), { s: 0, m: 1, x: 'robin' }] }] }] };
-    expect(toRow(pack(m), { app: '', legs: {}, stats: '' }).legs).toBe('[{"order":["a","b"],"turns":["00lXDkWCjVBiUAhT@gS?fR>eQ=dP<cO;bN:aM9`L8_K7^J6]I5\\\\H4[G3ZF2YE1nm",{"p":"b","a":[{"s":20,"m":3},{"s":0,"m":1,"x":"robin"}]}]}]');
+    expect(toRow(pack(m), { app: '', legs: {}, order: [], score: {}, stats: '' }).legs).toBe('[{"order":["a","b"],"turns":["00lXDkWCjVBiUAhT@gS?fR>eQ=dP<cO;bN:aM9`L8_K7^J6]I5\\\\H4[G3ZF2YE1nm",{"p":"b","a":[{"s":20,"m":3},{"s":0,"m":1,"x":"robin"}]}]}]');
   });
 });
 
@@ -410,10 +411,11 @@ describe('Spezialwürfe der Version 2', () => {
     expect(first(501, 'T20 T20 BULL')).toBeUndefined();
     expect(first(110, 'T20 BULL')).toBe('Little Fish');
     expect(first(110, '0 T20 BULL')).toBe('Little Fish');
-    expect(first(167, 'T19 T20 BULL')).toBeUndefined();
+    expect(first(167, 'T19 T20 BULL')).toBe('Bullseye-Finish');
     expect(first(110, '20 BULL D20')).toBeUndefined();
     const s = computeStats([play(match({ start: 110 }), 'T20 BULL')], 'a');
-    expect(s.named).toEqual({ 'Little Fish': 1 });
+    expect(s.named).toEqual({});
+    expect(s.checks).toEqual({ 'Little Fish': 1, 'Bullseye-Finish': 1 });
   });
   it('gibt den Titel Big Fish genau für die 170', () => {
     const title = (m: Match) => awards('a', [{ ...m, done: 1 }], [], () => () => undefined).titles.find((t) => t.id === 'out170')!.done;
@@ -430,13 +432,79 @@ describe('Spezialwürfe der Version 2', () => {
     expect(first(106, 'D8 BULL D20')).toBe('106!');
     expect(first(106, 'BULL D8 D20')).toBeUndefined();
   });
-  it('sagt Schnapszahlen erst nach der Aufnahme an', () => {
-    const last = (start: number, t: string) => schnapszahl(replay(play(match({ start }), t)).leg.turns.slice(-1)[0])?.name;
-    expect(last(171, 'T20 0 0')).toBe('Schnapszahl 111!');
-    expect(last(171, 'T20')).toBeUndefined();
-    expect(last(111, '0 0 0')).toBeUndefined();
-    expect(last(111, 'T20 T20')).toBeUndefined();
-    expect(last(82, '20 20 20')).toBeUndefined();
-    expect(last(1171, 'T20 0 0')).toBe('Schnapszahl 1111!');
+});
+
+describe('Wünsche nach Version 0.7.0', () => {
+  const stats = (start: number, t: string, cfg: Partial<Config> = {}) => computeStats([play(match({ start, ...cfg }), t)], 'a');
+  it.each([
+    ['1 0 1', 'Polizei'], ['4 0 4', 'ERROR 404'], ['0 5 5', 'ERROR 505'], ['19 3 T19', 'Schnapszahl-Wurf'], ['5 T18 20', 'Schnapszahl-Wurf'],
+  ])('%s = %s', (t, name) => expect(detect(ds(t))?.name).toBe(name));
+  it.each(['D1 0 1', '4 T4 0', '19 19 T3', '20 18 5', '5 5 1'])('%s ist nichts Besonderes', (t) => expect(detect(ds(t))).toBeUndefined());
+
+  it('erkennt besondere Finishes nur als Check und zählt sie nebeneinander', () => {
+    expect(stats(80, 'D20 D20').checks).toEqual({ 'Tops-Tops': 1 });
+    expect(stats(80, '0 T16 D16').checks).toEqual({ 'Triple-Double': 1 });
+    expect(stats(95, 'T19 D19').checks).toEqual({ 'Triple-Double': 1 });
+    expect(stats(170, 'T20 T20 BULL').checks).toEqual({ 'Big Fish': 1, 'Bullseye-Finish': 1 });
+    expect(stats(301, 'D20 D20 BULL').checks).toEqual({});
+    const shanghai = stats(120, '20 T20 D20');
+    expect([shanghai.named, shanghai.checks]).toEqual([{ 'Shanghai!': 1 }, { 'Triple-Double': 1 }]);
+    expect(stats(174, 'T20 T20 T18', { out: 'master' }).finishes).toEqual({ 80: 1, 100: 1, 120: 1, 140: 1, 160: 1 });
+  });
+  it('stuft Checks nach Höhe und Darts ab', () => {
+    const tier = (start: number, t: string, cfg: Partial<Config> = {}) => finishTier(replay(play(match({ start, ...cfg }), t)).leg.turns[0]);
+    expect([tier(40, 'D20'), tier(40, '0 0 D20'), tier(100, 'T20 D20'), tier(130, 'T20 T20 D5'), tier(174, 'T20 T20 T18', { out: 'master' })]).toEqual([1, 2, 3, 4, 5]);
+  });
+  it('zählt die 106 über zwei Aufnahmen als Quasi 106', () => {
+    const q = (start: number, t: string) => stats(start, t).quasi106;
+    expect(q(146, '20 20 D8 1 1 1 BULL D20')).toBe(1);
+    expect(q(126, '20 D8 BULL 1 1 1 D20')).toBe(1);
+    expect(q(106, 'D8 BULL D20')).toBe(0);
+    expect(q(146, '20 20 D8 1 1 1 0 BULL D20')).toBe(0);
+    expect(q(106, 'D8 BULL 0 1 1 1 D20')).toBe(0);
+  });
+  it('hält falsche Doubles fest, auch beim Überwerfen', () => {
+    expect(stats(20, 'D6').wrong).toEqual({ 'D6 statt D10': 1 });
+    expect(stats(8, 'D18').wrong).toEqual({ 'D18 statt D4': 1 });
+    expect(stats(20, 'D10').wrong).toEqual({});
+    expect(stats(20, 'D6', { out: 'single' }).wrong).toEqual({});
+    expect(stats(100, 'D20').wrong).toEqual({});
+  });
+  it('zählt taktische Nullen nur beim Punkten und nicht bei Triple 0', () => {
+    expect(stats(501, 'T20 0 20').tactical).toBe(1);
+    expect(stats(501, '0 0 0').tactical).toBe(0);
+    expect(stats(170, 'T20 0 20').tactical).toBe(0);
+    expect(stats(501, '4 0 4').tactical).toBe(0);
+  });
+  it('fasst Ausrufe zusammen, auch aus alten Matches', () => {
+    const x = (k: 'oops' | 'curse') => ({ s: 0, m: 1 as Mult, x: k });
+    expect(computeStats([play(match(), [x('oops'), x('curse')])], 'a').specials).toEqual({ oops: 2 });
+  });
+  it('kennt die angesagten Restzahlen', () => {
+    expect([222, 1111, 187, 123, 257].map((n) => callRest(n)?.name)).toEqual(['Schnapszahl 222!', 'Schnapszahl 1111!', '187!', '1, 2, 3!', 'Akk!']);
+    expect([22, 180, 121, 0].map(callRest)).toEqual([undefined, undefined, undefined, undefined]);
+    expect(thrown111({ open: false, scored: 111 })).toBeDefined();
+    expect(thrown111({ open: false, scored: 3 })).toBeUndefined();
+  });
+  it('erkennt die Straße in jeder Reihenfolge, aber nur mit dem Werfer', () => {
+    expect(street({ a: 204, b: 202, c: 203 }, 'c')?.sub).toBe('204, 203, 202');
+    expect(street({ a: 204, b: 202, c: 203, d: 50 }, 'd')).toBeUndefined();
+    expect(street({ a: 204, b: 204, c: 203 }, 'a')).toBeUndefined();
+  });
+  it('merkt sich die kürzesten Legs je Startpunktzahl und vergibt den Neun-Darter', () => {
+    const m = { ...play(match(), 'T20 T20 T20 1 1 1 T20 T20 T20 1 1 1 T20 T19 D12'), done: 1 };
+    const s = computeStats([m], 'a');
+    expect([s.short501?.value, s.short301]).toEqual([9, undefined]);
+    const a = awards('a', [m], [], () => () => undefined);
+    expect(a.titles.find((t) => t.id === 'nine')).toMatchObject({ done: true, hard: true });
+    expect(a.milestones.find((t) => t.id === 't20')).toMatchObject({ have: 7, stage: 0 });
+  });
+  it('findet neue Rekorde, aber keinen im ersten Match', () => {
+    const s = (t: string, start = 40) => stats(start, t);
+    const none = computeStats([], 'a');
+    expect(newRecords(['a'], [s('D20')], [none], none)).toEqual([]);
+    const r = newRecords(['a'], [s('T20 D20', 100)], [s('D20')], s('T20 T20 BULL', 170));
+    expect(r.find((x) => x.label === 'Finish')).toMatchObject({ value: 100, old: 40, all: false });
+    expect(newRecords(['a'], [s('T20 T20 BULL', 170)], [s('D20')], s('D20')).find((x) => x.label === 'Finish')).toMatchObject({ all: true });
   });
 });

@@ -140,6 +140,9 @@ const format = (digits: number) =>
   (formats[digits] = formats[digits] ?? new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
 export const num = (n: number | undefined, digits = 1) => (n === undefined ? '–' : format(digits).format(n));
 export const pct = (r: { hit: number; of: number }) => (r.of ? `${num((r.hit / r.of) * 100, r.hit === r.of ? 0 : 1)} %` : '–');
+/** Zahl für Rekorde und Rekordbuch */
+export const amount = (kind: 'count' | 'avg' | 'rate' | 'darts', n: number) =>
+  kind === 'avg' ? num(n, 2) : kind === 'rate' ? `${num(n * 100, 1)} %` : kind === 'darts' ? `${n} Darts` : num(n, 0);
 /** Häufigste zuerst, gleich häufige immer in derselben Reihenfolge */
 export const byCount = (a: readonly [string, number], b: readonly [string, number]) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1);
 // Von Hand statt mit Intl, dessen Datumsformate belegen fast 1 MB

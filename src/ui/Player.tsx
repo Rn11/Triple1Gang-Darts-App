@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
-import { ChartColumn, ChevronRight, Lock, Pencil, Trophy } from 'lucide-preact';
-import { awards, type Awards } from '../engine/awards';
+import { ChartColumn, ChevronRight, Lock, Medal, Pencil, Star, Trophy } from 'lucide-preact';
+import { STAGES, awards, type Awards } from '../engine/awards';
 import { average, computeStats, form } from '../engine/stats';
 import { FORMAT_NAMES } from '../engine/tournament';
 import type { Match } from '../engine/types';
@@ -26,12 +26,16 @@ export const titleOf = (id: string) => {
   return chosen ? awardsOf(id).titles.find((t) => t.id === chosen && t.done)?.name : undefined;
 };
 
-/** Titel, die erst durch dieses Match dazugekommen sind. */
-export function newTitles(m: Match): { p: string; name: string }[] {
+/** Titel und Meilensteine, die erst durch dieses Match dazugekommen sind. */
+export function newAwards(m: Match): { p: string; name: string; stage?: number; hard?: boolean }[] {
   const before = db.matches.filter((x) => x.id !== m.id);
   return m.players.flatMap((p) => {
-    const had = awards(p, before, db.tours, resultsFor, viewOf, winnerOf).titles;
-    return awardsOf(p).titles.filter((t, i) => t.done && !had[i].done).map((t) => ({ p, name: t.name }));
+    const had = awards(p, before, db.tours, resultsFor, viewOf, winnerOf);
+    const now = awardsOf(p);
+    return [
+      ...now.titles.filter((t, i) => t.done && !had.titles[i].done).map((t) => ({ p, name: t.name, hard: t.hard })),
+      ...now.milestones.filter((x, i) => x.stage > had.milestones[i].stage).map((x) => ({ p, name: `${num(x.steps[x.stage - 1], 0)}x ${x.name}`, stage: x.stage })),
+    ];
   });
 }
 
@@ -46,6 +50,7 @@ function Overview({ id, matches }: { id: string; matches: Match[] }) {
     ...Object.entries(s.named),
     ['Littler', s.littler.hit] as const,
     ['106 über D8, D25, D20', s.gag106[3]] as const,
+    ...Object.entries(s.checks),
   ].filter(([, n]) => n > 0).sort(byCount).slice(0, 5);
   return (
     <>
@@ -85,14 +90,21 @@ export function Player({ id }: { id: string }) {
         {!a.trophies.length ? <p class="hint">Noch keine. Für jedes gewonnene Turnier kommt hier ein Pokal dazu.</p>
           : <ul class="rows">{a.trophies.map((t) => <li key={t.id}><button onClick={() => go('tour-' + t.id)}><Trophy class="gold" size={32} /><span>{t.name}<small>{day(t.at)}, {FORMAT_NAMES[t.format]}, {t.players.length} Spieler</small></span><ChevronRight /></button></li>)}</ul>}
       </section>
+      <section><h2>Meilensteine</h2>
+        <p class="hint">Vier Stufen: {STAGES.map((s, i) => <span key={s} class={`stage s${i + 1}`}><Medal size={18} />{s}</span>)}</p>
+        <ul class="miles">{a.milestones.map((x) => { const next = x.steps[x.stage]; const from = x.stage ? x.steps[x.stage - 1] : 0; return (
+          <li key={x.id} class={`s${x.stage}`}><Medal size={34} aria-label={x.stage ? STAGES[x.stage - 1] : 'Noch keine Stufe'} />
+            <span>{x.name}<small>{next ? `${num(x.have, 0)} von ${num(next, 0)}` : `${num(x.have, 0)}, höchste Stufe`}</small>
+              <i class="meter"><i style={{ width: `${next ? (100 * (x.have - from)) / (next - from) : 100}%` }} /></i></span></li>); })}</ul>
+      </section>
       <section><h2>Titel</h2>
         <p class="hint">{got.length} von {a.titles.length} freigeschaltet. {got.length ? 'Tippe auf einen Titel, um ihn am Profil zu zeigen.' : 'Freigeschaltete Titel kannst du am Profil zeigen.'}</p>
         {got.length > 0 && <div class="pick" role="radiogroup" aria-label="Titel am Profil">
-          {got.map((t) => <button key={t.id} role="radio" aria-checked={p.title === t.id} onClick={() => wear(t.id)}><span>{t.name}<small>{t.text}</small></span></button>)}
+          {got.map((t) => <button key={t.id} role="radio" aria-checked={p.title === t.id} class={t.hard ? 'hard' : ''} onClick={() => wear(t.id)}>{t.hard && <Star size={22} aria-label="Besonders schwer" />}<span>{t.name}<small>{t.text}</small></span></button>)}
           <button role="radio" aria-checked={!title} onClick={() => wear()}><span>Keinen Titel zeigen</span></button>
         </div>}
         <ul class="rows locked">{a.titles.filter((t) => !t.done).map((t) => (
-          <li key={t.id}><Lock size={20} /><span>{t.name}<small>{t.text}</small></span>{t.goal > 1 && <b>{t.have}/{t.goal}</b>}</li>))}</ul>
+          <li key={t.id} class={t.hard ? 'hard' : ''}>{t.hard ? <Star size={20} aria-label="Besonders schwer" /> : <Lock size={20} />}<span>{t.name}<small>{t.hard && 'Besonders schwer. '}{t.text}</small></span>{t.goal > 1 && <b>{t.have}/{t.goal}</b>}</li>))}</ul>
       </section>
       {edit && <ProfileEditor id={id} onClose={() => setEdit(false)} />}
     </Page>

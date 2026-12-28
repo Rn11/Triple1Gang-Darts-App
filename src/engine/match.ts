@@ -314,7 +314,7 @@ export const newLeg = (cfg: Config, order: string[]): Leg => ({
 });
 
 /** Schlechtester Stand zuerst: bei X01 und DartPG der höchste Rest, sonst die wenigsten Punkte. */
-export function orderByScore(cfg: Config, order: string[], leg: LegView): string[] {
+export function orderByScore(cfg: Config, order: string[], leg: Pick<LegView, 'score' | 'winner'>): string[] {
   const high = cfg.mode === 'x01' || cfg.mode === 'dartpg' || (cfg.mode === 'cricket' && cfg.cricket === 'cutthroat');
   const key = (p: string) => (p === leg.winner ? Infinity : high ? -leg.score[p] : leg.score[p]);
   return [...order].sort((a, b) => key(a) - key(b) || order.indexOf(a) - order.indexOf(b));

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { average, computeStats, form, OVER, type Stats } from '../engine/stats';
+import { average, computeStats, form, GOOD_FROM, OVER, type Stats } from '../engine/stats';
 import { activeProfiles, profile, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, Toggle, num, pct } from './bits';
 import { LineChart, type Series } from './LineChart';
@@ -35,6 +35,8 @@ const MORE: Row[] = [
   value('Höchstes Finish', (s) => s.highestCheckout?.value, 0),
   value('Kürzestes Leg (Darts)', (s) => s.shortestLeg?.value, 0, true),
   ...OVER.map((n): Row => ({ label: n === 180 ? '180' : `${n}+`, v: (s) => share(s.over[n], s.x01.turns), show: (s) => `${s.over[n]} (${pct({ hit: s.over[n], of: s.x01.turns })})` })),
+  { label: 'Finishes ab 100', v: (s) => share(s.finishes[100], s.checkout.hit), show: (s) => String(s.finishes[100]) },
+  { label: `Gute Matches (ab ${GOOD_FROM})`, v: (s) => share(s.good[GOOD_FROM], s.matches.of), show: (s) => String(s.good[GOOD_FROM]) },
   rate('Gelegt', (s) => s.setup),
   rate('Korrigiert', (s) => s.fix),
   rate('Überworfen', (s) => ({ hit: s.busts, of: s.x01.turns }), true),

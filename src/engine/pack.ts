@@ -72,6 +72,9 @@ export interface Sum {
   app: string;
   winner?: string;
   legs: Record<string, number>;
+  /** Wurfreihenfolge und Stand im letzten Leg */
+  order: string[];
+  score: Record<string, number>;
   stats: string;
 }
 /** Ein beendetes Match in IndexedDB. Offene und ältere stehen dort mit `legs` als Liste. */

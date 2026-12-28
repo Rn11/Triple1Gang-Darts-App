@@ -18,10 +18,12 @@ const CELLS: Record<number, [number, number]> = (() => {
 
 interface Props {
   layout: PadLayout;
+  /** Anordnung „Wie die Scheibe“: 0, Spezial und Zurück stehen unter den Zahlen statt dazwischen */
+  under?: boolean;
   onDart: (d: Dart) => void;
   onSpecial?: () => void;
   onUndo?: () => void;
-  /** Verbleibende Darts der Aufnahme: Triple + Daneben trägt sie alle als Fehlwürfe ein */
+  /** Verbleibende Darts der Aufnahme: Triple + 0 trägt sie alle als Fehlwürfe ein */
   blanks?: number;
   onBlank?: () => void;
   disabled?: boolean;
@@ -29,7 +31,7 @@ interface Props {
   mark?: number[];
 }
 
-export function Pad({ layout, onDart, onSpecial, onUndo, blanks = 0, onBlank, disabled, mark }: Props) {
+export function Pad({ layout, under, onDart, onSpecial, onUndo, blanks = 0, onBlank, disabled, mark }: Props) {
   const [m, setM] = useState<Mult>(1);
   const hit = (d: Dart) => {
     if (disabled) return;
@@ -91,14 +93,14 @@ export function Pad({ layout, onDart, onSpecial, onUndo, blanks = 0, onBlank, di
         <button class={`key ${m === 2 ? 'bull2' : 'bull1'}`} disabled={disabled || m === 3} aria-label={m === 2 ? 'Double 25' : m === 3 ? '25, kein Triple möglich' : '25'} onClick={bull}>
           {m === 3 ? <Lock size={22} /> : m === 2 && <small>D</small>}25</button>
       </>}
-      <button class="key miss" disabled={disabled} onClick={miss}>{!zeros ? 'Daneben' : blanks === 3 ? <><b>Triple 0</b>3x daneben</> : `Rest daneben (${blanks})`}</button>
-      {layout === 'board' && onBlank && <button class="key miss" disabled={disabled || blanks < 2} onClick={() => { buzz(); onBlank(); }}>{blanks === 2 ? 'Rest daneben' : 'Triple 0'}</button>}
+      <button class="key miss" disabled={disabled} onClick={miss} aria-label={zeros ? `${blanks} Fehlwürfe` : '0, kein Treffer'}>{!zeros ? <b>0</b> : blanks === 3 ? <b>Triple 0</b> : <b>{blanks}x 0</b>}</button>
+      {layout === 'board' && onBlank && <button class="key miss" disabled={disabled || blanks < 2} onClick={() => { buzz(); onBlank(); }}>{blanks === 2 ? '2x 0' : 'Triple 0'}</button>}
       {onSpecial && <button class="key spec" disabled={disabled} onClick={onSpecial}><Sparkles size={18} />Spezial</button>}
-      {onUndo && <button class="key undo" aria-label="Letzte Eingabe zurücknehmen" onClick={onUndo}><Delete size={24} /></button>}
+      {onUndo && <button class="key undo" aria-label="Letzte Eingabe zurücknehmen" onClick={onUndo}><Delete size={30} /></button>}
     </>
   );
   return (
-    <div class={`pad ${layout} mult${m}${onUndo ? '' : ' noundo'}${onBlank ? ' blanks' : ''}`}>
+    <div class={`pad ${layout}${under && layout === 'ring' ? ' under' : ''} mult${m}${onUndo ? '' : ' noundo'}${onBlank ? ' blanks' : ''}`}>
       {layout === 'board' ? <Board onPick={hit} label="Scheibe zum Antippen" />
         : (layout === 'ring' ? RING : Array.from({ length: 20 }, (_, i) => i + 1)).map(Num)}
       {rest}

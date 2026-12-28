@@ -6,13 +6,16 @@ export type Mult = 1 | 2 | 3;
 export const SPECIALS = {
   bounce: 'Abpraller',
   robin: 'Robin Hood',
-  oops: 'Huch / Ups',
-  curse: '„Scheiße!“',
+  oops: 'Ausruf',
+  /** Nur noch in alten Matches, zählt als Ausruf */
+  curse: 'Ausruf',
   wood: 'Holz',
   hole: 'Loch einer Zahl',
   trick: 'Trickshot',
 } as const;
 export type Special = keyof typeof SPECIALS;
+/** Nur in diese Zahlen auf dem Zahlenring passt ein Dart, die anderen haben kein Loch. */
+export const HOLES = [6, 8, 9, 10, 16, 18, 19, 20];
 
 export interface Dart {
   /** Feld 1–20, 25 = Bull, 0 = kein Treffer */
@@ -42,7 +45,7 @@ export function isBlack(d: Dart): boolean {
 export function dartLabel(d: Dart): string {
   if (d.x === 'hole') return `Loch ${d.n}`;
   if (d.x) return SPECIALS[d.x];
-  if (d.s === 0) return 'Daneben';
+  if (d.s === 0) return '0';
   if (d.s === 25) return d.m === 2 ? 'D25' : '25';
   return ['', '', 'D', 'T'][d.m] + d.s;
 }

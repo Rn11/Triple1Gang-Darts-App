@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { version } from '../package.json';
 import { replay, type MatchView } from './engine/match';
-import { fromRow, pack, same, toRow, type Row } from './engine/pack';
+import { fromRow, pack, same, toRow, type Row, type Sum } from './engine/pack';
 import { keepStats, loadStats, prepareStats, saveStats } from './engine/stats';
 import type { Lookup, Result, Tournament } from './engine/tournament';
 import { DEFAULT_CONFIG, type Config, type Match } from './engine/types';
@@ -24,6 +24,8 @@ export interface Profile {
 export type PadLayout = 'ring' | 'rows' | 'board';
 export interface Settings {
   pad: PadLayout;
+  /** Eingabefeld „Wie die Scheibe“: 0, Spezial und Zurück unter den Zahlen */
+  under: boolean;
   effects: boolean;
   sound: boolean;
   voice: boolean;
@@ -34,7 +36,7 @@ export interface Settings {
   setup: { cfg: Config; players: string[] };
 }
 const DEFAULTS: Settings = {
-  pad: 'ring', effects: true, sound: true, voice: false, vibrate: true, freeSkills: false, start: 'list', newcomers: false,
+  pad: 'ring', under: false, effects: true, sound: true, voice: false, vibrate: true, freeSkills: false, start: 'list', newcomers: false,
   setup: { cfg: DEFAULT_CONFIG, players: [] },
 };
 
@@ -321,12 +323,14 @@ export function viewOf(m: Match): MatchView {
   return v;
 }
 
-const results = new WeakMap<Match, Partial<Result>>();
-function resultOf(m: Match, view = viewOf): Partial<Result> {
+/** Endstand des letzten Legs, für Matches-Liste und Reihenfolge */
+type Ended = Partial<Result> & Pick<Sum, 'order' | 'score'>;
+const results = new WeakMap<Match, Ended>();
+function resultOf(m: Match, view = viewOf): Ended {
   let r = results.get(m);
   if (!r) {
     const v = view(m);
-    results.set(m, (r = { winner: v.winner, legs: v.legWins }));
+    results.set(m, (r = { winner: v.winner, legs: v.legWins, order: v.leg.clean.order, score: v.leg.score }));
     if (m.done) prepareStats(m, () => v); // gleich mit, sonst wird der Verlauf für jeden Spieler neu durchgerechnet
   }
   return r;
@@ -337,7 +341,7 @@ function open(row: Match | Row): Match {
   const m = fromRow(row);
   // Nach einem Update wird neu gerechnet, die neue Version könnte anders zählen
   if ('sum' in row && row.sum.app === version) {
-    results.set(m, { winner: row.sum.winner, legs: row.sum.legs });
+    results.set(m, { winner: row.sum.winner, legs: row.sum.legs, order: row.sum.order, score: row.sum.score });
     loadStats(m, row.sum.stats);
     stored.add(m);
   }
@@ -376,13 +380,13 @@ function prepare() {
       if (!m.done || stored.has(m)) continue;
       let v: MatchView | undefined;
       const view = () => (v = v ?? replay(m)); // ohne viewOf, das soll sich das laufende Spiel merken
-      const { winner, legs = {} } = resultOf(m, view);
+      const { winner, legs = {}, order, score } = resultOf(m, view);
       prepareStats(m, view);
       const small = (db.matches[at] = pack(m)); // gleicher Inhalt, darum ohne changed()
-      results.set(small, { winner, legs });
+      results.set(small, { winner, legs, order, score });
       keepStats(m, small);
       stored.add(small);
-      rows.push(toRow(small, { app: version, winner, legs, stats: saveStats(small) }));
+      rows.push(toRow(small, { app: version, winner, legs, order, score, stats: saveStats(small) }));
       if (performance.now() > now + 8) break; // ein Bild dauert 16 ms, so bleibt alles flüssig
     }
     if (rows.length) storePacked(rows);
@@ -393,6 +397,8 @@ function prepare() {
 }
 
 export const winnerOf = (m: Match) => resultOf(m).winner;
+/** Reihenfolge und Stand im letzten Leg eines beendeten Matches */
+export const endOf = (m: Match): Pick<Sum, 'order' | 'score'> => resultOf(m);
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const profile = (id: string): Profile =>
