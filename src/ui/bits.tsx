@@ -4,6 +4,7 @@ import {
   Anchor, ArrowLeft, Axe, Beer, Cat, Crosshair, Crown, Dog, Flame, Ghost, Guitar, Pizza, Rocket, Skull, Swords, Target, Trophy, X, Zap,
 } from 'lucide-preact';
 import { profile } from '../store';
+import { Carrot, Custard, Octopus } from './emoji';
 
 const Dart = (p: { size?: number | string }) => (
   <svg width={p.size} height={p.size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -24,6 +25,7 @@ const text = (t: string) => (p: { size?: number | string }) => (
 export const ICONS: Record<string, { label: string; C: (p: { size?: number | string }) => JSX.Element }> = Object.fromEntries(
   (
     [
+      ['octopus', 'Oktopus', Octopus], ['custard', 'Custard', Custard], ['carrot', 'Karotte', Carrot],
       ['target', 'Scheibe', Target], ['dart', 'Dart', Dart], ['flight', 'Flight', Flight], ['bull', 'Fadenkreuz', Crosshair],
       ['t20', 'T20', text('T20')], ['180', '180', text('180')], ['t1', 'T1', text('T1')], ['trophy', 'Pokal', Trophy],
       ['crown', 'Krone', Crown], ['skull', 'Schädel', Skull], ['ghost', 'Geist', Ghost], ['flame', 'Flamme', Flame],

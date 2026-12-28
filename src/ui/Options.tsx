@@ -44,6 +44,7 @@ export function Options() {
         <p class="hint">Version {version}. {device()}. {['Die Effekte laufen gerade sparsam, weil sie auf diesem Gerät geruckelt haben.', 'Die Effekte laufen gerade etwas reduziert, weil sie auf diesem Gerät geruckelt haben.', 'Alle Effekte sind aktiv.'][quality.level]} Die App misst die Bildrate und passt das von selbst an.</p>
         {ios ? <p class="hint">Updates kommen von selbst, wenn du die App mit Internet neu startest.</p>
           : <a href="https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest" target="_blank" rel="noreferrer">Neueste Version ansehen</a>}
+        <p class="hint">Oktopus, Custard und Karotte stammen aus <a href="https://github.com/discord/twemoji" target="_blank" rel="noreferrer">Twemoji</a>, Lizenz <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>.</p>
       </section>
     </Page>
   );
