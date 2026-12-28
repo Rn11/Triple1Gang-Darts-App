@@ -1,6 +1,7 @@
 import { version } from '../package.json';
 import { FIREBASE } from './firebase';
 import { replay } from './engine/match';
+import { isPlan } from './engine/plan';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
@@ -111,10 +112,27 @@ function parse(doc: Doc): Remote | undefined {
     if (item.id !== id) return undefined;
     if (row.table === 'matches') replay(item as Match);
     else if (row.table === 'profiles') { if (typeof (item as Profile).name !== 'string') return undefined; }
-    else buildTournament(item as Tournament, () => undefined);
+    else if (row.table === 'tours') buildTournament(item as Tournament, () => undefined);
+    else if (!isPlan(item)) return undefined;
     return { ...row, item };
   } catch {
     return undefined;
+  }
+}
+
+// Name und Kürzel liegen als eigener Eintrag bei den Daten: So kommen sie mit dem normalen Abgleich und kosten keine zusätzliche Abfrage.
+const INFO = 'group_info';
+const infoWrite = (code: string, name: string, tag: string) => ({
+  update: { name: `${ROOT}/groups/${code}/items/${INFO}`, fields: { d: { stringValue: JSON.stringify({ name, tag }) }, m: { integerValue: String(Date.now()) } } },
+  updateTransforms: serverTime,
+});
+const isInfo = (doc: Doc) => doc.name.endsWith('/' + INFO);
+function readInfo(doc?: Doc): { name?: string; tag?: string } {
+  try {
+    const { name, tag } = JSON.parse(doc!.fields.d.stringValue) as Record<string, unknown>;
+    return { name: String(name ?? '').slice(0, 30), tag: String(tag ?? '').slice(0, 5) };
+  } catch {
+    return {};
   }
 }
 
@@ -123,7 +141,10 @@ const still = (code: string) => db.group?.code === code;
 
 async function pull(code: string) {
   let after: unknown[] | undefined;
-  const from = db.group!.app === version ? db.group!.cursor : 0;
+  const { app, cursor, missed: before = 0 } = db.group!;
+  // Nach einem Update nur ab dem ersten Eintrag neu laden, den die alte Version nicht lesen konnte. Alles zu laden kostet einen Lesezugriff je Match.
+  const from = app === version ? cursor : Math.min(cursor, before);
+  let missed = app === version ? before : Infinity;
   for (;;) {
     const rows = (await firestore(`/groups/${code}:runQuery`, {
       structuredQuery: {
@@ -135,12 +156,15 @@ async function pull(code: string) {
     })) as { document?: Doc; readTime: string }[];
     if (!still(code)) return;
     const docs = rows.map((r) => r.document).filter((d) => !!d);
-    receive(docs.map(parse).filter((r) => !!r));
+    const rest = docs.filter((d) => !isInfo(d));
+    const items = rest.map(parse);
+    items.forEach((r, i) => { if (!r) missed = Math.min(missed, Date.parse(rest[i].fields.u.timestampValue)); });
+    receive(items.filter((r) => !!r));
     const last = docs[docs.length - 1];
     const more = docs.length === PAGE;
     // 10 s Abstand, falls gerade gleichzeitig geschrieben wird
     const safe = Date.parse(rows[rows.length - 1].readTime) - 10_000;
-    setGroup({ ...db.group!, app: version, cursor: more ? Math.min(safe, Date.parse(last.fields.u.timestampValue)) : safe });
+    setGroup({ ...db.group!, ...readInfo(docs.find(isInfo)), app: version, missed, cursor: more ? Math.min(safe, Date.parse(last.fields.u.timestampValue)) : safe });
     if (!more) return;
     after = [{ timestampValue: last.fields.u.timestampValue }, { referenceValue: last.name }];
   }
@@ -210,21 +234,35 @@ function randomCode() {
   return code;
 }
 
-const enter = (code: string) => {
+const enter = (code: string, info = {}) => {
   status.problem = undefined;
-  enterGroup({ code, cursor: 0, app: version });
+  enterGroup({ code, cursor: 0, app: version, missed: Infinity, ...info });
   void sync();
 };
 
 /** Gibt eine Fehlermeldung zurück oder nichts, wenn es geklappt hat. */
-export async function createGroup(): Promise<string | undefined> {
+export async function createGroup(name = '', tag = ''): Promise<string | undefined> {
   const code = randomCode();
   try {
-    await firestore(':commit', { writes: [{ update: { name: `${ROOT}/groups/${code}`, fields: {} }, updateTransforms: serverTime, currentDocument: { exists: false } }] });
+    await firestore(':commit', { writes: [{ update: { name: `${ROOT}/groups/${code}`, fields: {} }, updateTransforms: serverTime, currentDocument: { exists: false } }, infoWrite(code, name, tag)] });
   } catch (e) {
     return e instanceof HttpError ? explain(e) : 'Keine Verbindung. Zum Erstellen braucht das Gerät einmal Internet.';
   }
-  enter(code);
+  enter(code, { name, tag });
+  return undefined;
+}
+
+export async function renameGroup(name: string, tag: string): Promise<string | undefined> {
+  const { code } = db.group!;
+  try {
+    await firestore(':commit', { writes: [infoWrite(code, name, tag)] });
+  } catch (e) {
+    return e instanceof HttpError ? explain(e) : 'Keine Verbindung. Zum Umbenennen braucht das Gerät Internet.';
+  }
+  if (still(code)) {
+    setGroup({ ...db.group!, name, tag });
+    changed();
+  }
   return undefined;
 }
 

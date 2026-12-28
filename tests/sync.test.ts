@@ -97,6 +97,53 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
     expect(ids(a.db.matches)).toEqual(['m1', 'm2']);
     expect(ids(b.db.matches)).toEqual(['m1', 'm2', 'm9']);
   });
+  it('überträgt Name und Kürzel der Gruppe', async () => {
+    expect(await a.renameGroup('Triple 1 Gang', 'T1G')).toBeUndefined();
+    await both();
+    for (const d of [a, b]) expect(d.db.group).toMatchObject({ name: 'Triple 1 Gang', tag: 'T1G' });
+    expect(b.db.matches).toHaveLength(2);
+    const c = await device();
+    expect(await c.createGroup('Neu', 'N')).toBeUndefined();
+    expect(c.db.group).toMatchObject({ name: 'Neu', tag: 'N' });
+  });
+  it('überträgt freie Tage und Termine und löscht sie mit dem Turnier', async () => {
+    a.save('tours', { id: 't', at: 1, name: 'T', format: 'league', players: ['pa', 'x', 'y'], cfg: DEFAULT_CONFIG, double: false, losers: false, rounds: 1, playoffs: 0, walkovers: {} });
+    a.saveFree('pa', ['2027-01-02']);
+    b.saveFree('x', ['2027-01-02']);
+    a.save('plans', { id: 't-r1-0', tour: 't', game: 'r1-0', players: ['pa', 'x'], at: 5, by: 'pa', ok: false });
+    await both();
+    for (const d of [a, b]) expect(ids(d.db.plans)).toEqual(['free-pa', 'free-x', 't-r1-0']);
+    b.removeTour('t');
+    await both();
+    for (const d of [a, b]) expect(ids(d.db.plans)).toEqual(['free-pa', 'free-x']);
+  });
+  it('lädt nach einem Update nur, was die alte Version nicht lesen konnte', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch');
+    const loaded = async () => {
+      spy.mockClear();
+      await b.sync();
+      const from = spy.mock.calls.filter(([, i]) => String(i?.body).includes('startAt')).map(([, i]) => JSON.parse(String(i!.body)).structuredQuery.startAt.values[0].timestampValue as string);
+      return Date.parse(from[0]);
+    };
+    const update = (missed?: number) => b.setGroup({ ...b.db.group!, app: 'alt', missed });
+    const { cursor } = b.db.group!;
+    expect(b.db.group!.missed).toBe(Infinity);
+    update(Infinity);
+    expect(await loaded()).toBe(cursor);
+    update(1000);
+    expect(await loaded()).toBe(1000);
+    update(undefined); // Stand aus 0.7.0 oder früher
+    expect(await loaded()).toBe(0);
+    expect(b.db.group!.missed).toBe(Infinity);
+    // Ein unlesbarer Eintrag wird gemerkt, ohne den Rest aufzuhalten
+    a.save('plans', { id: 'kaputt', players: ['pa'] } as never);
+    await a.sync();
+    await b.sync();
+    expect(b.db.plans).toHaveLength(0);
+    expect(b.db.group!.missed).toBeGreaterThan(cursor - 60_000);
+    expect(b.db.group!.missed).toBeLessThan(Infinity);
+    spy.mockRestore();
+  });
   it('weist falsche Codes ab', async () => {
     expect(await b.joinGroup('ABC')).toMatch(/12 Zeichen/);
     expect(await b.joinGroup('ABCD-EFGH-0123')).toMatch(/nicht vor/);
@@ -119,6 +166,9 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
       expect(await call(path)).toBe(200);
       expect(await call(`${path}:runQuery`, query({ collectionId: 'items' }, 50))).toBe(200);
       expect(await call(':commit', write(good))).toBe(200);
+      expect(await call(':commit', write(good, 'plans_q'))).toBe(200);
+      expect(await call(':commit', write(good, 'group_info'))).toBe(200);
+      expect(await call(':commit', write(good, 'group_other'))).toBe(403);
       const denied: [string, unknown?, boolean?, string?][] = [
         [path, undefined, false],
         [`${path}:runQuery`, query({ collectionId: 'items' }, 50), false],

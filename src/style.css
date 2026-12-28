@@ -293,6 +293,20 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .pair .win { color: var(--hot); } .pair .lose, .pair .none { color: var(--muted); font-weight: 400; }
 .champion { display: flex; align-items: center; grid-gap: 16px; gap: 16px; font-size: 20px; }
 .champion b { font: 700 36px/1 var(--num); display: block; }
+.pair small { text-align: left; color: var(--hot); padding-bottom: 4px; }
+
+/* Terminplaner und Gruppenname */
+.month { display: flex; align-items: center; justify-content: space-between; }
+.days { display: grid; grid-template-columns: repeat(7, 1fr); grid-gap: 4px; gap: 4px; }
+.days > small { text-align: center; }
+.days button { flex-direction: column; grid-gap: 0; gap: 0; min-height: 54px; padding: 2px; font: 700 22px/1.1 var(--num); }
+.days button small { font: 400 13px/1.2 Barlow, sans-serif; min-height: 16px; color: inherit; white-space: nowrap; }
+.days .match { border: 2px solid #35a869; }
+.days [aria-pressed=true] { background: var(--sisal); color: var(--black); }
+.chips.dates button { padding: 6px 14px; }
+.chips.dates [aria-pressed=true] { background: var(--sisal); color: var(--black); border-color: var(--sisal); }
+.groupname { display: grid; grid-template-columns: 1fr 110px; grid-gap: 8px; gap: 8px; }
+.groupname input { width: 100%; }
 
 /* Vergleich und Verlauf */
 :root { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; }

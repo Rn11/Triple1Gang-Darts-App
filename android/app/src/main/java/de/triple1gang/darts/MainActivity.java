@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.CalendarContract;
 import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.ViewGroup;
@@ -231,6 +232,22 @@ public class MainActivity extends Activity {
                     saved(false);
                 }
             });
+        }
+
+        /** Öffnet den Kalender mit ausgefülltem Termin, gespeichert wird dort. Braucht darum keine Berechtigung. */
+        @JavascriptInterface
+        public boolean calendar(String title, double begin, double end, boolean allDay) {
+            Intent i = new Intent(Intent.ACTION_INSERT, CalendarContract.Events.CONTENT_URI)
+                    .putExtra(CalendarContract.Events.TITLE, title)
+                    .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, (long) begin)
+                    .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, (long) end)
+                    .putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, allDay);
+            try {
+                startActivity(i);
+                return true;
+            } catch (ActivityNotFoundException e) {
+                return false;
+            }
         }
 
         @JavascriptInterface

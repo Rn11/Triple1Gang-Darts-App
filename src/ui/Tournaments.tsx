@@ -1,9 +1,10 @@
 import { useState } from 'preact/hooks';
-import { Plus, Trash2, Trophy } from 'lucide-preact';
+import { CalendarDays, Plus, Trash2, Trophy } from 'lucide-preact';
 import { BYE, FORMAT_NAMES, buildTournament, type Format, type Game, type Tournament } from '../engine/tournament';
+import { fixtureOf } from '../engine/plan';
 import { DEFAULT_CONFIG, type Config } from '../engine/types';
-import { activeProfiles, db, profile, remove, resultsFor, save, uid, useDb } from '../store';
-import { Avatar, Page, Seg, Sheet, Stepper, Toggle, back, day, go, swap } from './bits';
+import { activeProfiles, db, profile, removeTour, resultsFor, save, uid, useDb } from '../store';
+import { Avatar, Page, Seg, Sheet, Stepper, Toggle, back, day, go, stamp, swap } from './bits';
 import { BullSheet, ConfigEditor, HeroPicker, PlayerPicker, heroOf, startMatch } from './Setup';
 
 export function Tournaments() {
@@ -59,13 +60,15 @@ export function NewTournament() {
   );
 }
 
+export const playable = (g: Game) => !!g.a && !!g.b && g.a !== BYE && g.b !== BYE;
+
 const STAGES: [string, (g: Game) => boolean][] = [
   ['Runden', (g) => g.stage === 'round'], ['Winners-Bracket', (g) => g.stage === 'winners'],
   ['Losers-Bracket', (g) => g.stage === 'losers'], ['Finale', (g) => g.stage === 'final'],
 ];
 
 export function TournamentPage({ id }: { id: string }) {
-  const { tours, matches } = useDb();
+  const { tours, matches, plans } = useDb();
   const [open, setOpen] = useState<Game>();
   const [bull, setBull] = useState(false);
   const [sure, setSure] = useState(false);
@@ -73,6 +76,7 @@ export function TournamentPage({ id }: { id: string }) {
   if (!t) return <Page title="Turnier"><p class="empty">Dieses Turnier gibt es nicht mehr.</p></Page>;
   const look = resultsFor(t);
   const v = buildTournament(t, look);
+  const asked = v.games.filter((g) => playable(g) && !g.winner && fixtureOf(plans, t.id, g.id, g.a!, g.b!)?.ok === false).length;
   const name = (s: string | null) => (s === null ? 'offen' : s === BYE ? 'Freilos' : profile(s).name);
   const matchOf = (g: Game) => matches.find((m) => m.tour?.id === t.id && m.tour.game === g.id && m.players.includes(g.a!) && m.players.includes(g.b!));
   const start = (order: string[]) => go('game-' + startMatch(t.cfg, order, { id: t.id, game: open!.id }));
@@ -83,16 +87,19 @@ export function TournamentPage({ id }: { id: string }) {
   };
   const Card = (g: Game) => {
     const legs = g.a && g.b ? look(g.id, g.a, g.b)?.legs : undefined;
-    const ready = !!g.a && !!g.b && g.a !== BYE && g.b !== BYE;
+    const ready = playable(g);
+    const date = ready && !g.winner && fixtureOf(plans, t.id, g.id, g.a!, g.b!);
     return (
       <button key={g.id} class={`pair${ready && !g.winner ? ' ready' : ''}`} disabled={!ready} onClick={() => tap(g)}>
         {[g.a, g.b].map((s, i) => <span key={i} class={!s || s === BYE ? 'none' : g.winner ? (g.winner === s ? 'win' : 'lose') : ''}>{name(s)}<b>{s && legs ? legs[s] ?? '' : g.winner && g.winner === s && ready ? 'k. S.' : ''}</b></span>)}
+        {date && date.ok && <small>{stamp(date.at)}</small>}
       </button>
     );
   };
   return (
     <Page title={t.name}>
       {v.champion && <div class="champion"><Avatar id={v.champion} size={72} /><p><b>{profile(v.champion).name}</b> gewinnt das Turnier</p><button onClick={() => go('player-' + v.champion)}><Trophy size={20} />Trophäen</button></div>}
+      {!v.champion && <button onClick={() => go('plan-' + t.id)}><CalendarDays size={20} />{asked ? `Terminplaner (${asked === 1 ? '1 offener Vorschlag' : `${asked} offene Vorschläge`})` : 'Terminplaner'}</button>}
       {v.table && <section><h2>Tabelle</h2><table class="data"><thead><tr><th>Spieler</th><th>Spiele</th><th>Siege</th><th>Legs</th></tr></thead><tbody>
         {v.table.map((r, i) => <tr key={r.p} class={t.playoffs && i === t.playoffs - 1 ? 'cut' : ''}><th scope="row">{i + 1}. {profile(r.p).name}</th><td>{r.played}</td><td>{r.won}</td><td>{r.diff > 0 ? '+' : ''}{r.diff}</td></tr>)}
       </tbody></table></section>}
@@ -103,7 +110,7 @@ export function TournamentPage({ id }: { id: string }) {
         return <section key={title}><h2>{title === 'Winners-Bracket' && !t.losers ? (t.format === 'ko' ? 'Turnierbaum' : 'Playoffs') : title}</h2>
           <div class={`bracket${title === 'Runden' ? ' wrap' : ''}`}>{rounds.map((r) => { const gs = games.filter((g) => g.round === r); return <div key={r}><h3>{gs[0].title}</h3><div>{gs.map(Card)}</div></div>; })}</div></section>;
       })}
-      <button class="quiet danger" onClick={() => { if (!sure) return setSure(true); remove('tours', t.id); back(); }}><Trash2 size={20} />{sure ? 'Wirklich löschen? Die Trophäe geht verloren, die Matches bleiben in der Statistik.' : 'Turnier löschen'}</button>
+      <button class="quiet danger" onClick={() => { if (!sure) return setSure(true); removeTour(t.id); back(); }}><Trash2 size={20} />{sure ? 'Wirklich löschen? Die Trophäe geht verloren, die Matches bleiben in der Statistik.' : 'Turnier löschen'}</button>
       {open && !bull && <Sheet title={`${name(open.a)} gegen ${name(open.b)}`} onClose={() => setOpen(undefined)}>
         {open.winner && <p>Kampflos für {name(open.winner)} gewertet.</p>}
         {[open.a!, open.b!].map((p, i) => <button key={p} class={i ? '' : 'primary'} onClick={() => start(i ? [open.b!, open.a!] : [open.a!, open.b!])}>{profile(p).name} beginnt</button>)}

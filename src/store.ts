@@ -3,6 +3,7 @@ import { version } from '../package.json';
 import { replay, type MatchView } from './engine/match';
 import { fromRow, pack, same, toRow, type Row } from './engine/pack';
 import { keepStats, loadStats, prepareStats, saveStats } from './engine/stats';
+import type { Plan } from './engine/plan';
 import type { Lookup, Result, Tournament } from './engine/tournament';
 import { DEFAULT_CONFIG, type Config, type Match } from './engine/types';
 
@@ -31,6 +32,8 @@ export interface Settings {
   freeSkills: boolean;
   start: 'list' | 'random' | 'bull' | 'last';
   newcomers: boolean;
+  /** Wer dieses Gerät im Terminplaner zuletzt benutzt hat */
+  me?: string;
   setup: { cfg: Config; players: string[] };
 }
 const DEFAULTS: Settings = {
@@ -42,10 +45,11 @@ interface Data {
   matches: Match[];
   profiles: Profile[];
   tours: Tournament[];
+  plans: Plan[];
   settings: Settings;
 }
-export type Table = 'matches' | 'profiles' | 'tours';
-type Item = Match | Profile | Tournament;
+export type Table = 'matches' | 'profiles' | 'tours' | 'plans';
+type Item = Match | Profile | Tournament | Plan;
 /** Zeitpunkt der letzten Änderung, für den Abgleich zwischen Geräten */
 type Stamped = { id: string; mod?: number };
 
@@ -54,8 +58,13 @@ export interface Group {
   code: string;
   /** Bis zu diesem Serverzeitpunkt (ms) ist alles geladen */
   cursor: number;
-  /** App-Version des letzten Abgleichs. Nach einem Update wird alles neu geladen, falls die alte Version etwas nicht lesen konnte. */
+  /** App-Version des letzten Abgleichs */
   app: string;
+  /** Serverzeitpunkt des ältesten Eintrags, den diese Version nicht lesen konnte, sonst Infinity. Nach einem Update wird ab hier neu geladen, ohne Angabe alles. */
+  missed?: number;
+  name?: string;
+  /** Kürzel der Gruppe */
+  tag?: string;
   /** Letzter erfolgreicher Abgleich */
   at?: number;
 }
@@ -69,7 +78,7 @@ export interface Pending {
 
 /** `blocked`: Ein anderes Fenster mit einer älteren Version ist noch offen, erst danach darf diese an die Daten. */
 export const db: Data & { ready: boolean; blocked: boolean; persistent: boolean; group?: Group; refreshToken?: string } = {
-  matches: [], profiles: [], tours: [], settings: DEFAULTS, ready: false, blocked: false, persistent: true,
+  matches: [], profiles: [], tours: [], plans: [], settings: DEFAULTS, ready: false, blocked: false, persistent: true,
 };
 
 const listeners = new Set<() => void>();
@@ -86,7 +95,7 @@ export function useDb() {
 }
 
 let idb: IDBDatabase | undefined;
-export const TABLES: Table[] = ['matches', 'profiles', 'tours'];
+export const TABLES: Table[] = ['matches', 'profiles', 'tours', 'plans'];
 const failed = () => {
   db.persistent = false;
   changed();
@@ -119,12 +128,10 @@ const withDefaults = (s?: Partial<Settings>): Settings => ({
 export async function load() {
   try {
     idb = await new Promise<IDBDatabase>((ok, no) => {
-      // Seit 2 liegen beendete Matches gepackt. So öffnen ältere Versionen die Daten gar nicht erst, statt sie falsch zu lesen.
-      const r = indexedDB.open('triple1gang', 2);
-      r.onupgradeneeded = (e) => {
-        if (e.oldVersion) return;
-        TABLES.forEach((t) => r.result.createObjectStore(t, { keyPath: 'id' }));
-        r.result.createObjectStore('kv', { keyPath: 'id' });
+      // Seit 2 liegen beendete Matches gepackt. So öffnen ältere Versionen die Daten gar nicht erst, statt sie falsch zu lesen. 3 bringt die Termine.
+      const r = indexedDB.open('triple1gang', 3);
+      r.onupgradeneeded = () => {
+        for (const t of [...TABLES, 'kv']) if (!r.result.objectStoreNames.contains(t)) r.result.createObjectStore(t, { keyPath: 'id' });
       };
       r.onsuccess = () => ok(r.result);
       r.onerror = () => no(r.error);
@@ -133,10 +140,11 @@ export async function load() {
         changed();
       };
     });
-    const [m, p, t, kv] = await Promise.all([readAll<Match | Row>('matches'), readAll<Profile>('profiles'), readAll<Tournament>('tours'), readAll<{ id: string; value: unknown }>('kv')]);
+    const [m, p, t, plans, kv] = await Promise.all([readAll<Match | Row>('matches'), readAll<Profile>('profiles'), readAll<Tournament>('tours'), readAll<Plan>('plans'), readAll<{ id: string; value: unknown }>('kv')]);
     db.matches = m.map(open).sort((a, b) => a.at - b.at);
     db.profiles = p;
     db.tours = t.sort((a, b) => a.at - b.at);
+    db.plans = plans;
     const one = <T,>(id: string) => kv.find((x) => x.id === id)?.value as T | undefined;
     db.settings = withDefaults(one<Settings>('settings'));
     db.group = one<Group>('group');
@@ -200,6 +208,16 @@ function change(changes: Change[]) {
 
 export const save = <T extends Table>(table: T, item: Data[T][number]) => change([{ table, id: item.id, item }]);
 export const remove = (table: Table, id: string) => change([{ table, id }]);
+export const removeTour = (id: string) =>
+  change([{ table: 'tours', id }, ...db.plans.filter((p) => 'tour' in p && p.tour === id).map((p) => ({ table: 'plans' as const, id: p.id }))]);
+/** Nach dem Zusammenführen von Profilen kann es mehrere Einträge für eine Person geben, dann bleibt einer. */
+export function saveFree(player: string, days: string[]) {
+  const [own, ...rest] = db.plans.filter((p) => 'days' in p && p.players[0] === player);
+  change([
+    { table: 'plans', id: own?.id ?? 'free-' + player, item: { id: own?.id ?? 'free-' + player, players: [player], days } },
+    ...rest.map((p) => ({ table: 'plans' as const, id: p.id })),
+  ]);
+}
 
 export interface Remote {
   table: Table;
@@ -302,9 +320,9 @@ function followMerges() {
     if (!old.length || new Set(x.players.map((id) => to.get(id) ?? id)).size < x.players.length) return undefined;
     return JSON.parse(old.reduce((s, id) => s.split(`"${id}"`).join(`"${to.get(id)}"`), JSON.stringify(x))) as T;
   };
-  const list = (table: 'matches' | 'tours') =>
-    (db[table] as (Match | Tournament)[]).map((x) => rewrite(x)).filter((x) => !!x).map((item) => ({ table, id: item.id, item }));
-  const changes = [...list('matches'), ...list('tours')];
+  const list = (table: 'matches' | 'tours' | 'plans') =>
+    (db[table] as (Match | Tournament | Plan)[]).map((x) => rewrite(x)).filter((x) => !!x).map((item) => ({ table, id: item.id, item }));
+  const changes = [...list('matches'), ...list('tours'), ...list('plans')];
   if (changes.length) change(changes);
   const { setup } = db.settings;
   if (setup.players.some((id) => to.has(id))) set({ setup: { ...setup, players: [...new Set(setup.players.map((id) => to.get(id) ?? id))] } });
@@ -411,7 +429,7 @@ export const resultsFor = (t: Tournament): Lookup => {
 };
 
 export const backup = () =>
-  JSON.stringify({ app: 'triple1gang', v: 1, matches: db.matches, profiles: db.profiles, tours: db.tours, settings: db.settings });
+  JSON.stringify({ app: 'triple1gang', v: 1, matches: db.matches, profiles: db.profiles, tours: db.tours, plans: db.plans, settings: db.settings });
 
 /** Führt eine Sicherung mit den vorhandenen Daten zusammen. Wirft bei unbrauchbarem Inhalt. */
 export function restore(text: string): number {
@@ -422,6 +440,7 @@ export function restore(text: string): number {
   change([
     ...d.profiles.map((item) => ({ table: 'profiles' as const, id: item.id, item })),
     ...d.tours.map((item) => ({ table: 'tours' as const, id: item.id, item })),
+    ...(d.plans ?? []).map((item) => ({ table: 'plans' as const, id: item.id, item })),
     ...d.matches.map((item) => ({ table: 'matches' as const, id: item.id, item })),
   ]);
   if (d.settings) set(withDefaults(d.settings));
