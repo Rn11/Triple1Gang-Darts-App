@@ -1,3 +1,4 @@
+import { HOUR, ics, type CalendarEvent } from './engine/plan';
 import { db } from './store';
 
 /** Von der Android-Hülle bereitgestellt, siehe MainActivity.java */
@@ -5,6 +6,8 @@ interface Bridge {
   save(name: string, data: string): void;
   android(): string;
   say(text: string, after: boolean): void;
+  /** false, wenn keine Kalender-App da ist */
+  calendar(title: string, begin: number, end: number, allDay: boolean): boolean;
 }
 declare global {
   interface Window {
@@ -38,25 +41,41 @@ export async function shareFile(name: string, data: string): Promise<string> {
     });
     return ok ? 'Sicherung gespeichert.' : 'Die Sicherung wurde nicht gespeichert.';
   }
+  return { shared: 'Sicherung übergeben.', cancelled: 'Die Sicherung wurde nicht gespeichert.', saved: `${name} wurde an die Downloads übergeben.` }[await handOver(name, data, 'application/json')];
+}
+
+async function handOver(name: string, data: string, type: string): Promise<'shared' | 'cancelled' | 'saved'> {
   if (ios) {
     // Downloads führen in Apps vom Home-Bildschirm in eine Vorschau ohne Zurück
-    const file = new File([data], name, { type: 'application/json' });
+    const file = new File([data], name, { type });
     if (navigator.canShare?.({ files: [file] })) {
       try {
         await navigator.share({ files: [file] });
-        return 'Sicherung übergeben.';
+        return 'shared';
       } catch (e) {
-        if ((e as Error).name === 'AbortError') return 'Die Sicherung wurde nicht gespeichert.';
+        if ((e as Error).name === 'AbortError') return 'cancelled';
       }
     }
   }
-  const url = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  const url = URL.createObjectURL(new Blob([data], { type }));
   const a = document.createElement('a');
   a.href = url;
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  return `${name} wurde an die Downloads übergeben.`;
+  return 'saved';
+}
+
+/** Öffnet unter Android den Kalender mit ausgefülltem Termin, sonst gibt es eine Kalenderdatei. Gibt eine Meldung zurück. */
+export async function addToCalendar(e: CalendarEvent): Promise<string> {
+  if (window.T1G) {
+    // Ganztägige Termine erwartet Android in UTC
+    const d = new Date(e.at);
+    const begin = e.allDay ? Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) : e.at;
+    return window.T1G.calendar(e.title, begin, begin + (e.allDay ? 24 : 1) * HOUR, !!e.allDay) ? '' : 'Auf diesem Gerät ist keine Kalender-App installiert.';
+  }
+  const how = await handOver('darts-termin.ics', ics(e), 'text/calendar');
+  return how === 'saved' ? 'Die Kalenderdatei liegt in den Downloads. Öffne sie, um den Termin zu übernehmen.' : '';
 }
 
 /** Android-Zurück: offenes Fenster schließen, sonst eine Seite zurück. false = App in den Hintergrund. */

@@ -14,6 +14,7 @@ import { startSync } from './sync';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
 import { Effects } from './ui/effects';
+import { groupName } from './ui/Group';
 import { Game, standing } from './ui/Game';
 import { Matches } from './ui/Matches';
 import { Options } from './ui/Options';
@@ -22,18 +23,20 @@ import { Profiles } from './ui/Profiles';
 import { RecordBook } from './ui/RecordBook';
 import { Saved, openMatches } from './ui/Saved';
 import { Setup } from './ui/Setup';
+import { Planner } from './ui/Planner';
 import { Compare } from './ui/Compare';
 import { Statistics } from './ui/Stats';
 import { NewTournament, TournamentPage, Tournaments } from './ui/Tournaments';
 
 function Home() {
-  const { matches, persistent } = useDb();
+  const { matches, persistent, group } = useDb();
   const open = openMatches(matches);
   return (
     <div class="home">
       <div class="art" aria-hidden="true"><Board /></div>
       <div class="menu">
         <h1>TRIPLE 1 GANG<span>Darts App</span></h1>
+        {group?.name && <p class="hint">{groupName(group)}</p>}
         {!persistent && <p class="error" role="alert">Dieses Gerät erlaubt gerade kein Speichern. Matches gehen beim Schließen verloren.</p>}
         {ios && !installed && (
           <details class="install" open={!matches.length}>
@@ -79,7 +82,7 @@ function App() {
   const view = {
     play: () => <Setup />, game: () => <Game key={id} id={id} />, profiles: () => <Profiles />, stats: () => <Statistics player={id} />,
     player: () => <Player id={id} />, saved: () => <Saved />, compare: () => <Compare />, matches: () => <Matches />, records: () => <RecordBook />,
-    options: () => <Options />, tours: () => <Tournaments />, newtour: () => <NewTournament />, tour: () => <TournamentPage id={id} />,
+    options: () => <Options />, tours: () => <Tournaments />, newtour: () => <NewTournament />, tour: () => <TournamentPage id={id} />, plan: () => <Planner id={id} />,
   }[page];
   return <>{view ? view() : <Home />}<Effects /></>;
 }
