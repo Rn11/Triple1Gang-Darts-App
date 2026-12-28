@@ -245,7 +245,7 @@ export function Effects() {
     <div class={`fx ${s.look ?? ''}`} key={s.key} role="status">
       {glow && <div class={`glow ${glow.color}`} style={{ '--g': `${7 + glow.power * 20}vmin`, opacity: 0.45 + glow.power * 0.55, animationDuration: `${s.ms}ms` }} />}
       {glow && glow.power > 0.5 && quality.level > 0 && <i class={`wave ${glow.color}`} />}
-      {quality.level > 1 && kind && (BEAM.includes(kind) || top) && <svg class="beam" viewBox="-100 -100 200 200">{Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 0L-16 -100H16Z" transform={`rotate(${i * 36})`} />)}</svg>}
+      {quality.level > 1 && kind && (BEAM.includes(kind) || (top && kind !== 'Big Fish')) && <svg class="beam" viewBox="-100 -100 200 200">{Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 0L-16 -100H16Z" transform={`rotate(${i * 36})`} />)}</svg>}
       {kind === 'Taktische Null' && <svg class="scope" viewBox="-50 -50 100 100"><path d="M0 0V-46A46 46 0 0 1 40 -23Z" /><circle r="46" /><circle r="30" /><path d="M-50 0H-12M12 0H50M0 -50V-12M0 12V50" /></svg>}
       {kind === 'Straße' && <i class="lane" />}
       {kind && Array.from({ length: [10, 24, 44][quality.level] }, (_, i) => (

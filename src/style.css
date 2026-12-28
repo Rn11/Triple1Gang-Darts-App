@@ -460,6 +460,7 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .nogap .turn > * + * { margin-left: 6px; }
 .nogap .order li > * + *, .nogap .won > * + * { margin-left: 4px; }
 .nogap .rows li > * + *, .nogap .rows li > button > * + *, .nogap .resume > * + *, .nogap .namerow > * + *, .nogap .champion > * + *, .nogap .route > * + * { margin-left: 14px; }
+.nogap .route > em { margin-left: auto; }
 .nogap .bracket:not(.wrap) > * + * { margin-left: 14px; }
 .nogap .chips, .nogap .castrow, .nogap .slots { margin: -4px; }
 .nogap .chips > *, .nogap .castrow > *, .nogap .slots > * { margin: 4px; }
