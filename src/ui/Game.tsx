@@ -10,7 +10,7 @@ import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type RedoVia } from '../engine/types';
 import { db, profile, remove, save, useDb, viewOf } from '../store';
 import { Avatar, Page, Sheet, Stepper, back, go, num, pct, swap } from './bits';
-import { blankEffect, celebrate, dartEffect } from './effects';
+import { announce, blankEffect, celebrate, dartEffect } from './effects';
 import { Pad } from './Pad';
 import { newTitles } from './Player';
 import { BullSheet, startMatch } from './Setup';
@@ -295,13 +295,18 @@ export function Game({ id }: { id: string }) {
   const act = (...list: Action[]) => {
     const next = list.reduce((x, a) => addAction(x, a), m);
     if (next === m) return;
-    const nl = replay(next).leg;
+    const nv = replay(next);
+    const nl = nv.leg;
     const p = leg.current;
     const open = leg.turns[leg.turns.length - 1]?.open;
     const at = leg.turns.length - (open ? 1 : 0);
     const thrown = open ? leg.turns[at].darts.length : 0;
     const t = nl.turns[at];
     keep(next);
+    react(list, nl, t, thrown, p);
+    if (nl.winner && !leg.winner) announce(profile(nl.winner).name, !!nv.winner);
+  };
+  const react = (list: Action[], nl: LegResult, t: LegResult['turns'][number] | undefined, thrown: number, p: string) => {
     const a = list[list.length - 1];
     if (!t || !isDart(a)) return;
     const mine = nl.turns.filter((x) => x.p === p);
