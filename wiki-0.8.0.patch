@@ -1,0 +1,311 @@
+From 84a4812c8d2cb2bced96a23885dd19e828ece747 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 06:37:27 +0000
+Subject: [PATCH] Wiki: Stand 0.8.0
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01Gbq9LWMz8syttDSbsGJ4Q4
+---
+ Geplant.md       |  1 -
+ Home.md          | 21 +++++++++-
+ Online-Gruppe.md | 10 +++--
+ Profile.md       | 99 +++++++++++++++++++++++++++++++++++-------------
+ Spielmodi.md     | 43 ++++++++++++++++++++-
+ Turniere.md      | 11 ++++++
+ 6 files changed, 152 insertions(+), 33 deletions(-)
+
+diff --git a/Geplant.md b/Geplant.md
+index 5a77142..b221b89 100644
+--- a/Geplant.md
++++ b/Geplant.md
+@@ -5,6 +5,5 @@ Diese Punkte sind noch nicht gebaut oder nur zum Teil. Die Architektur soll sie
+ - **LED-Laufband per Bluetooth** (Idee von Kai)
+ - **TV-Modus** als Punktetafel, anpassbar (Idee von Kai)
+ - **Lokaler Webserver mit Session-ID**, damit Handy oder Tablet im WLAN die App bedienen können (Idee von Kai)
+-- **Spezialwürfe mit Effekt**: Shanghai, Dartnotruf, Littler, Big Fish, Little Fish und 106 sind gebaut (siehe [Spielmodi](Spielmodi)). Effekte für Chips, Flips, Zwiebelringe und Tonnen sind ebenfalls gebaut, siehe `src/ui/effects.tsx`.
+ - **Statistik online hosten** (Wunsch von Max). Eine Statistik-Webseite ist noch nicht gebaut. Den Abgleich zwischen Geräten gibt es aber schon, siehe [Online-Gruppe](Online-Gruppe).
+ - **DartPG-Regeln**: offene Punkte stehen auf der Seite [DartPG](DartPG).
+diff --git a/Home.md b/Home.md
+index bbcb9fa..35614a9 100644
+--- a/Home.md
++++ b/Home.md
+@@ -18,7 +18,26 @@ Die App ist ein Darts-Zähler für **Android**, **Windows**, **iPhone** und **iP
+ 
+ ## Stand
+ 
+-Aktuelle Version: 0.7.0. Was schon im Code steht, ist auf den Seiten beschrieben. Was nur geplant ist, steht auf der Seite [Geplant](Geplant).
++Aktuelle Version: 0.8.0. Was schon im Code steht, ist auf den Seiten beschrieben. Was nur geplant ist, steht auf der Seite [Geplant](Geplant).
++
++Neuerungen in 0.8.0:
++
++- Oktopus, Custard und Karotte: Drei neue Symbole für Spielerprofile, im Discord-Aussehen. Siehe [Profile](Profile).
++- Neue Würfe mit Effekt: Polizei, ERROR 404 und ERROR 505, Taktische Null und der Schnapszahl-Wurf. Dazu die besonderen Finishes Tops-Tops, Triple-Double und Bullseye-Finish. Eine 106 über zwei Aufnahmen zählt als Quasi 106. Siehe [Spielmodi](Spielmodi).
++- Leuchten: Aufnahmen ab 95 leuchten rot, jeder Check blau. Je höher, desto wuchtiger.
++- Ansagen: Schnapszahlen, 187, 123 und 257 Rest werden immer angesagt, dazu die Straße. Siehe [Spielmodi](Spielmodi).
++- Fegefeuer: Wer auf 2 Rest steht, brennt.
++- Rekordbuch unter **Statistiken** mit den Besten aus allen Profilen. Siehe [Profile](Profile).
++- Meilensteine in Bronze, Silber, Gold und Diamant. Besonders schwere Titel sind hervorgehoben.
++- Nach dem Match stehen die Anzahl der Darts, neue Rekorde und besondere Würfe auf dem Bildschirm.
++- Neue Seite **Matches** mit Verlauf, Wurfreihenfolge und Vorschlag für das nächste Spiel. Siehe [Spielmodi](Spielmodi).
++- Statistik: Felder nach Anzahl oder Anteil sortierbar, mit Double und Triple für jedes Feld. Neu gezählt werden gute Matches, Finishes, falsche Doubles und taktische Nullen.
++- Eingabe: „0“ statt „Daneben“, größere Taste zum Zurücknehmen. Unter **Optionen** lassen sich 0, Spezial und Zurück unter die Zahlen legen.
++- Ein Tipp auf den Checkout-Vorschlag zeigt weitere Wege.
++- „Loch einer Zahl“ bietet nur noch mögliche Zahlen an. Huch, Ups und Scheiße sind ein gemeinsamer Ausruf.
++- Terminplaner für Turniere: Spieltage festlegen, freie Tage eintragen, Termine vorschlagen und in den Kalender übernehmen. Siehe [Turniere](Turniere).
++- Online-Gruppen haben einen Namen und ein Kürzel. Nach künftigen Updates lädt die Gruppe nicht mehr alle Matches neu. Siehe [Online-Gruppe](Online-Gruppe).
++- Gespeicherte Matches, Profile und Statistiken bleiben erhalten. Die Statistik wird beim ersten Start einmal neu berechnet. Unter Windows nach dem Wechsel nur noch die neue Datei öffnen.
+ 
+ Neuerungen in 0.7.0:
+ 
+diff --git a/Online-Gruppe.md b/Online-Gruppe.md
+index ba5ecdd..c0af01e 100644
+--- a/Online-Gruppe.md
++++ b/Online-Gruppe.md
+@@ -1,6 +1,6 @@
+ # Online-Gruppe
+ 
+-Mit einer Online-Gruppe gleichen mehrere Geräte Profile, Turniere und Matches untereinander ab. Dafür braucht es kein Konto. Einstellungen werden nicht abgeglichen.
++Mit einer Online-Gruppe gleichen mehrere Geräte Profile, Turniere, Termine und Matches untereinander ab. Dafür braucht es kein Konto. Einstellungen werden nicht abgeglichen.
+ 
+ Die Gruppe ist optional. Ohne sie bleiben alle Daten auf dem Gerät.
+ 
+@@ -8,9 +8,11 @@ Die Gruppe ist optional. Ohne sie bleiben alle Daten auf dem Gerät.
+ 
+ Der Abschnitt „Online-Gruppe“ steht unter **Optionen**.
+ 
+-- **Gruppe erstellen:** Ein Gerät legt eine neue Gruppe an und zeigt danach den Code. Dabei kommen alle Profile, Turniere und Matches von diesem Gerät mit in die Gruppe, auch Namen und Bilder.
++- **Gruppe erstellen:** Ein Gerät legt eine neue Gruppe an und zeigt danach den Code. Dabei kommen alle Profile, Turniere, Termine und Matches von diesem Gerät mit in die Gruppe, auch Namen und Bilder.
+ - **Beitreten:** Die anderen Geräte geben den Code im Feld „Gruppencode“ ein und tippen auf **Beitreten**. Die Eingabe mit Enter geht genauso.
+ 
++Beim Erstellen braucht die Gruppe einen Namen, bis zu 30 Zeichen. Das Kürzel ist optional, bis zu 5 Zeichen, und steht vor dem Namen in eckigen Klammern, zum Beispiel „[T1G] Triple 1 Gang“. Es wird in Großbuchstaben angezeigt. Name und Kürzel lassen sich später unter **Gruppe benennen** oder **Gruppe umbenennen** ändern, mit **Namen speichern**.
++
+ Der Code hat 12 Zeichen. Bindestriche, Leerzeichen und Groß- und Kleinschreibung spielen keine Rolle. Im Code kommen die Zeichen 0, 1, I, L und O nicht vor.
+ 
+ Zum Erstellen und zum Beitreten braucht das Gerät einmal Internet.
+@@ -26,9 +28,11 @@ Automatisch wird abgeglichen:
+ - sobald wieder eine Verbindung besteht,
+ - kurz nach eigenen Änderungen.
+ 
++Nach künftigen Updates lädt die Gruppe nicht mehr alle Matches neu.
++
+ ## Was abgeglichen wird und was nicht
+ 
+-- **Abgeglichen:** Profile, Turniere und Matches.
++- **Abgeglichen:** Profile, Turniere, Termine und Matches.
+ - **Nicht abgeglichen:** Einstellungen.
+ 
+ ## Spielen ohne Internet
+diff --git a/Profile.md b/Profile.md
+index 86d9c96..775ed02 100644
+--- a/Profile.md
++++ b/Profile.md
+@@ -16,7 +16,44 @@ Für jedes gewonnene Turnier kommt automatisch ein Pokal dazu. Die neuesten steh
+ 
+ ## Titel
+ 
+-Es gibt 23 Titel zum Freischalten. Gesperrte Titel zeigen den Fortschritt, sofern das Ziel mehr als 1 ist. Ein freigeschalteter Titel lässt sich am Profil zeigen. „Keinen Titel zeigen“ blendet ihn wieder aus. Neue Titel werden nach dem Match angezeigt. Der Titel „Big Fish“ gilt nur für die 170, nicht für andere Finishes.
++Es gibt 33 Titel zum Freischalten. Gesperrte Titel zeigen den Fortschritt, sofern das Ziel mehr als 1 ist. Ein freigeschalteter Titel lässt sich am Profil zeigen. „Keinen Titel zeigen“ blendet ihn wieder aus. Neue Titel werden nach dem Match angezeigt. Der Titel „Big Fish“ gilt nur für die 170, nicht für andere Finishes.
++
++Besonders schwere Titel haben einen Stern und sind hervorgehoben. Das sind 106!, Big Fish, Neun-Darter, Sechs-Darter und Hochseeangler.
++
++## Meilensteine
++
++Ein Meilenstein zählt eine Sache, etwa die Chips oder die 180er. Jeder hat vier Stufen: Bronze, Silber, Gold und Diamant. Eine Stufe gilt, sobald der Wert die Zahl erreicht. Auf der Profilseite zeigt ein Balken, wie weit es bis zur nächsten Stufe ist.
++
++| Meilenstein | Bronze | Silber | Gold | Diamant |
++| --- | --- | --- | --- | --- |
++| Chips | 100 | 500 | 1.000 | 5.000 |
++| Flips | 50 | 250 | 1.000 | 2.500 |
++| Tonnen aller Art | 50 | 250 | 1.000 | 2.500 |
++| Triple 1 | 111 | 555 | 1.111 | 5.555 |
++| Triple 20 | 100 | 1.000 | 5.000 | 10.000 |
++| Double 20 | 100 | 500 | 1.000 | 5.000 |
++| Bullseye (D25) | 50 | 250 | 1.000 | 2.500 |
++| 180er | 5 | 25 | 100 | 500 |
++| Finishes ab 100 | 5 | 25 | 100 | 500 |
++| Gewonnene Matches | 25 | 100 | 500 | 1.000 |
++| Geworfene Darts | 1.000 | 10.000 | 50.000 | 100.000 |
++| Triple 0 | 25 | 100 | 500 | 1.000 |
++
++Gewonnene Matches zählen nur Matches gegen andere Spieler.
++
++## Rekordbuch
++
++Das Rekordbuch steht unter **Statistiken**. Je Eintrag steht der Beste aller Profile, dahinter zwei weitere. Ein Tipp öffnet das Match, in dem der Rekord fiel, oder das Profil. Einträge ohne Teilnehmer fehlen.
++
++- **Siege:** Höchste Siegquote (ab 5 Matches gegen andere), meiste Siege, längste Siegesserie, meiste Turniersiege.
++- **Punkten:** Bester Average insgesamt (ab 5 Matches), bester Average in einem Match, bester Average in einem Leg, höchste Aufnahme, meiste 180er, meiste Aufnahmen ab 140, meiste gute Matches (ab 50 Average).
++- **Schnellste Legs:** Die wenigsten Darts im 301, 501 und 701.
++- **Checken:** Beste Check-out-Quote (ab 20 Darts auf ein Finish), höchstes Finish, meiste Finishes ab 100, meiste besondere Finishes.
++- **Kuriositäten:** Meiste Spezialaufnahmen, meiste Triple 0, meiste taktische Nullen, meiste falsche Doubles.
++
++## Profilsymbol
++
++Ohne eigenes Bild wählt man unter „Symbol“ ein Symbol aus 25 Motiven. Neu sind Oktopus, Custard und Karotte. Sie stammen aus Twemoji, Lizenz CC BY 4.0.
+ 
+ ## Berechnung
+ 
+@@ -24,28 +61,38 @@ Trophäen und Titel werden aus Matches und Turnieren berechnet und nicht gespeic
+ 
+ ## Alle Titel
+ 
+-| Titel | Bedingung |
+-| --- | --- |
+-| Ehrenmitglied der Gang | Wirf 111-mal die Triple 1 |
+-| Turniersieger | Gewinne ein Turnier |
+-| Pokalsammler | Gewinne 3 Turniere |
+-| Legende | Gewinne 10 Turniere |
+-| Siegertyp | Gewinne 10 Matches |
+-| Stammspieler | Spiele 50 Matches |
+-| Urgestein | Spiele 250 Matches |
+-| Unaufhaltsam | Gewinne 5 Matches in Folge |
+-| Allrounder | Gewinne in jedem der 5 Spielmodi |
+-| Maximum | Wirf eine 180 |
+-| 180-Maschine | Wirf 10-mal die 180 |
+-| Scharfschütze | Spiele ein X01-Match mit 60 Average |
+-| Eiskalt | Checke 100 oder mehr |
+-| Big Fish | Checke die 170 |
+-| Gelittlert | Schaffe einen Littler |
+-| Hat nicht gelittlert | Scheitere 5-mal am Littler |
+-| Leitstelle | Setze 5 Dartnotrufe ab, SUPER zählt mit |
+-| Shanghai-Express | Wirf 3 Shanghais |
+-| Snackmeister | Wirf 50 Portionen Chips, Flips oder Zwiebelringe |
+-| Luftikus | Wirf 10-mal Triple 0 |
+-| Zu viel des Guten | Überwirf dich mit einer 180 |
+-| Robin Hood | Triff mit einem Dart einen anderen |
+-| Holzfäller | Triff 25-mal das Holz |
++| Titel | Bedingung | Besonders schwer |
++| --- | --- | --- |
++| Ehrenmitglied der Gang | Wirf 111-mal die Triple 1 | |
++| Turniersieger | Gewinne ein Turnier | |
++| Pokalsammler | Gewinne 3 Turniere | |
++| Legende | Gewinne 10 Turniere | |
++| Siegertyp | Gewinne 10 Matches | |
++| Stammspieler | Spiele 50 Matches | |
++| Urgestein | Spiele 250 Matches | |
++| Unaufhaltsam | Gewinne 5 Matches in Folge | |
++| Allrounder | Gewinne in jedem der 5 Spielmodi | |
++| Maximum | Wirf eine 180 | |
++| 180-Maschine | Wirf 10-mal die 180 | |
++| Scharfschütze | Spiele ein X01-Match mit 60 Average | |
++| Eiskalt | Checke 100 oder mehr | |
++| Big Fish | Checke die 170 | ja |
++| 106! | Checke die 106 über D8, D25 und D20 in einer Aufnahme | ja |
++| Neun-Darter | Gewinne ein 501-Leg mit 9 Darts | ja |
++| Sechs-Darter | Gewinne ein 301-Leg mit 6 Darts | ja |
++| Hochseeangler | Checke 160 oder mehr | ja |
++| Quasi 106 | Checke die 106 über D8, D25 und D20 in zwei Aufnahmen | |
++| Tops-Tops | Checke mit zwei D20 hintereinander | |
++| Formstark | Spiele 10 gute Matches (ab 50 Average) | |
++| Wachtmeister | Ruf 5-mal die Polizei | |
++| Systemfehler | Wirf einen ERROR 404 und einen ERROR 505 | |
++| Knapp daneben | Triff 25-mal das falsche Double | |
++| Gelittlert | Schaffe einen Littler | |
++| Hat nicht gelittlert | Scheitere 5-mal am Littler | |
++| Leitstelle | Setze 5 Dartnotrufe ab, SUPER zählt mit | |
++| Shanghai-Express | Wirf 3 Shanghais | |
++| Snackmeister | Wirf 50 Portionen Chips, Flips oder Zwiebelringe | |
++| Luftikus | Wirf 10-mal Triple 0 | |
++| Zu viel des Guten | Überwirf dich mit einer 180 | |
++| Robin Hood | Triff mit einem Dart einen anderen | |
++| Holzfäller | Triff 25-mal das Holz | |
+diff --git a/Spielmodi.md b/Spielmodi.md
+index 892a939..f58f3e8 100644
+--- a/Spielmodi.md
++++ b/Spielmodi.md
+@@ -33,7 +33,11 @@ Ein eigener Spielmodus mit Klassen, Special Darts und Mana. Siehe [DartPG](DartP
+ 
+ Welche Eingabe angezeigt wird, stellt man unter **Optionen** ein („Wie die Scheibe“, „Zahlenreihe“ oder „Scheibe antippen“).
+ 
+-- **Triple 0:** Triple + Daneben füllt die restlichen Darts der Aufnahme mit Fehlwürfen. Dafür gibt es bei der Eingabe „Scheibe antippen“ den eigenen Knopf „Triple 0“.
++- **0:** Ein Fehlwurf ist die Taste „0“. Die Taste zum Zurücknehmen ist groß.
++- **Triple 0:** Triple, dann 0, füllt die restlichen Darts der Aufnahme mit Fehlwürfen. Das geht, solange noch mindestens zwei Darts offen sind. Bei „Scheibe antippen“ gibt es dafür den eigenen Knopf „Triple 0“. Mit Tastatur: T, 0 und Enter.
++- **Ausruf:** Huch, Ups und Scheiße sind ein gemeinsamer Ausruf unter **Spezial**. Er zählt 0 Punkte. Die Anzeige zeigt zufällig eines der drei Wörter.
++- **Loch einer Zahl:** Unter **Spezial** lässt sich das Loch nur bei 6, 8, 9, 10, 16, 18, 19 und 20 wählen. Nur bei diesen Zahlen hat der Zahlenring ein Loch.
++- **Checkout-Vorschlag:** Im X01 zeigt die App unten einen Vorschlag zum Check. Ein Tipp darauf öffnet „Wege“ mit weiteren Wegen, der bequemste zuerst. Bei 106 Rest mit drei Darts gibt es nur den Weg D8, D25, D20. Die App sagt das dazu. Das gilt nicht bei Single-Out.
+ - **Double + 25 = 50 (D25):** Die 50 gibt man als D25 ein. Ein eigenes Bull-Feld zur Eingabe gibt es nicht mehr. Bei Triple ist die 25 gesperrt.
+ 
+ ## Angefangene Spiele
+@@ -54,10 +58,29 @@ Einige Wurfkombinationen haben einen Effekt. Sie werden auch in der Statistik ge
+ - **Little Fish:** Die 110 mit T20, D25 gecheckt. Ein Fehlwurf davor ist erlaubt.
+ - Big Fish und Little Fish zählen nur als Check, also nur, wenn die Aufnahme das Leg beendet.
+ - **106 über D8, D25, D20:** Ein Versuch zählt, wenn bei 106 Rest der erste Dart in der 8 landet. Landet er als Single oder Triple in der 8, ist es ein Fehlversuch. Die Statistik zeigt Versuche, „nur D8“, „D8 + D25“ und Erfolge.
++- **Polizei:** Single 1, Single 1 und eine 0, in beliebiger Reihenfolge. Die Anzeige sagt zufällig „Polizei!“ oder „Pozilei!“.
++- **ERROR 404:** Single 4, Single 4 und 0. Die Anzeige lautet „ERROR 404“ mit dem Untertitel „Dart nicht gefunden“. **ERROR 505:** Single 5, Single 5 und 0, mit dem Untertitel „Dart wird nicht unterstützt“.
++- **Schnapszahl-Wurf:** T19, 19, 3 oder T18, 20, 5, Reihenfolge egal. Beide ergeben 79 und bringen 301 auf 222 Rest.
++- **Taktische Null:** Beim Punkten eine oder zwei Nullen in einer Aufnahme, solange noch kein Finish möglich ist (über 170 Rest). Drei Nullen zählen als Triple 0. Der Effekt erscheint nur zufällig, etwa bei jeder vierten passenden Aufnahme. Nur im X01.
++
++## Besondere Finishes
++
++Ein Finish zählt nur, wenn das Leg damit endet. Gezählt werden die letzten Darts, davor darf ein Fehlwurf liegen. Die Statistik zählt diese Finishes bei den Checks.
++
++- **Tops-Tops:** Die letzten zwei Darts sind D20 und D20.
++- **Triple-Double:** Die letzten zwei Darts sind T und D derselben Zahl von 1 bis 20, zum Beispiel T16 und D16 bei 80 Rest oder T19 und D19 bei 95 Rest.
++- **Bullseye-Finish:** Der letzte Dart ist D25. Big Fish und Little Fish enden auch auf D25 und zählen deshalb ebenfalls als Bullseye-Finish.
++- **Quasi 106:** Die 106 über D8, D25, D20, verteilt auf zwei Aufnahmen. Die erste Aufnahme endet mit D8 oder mit D8 und D25. Die nächste trifft den Rest und beendet das Leg.
+ 
+ ## Schnapszahl
+ 
+-Nur im X01. Hat ein Spieler nach seiner Aufnahme 111, 222, 333 usw. Rest, wird das angesagt. Bleibt der Rest gleich, wird er nicht noch einmal angesagt. Vorgelesen wird es nur, wenn „Würfe und Gewinner ansagen“ unter **Optionen** an ist. Siehe [Ansagen](#ansagen). Schnapszahlen werden nicht in der Statistik gezählt.
++Nur im X01. Die App sagt eine Restzahl an, sobald sie zu sehen ist. Das gilt auch mitten in der Aufnahme und auch dann, wenn der Rest nach der Aufnahme gleich bleibt. Pro Aufnahme wird jede Zahl nur einmal angesagt. Angesagt werden:
++
++- Schnapszahlen wie 111, 222, 333 usw. Auch eine geworfene 111 wird angesagt.
++- 187 („Eins, acht, sieben“), 123 („1, 2, 3“) und 257 („Akk!“).
++- Die Straße: Liegen die Reste von drei Spielern je einen Punkt auseinander, etwa 204, 203 und 202, wird „Straße!“ angesagt. Das gilt nach einer Aufnahme, die den Rest verändert hat.
++
++Vorgelesen wird das nur, wenn „Würfe und Gewinner ansagen“ unter **Optionen** an ist. Siehe [Ansagen](#ansagen). Die Ansagen zählen nicht in der Statistik. Der Schnapszahl-Wurf schon, siehe [Spezialwürfe](#spezialwürfe).
+ 
+ ## Ansagen
+ 
+@@ -67,6 +90,15 @@ Eingeschaltet wird das unter **Optionen** mit dem Schalter „Würfe und Gewinne
+ 
+ Auf Android funktionieren die Ansagen seit 0.7.0 auch in der Android-App. Dafür muss auf dem Gerät eine Sprachausgabe mit deutscher Stimme installiert sein.
+ 
++## Effekte
++
++Die Effekte lassen sich unter **Optionen** abschalten.
++
++- **Rot:** Eine Aufnahme ab 95 leuchtet rot. Je höher sie ist, desto stärker das Leuchten und das Wackeln des Bildschirms.
++- **Blau:** Jeder Check leuchtet blau. Je höher das Finish, desto stärker.
++- **High Finish:** Ein Check ab 100 heißt „High Finish!“. Die Stufen beginnen bei Checks ab 61 oder mit drei Darts, ab 100, ab 130 und ab 160. Je höher die Stufe, desto länger dauert der Effekt.
++- **Fegefeuer:** Wer auf 2 Rest steht, ist im Fegefeuer. Seine Karte zeigt Flammen und das Wort „Fegefeuer“.
++
+ ## Spielerprofile, Statistik, Optionen
+ 
+ - **Spielerprofile:** Namen mit Profilbild, siehe `src/ui/Profiles.tsx`. Ein Tipp auf den Namen öffnet die Profilseite mit Trophäen und Titeln, siehe [Profile](Profile).
+@@ -76,6 +108,13 @@ Auf Android funktionieren die Ansagen seit 0.7.0 auch in der Android-App. Dafür
+   - Es gibt einen Average-Verlauf.
+   - Unter „Statistiken > Spieler vergleichen“ lassen sich zwei bis vier Spieler mit Graphen vergleichen, wahlweise nur gemeinsame Matches.
+   - Alles in der Statistik gilt rückwirkend für alte Matches.
++  - Gute Matches: Ein X01-Match mit einem Average ab 50 zählt als gutes Match. Das sind etwa 30 Darts für 501. Die Statistik zeigt Average 40+ bis 80+.
++  - Finishes: Die Checks stehen nach Höhe, ab 80, 100, 120, 140 und 160.
++  - Falsche Doubles: Ein Double stand zum Check bereit, getroffen wurde ein anderes, z. B. „D6 statt D10“ bei 20 Rest. Gezählt wird bei Rest bis 40, nicht bei Single-Out.
++  - Felder: Jedes Feld zeigt Single, Double und Triple. Ein Tipp auf einen Spaltenkopf sortiert nach Anzahl oder Anteil. Der Anteil an den Treffern ist der Anteil an allen Darts. Single, Double und Triple sind der Anteil an den Treffern in diesem Feld.
++  - Matches: Die Seite „Matches“ im Hauptmenü listet alle beendeten Matches, das neueste zuerst. Sie lässt sich nach Spieler filtern. Oben steht die Reihenfolge für das nächste Spiel: Der schlechteste Stand beginnt, der Sieger wirft zuletzt.
++  - Nach dem Match: Die Endseite zeigt die Darts jedes Spielers, dazu neue Rekorde, neu freigeschaltete Titel und Meilensteine sowie besondere Würfe.
++  - Rekordbuch: steht unter **Statistiken**, siehe [Profile](Profile).
+ - **Optionen:** Anzeige der Felder (Ring, Reihen oder Board) und Sicherung der Daten, siehe `src/ui/Options.tsx`. Die Effekte passen sich an die gemessene Bildrate an: Ruckelt es, laufen sie sparsamer. Die aktuelle Stufe steht unter „Über die App“.
+ 
+ ## Korrigieren
+diff --git a/Turniere.md b/Turniere.md
+index db8b343..2a66ea7 100644
+--- a/Turniere.md
++++ b/Turniere.md
+@@ -13,3 +13,14 @@ Ein K.-o.-Turnier mit Losers-Bracket hat die Phasen `winners`, `losers` und `fin
+ ## Pokal
+ 
+ Für jedes gewonnene Turnier bekommt der Sieger einen Pokal auf seiner Profilseite. Wird das Turnier gelöscht, verschwindet der Pokal. Die Matches bleiben in der Statistik.
++
++## Terminplaner
++
++Auf der Seite eines Turniers steht der Knopf **Terminplaner**, solange es keinen Sieger gibt. Er hat oben zwei Modi:
++
++- **Freie Tage eintragen:** Man wählt oben, wer man ist, und tippt die Tage an, an denen man Zeit hat. Die freien Tage gelten für alle Turniere.
++- **Spieltage festlegen:** Die Turnierleitung legt fest, an welchen Tagen gespielt werden kann. Ohne Spieltage ist jeder Tag möglich.
++
++Darunter stehen die Spieltage oder die freien Tage. Dazu sieht man, wer Zeit hat. Der Kalender-Knopf trägt einen Tag als ganztägigen Termin ein. Ist keine Kalender-Anbindung da, speichert die App stattdessen eine Datei darts-termin.ics, die man öffnet.
++
++Unter **Anstehende Matches** stehen die Paarungen ohne Sieger. Ein Tipp auf eine Paarung schlägt einen Termin vor, mit Datum und Uhrzeit. Die gemeinsamen freien Tage stehen zur Auswahl. Der andere Spieler bestätigt mit **Zusagen**. Liegt der Tag nicht unter den Spieltagen, erscheint ein Hinweis. Der Vorschlag bleibt aber möglich. Ein Termin muss in der Zukunft liegen. Steht der Termin fest, lässt er sich in den Kalender übernehmen oder entfernen.
+-- 
+2.43.0
+
