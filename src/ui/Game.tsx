@@ -1,18 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowLeft, ChevronRight, Crown, ListOrdered, Skull, Trash2, Undo2 } from 'lucide-preact';
-import { SPECIALS, dartLabel, points, type Dart, type Special } from '../engine/board';
+import { HOLES, SPECIALS, dartLabel, points, type Dart, type Special } from '../engine/board';
 import { checkouts } from '../engine/checkout';
 import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
 import { CRICKET, addAction, canUndo, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, undo, type LegResult, type MatchView } from '../engine/match';
-import { detectTurn, isBlank, littler, schnapszahl } from '../engine/specials';
+import { callRest, detectTurn, isBlank, littler, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
-import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type RedoVia } from '../engine/types';
+import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia } from '../engine/types';
 import { db, profile, remove, save, useDb, viewOf } from '../store';
-import { Avatar, Page, Sheet, Stepper, back, go, num, pct, swap } from './bits';
-import { announce, blankEffect, celebrate, dartEffect } from './effects';
+import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
+import { announce, blankFx, checkFx, checkGlow, dartFx, play, scoreFx, scoreGlow, specialFx, type Fx } from './effects';
+import { Highlights } from './Highlights';
 import { Pad } from './Pad';
-import { newTitles } from './Player';
 import { BullSheet, startMatch } from './Setup';
 
 export const describe = (m: Match) => {
@@ -37,6 +37,13 @@ const REDO: Record<RedoVia, string> = {
   temporal: 'Wiederholen (5 MP)', second: 'Second Chance (4 MP)',
 };
 
+/** Fegefeuer: Wer auf 2 Rest steht, brennt. */
+const Flames = () => (
+  <svg class="flames" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true">
+    {Array.from({ length: 11 }, (_, i) => <path key={i} style={{ transformOrigin: `${i * 20}px 60px` }} fill={i % 2 ? '#f08a1c' : '#d8391a'} d={`M${i * 20 - 17} 60q-4-20 9-${26 + ((i * 7) % 5) * 5}q0 12 8 14q8-9 4-24q18 18 13 ${36 + ((i * 7) % 5) * 5}Z`} />)}
+  </svg>
+);
+
 function Score({ m, v, p, compact }: { m: Match; v: MatchView; p: string; compact: boolean }) {
   const leg = v.leg;
   const active = leg.current === p && !leg.winner;
@@ -49,8 +56,10 @@ function Score({ m, v, p, compact }: { m: Match; v: MatchView; p: string; compac
   const dead = mode === 'killer' && leg.score[p] <= 0;
   const hero = m.cfg.heroes[p];
   const big = mode === 'atc' ? (leg.score[p] > 21 ? '✓' : leg.score[p] === 21 ? 'Bull' : leg.score[p]) : leg.score[p];
+  const hell = mode === 'x01' && leg.score[p] === 2;
   return (
-    <div ref={ref} class={`score${active ? ' on' : ''}${dead ? ' dead' : ''}${compact ? ' compact' : ''}`} aria-current={active ? 'true' : undefined}>
+    <div ref={ref} class={`score${active ? ' on' : ''}${hell ? ' hell' : ''}${dead ? ' dead' : ''}${compact ? ' compact' : ''}`} aria-current={active ? 'true' : undefined}>
+      {hell && <Flames />}
       <div class="who"><Avatar id={p} size={compact ? 32 : 36} /><b>{profile(p).name}</b>
         {mode === 'killer' && leg.killer[p] && !dead && <Skull size={20} aria-label="Killer" />}
         <span class="won">{m.cfg.sets > 1 && <i title="Sätze">{v.sets[p]}</i>}{(m.cfg.legs > 1 || m.cfg.sets > 1) && <i class="l" title="Legs">{v.setLegs[p]}</i>}</span></div>
@@ -60,7 +69,8 @@ function Score({ m, v, p, compact }: { m: Match; v: MatchView; p: string; compac
           : mode === 'dartpg' && hero ? <span class="mana"><em style={{ width: `${(100 * (leg.mana[p] ?? 0)) / CLASSES[hero.cls].maxMp}%` }} /><b>{CLASSES[hero.cls].name}</b><b>{leg.mana[p]}/{CLASSES[hero.cls].maxMp} MP</b></span>
             : last ? <><b class={last.bust ? 'bust' : ''}>{last.bust ? 'Überworfen' : mode === 'x01' ? last.scored : `${last.scored} Treffer`}</b> <span class="darts">{last.darts.map(dartLabel).join(' ')}</span></> : 'Noch kein Wurf'}
       </div>
-      {mode === 'x01' && !compact && <div class="sub">Ø {pts.darts ? num(average(pts)) : '–'}</div>}
+      {hell && <div class="purgatory">Fegefeuer</div>}
+      {mode === 'x01' && !compact && !hell && <div class="sub">Ø {pts.darts ? num(average(pts)) : '–'}</div>}
     </div>
   );
 }
@@ -85,13 +95,13 @@ function SpecialSheet({ onPick, onClose }: { onPick: (d: Dart) => void; onClose:
   const [hole, setHole] = useState(false);
   if (hole) return (
     <Sheet title="Loch welcher Zahl?" onClose={onClose}>
-      <div class="holes">{Array.from({ length: 20 }, (_, i) => i + 1).map((n) => <button key={n} onClick={() => onPick({ s: 0, m: 1, x: 'hole', n })}>{n}</button>)}</div>
+      <div class="holes">{HOLES.map((n) => <button key={n} onClick={() => onPick({ s: 0, m: 1, x: 'hole', n })}>{n}</button>)}</div>
     </Sheet>
   );
   return (
     <Sheet title="Spezialwurf" onClose={onClose}>
       <p class="hint">Zählt 0 Punkte und landet in der Statistik.</p>
-      <div class="pick">{(Object.keys(SPECIALS) as Special[]).map((x) => <button key={x} onClick={() => (x === 'hole' ? setHole(true) : onPick({ s: 0, m: 1, x }))}><span>{SPECIALS[x]}</span></button>)}</div>
+      <div class="pick">{(Object.keys(SPECIALS) as Special[]).filter((x) => x !== 'curse').map((x) => <button key={x} onClick={() => (x === 'hole' ? setHole(true) : onPick({ s: 0, m: 1, x }))}><span>{SPECIALS[x]}{x === 'oops' && <small>Huch, Ups, Scheiße</small>}</span></button>)}</div>
     </Sheet>
   );
 }
@@ -167,11 +177,11 @@ function Summary({ m, v }: { m: Match; v: MatchView }) {
   const x = m.cfg.mode === 'x01';
   return (
     <div class="scroll"><table class="data">
-      <thead><tr><th>Spieler</th>{m.cfg.sets > 1 && <th>Sätze</th>}<th>Legs</th>{x ? <><th>Average</th><th>First 9</th><th>Check-out</th><th>100+</th><th>140+</th><th>180</th></> : <><th>Darts</th>{m.cfg.mode === 'cricket' && <th>MPR</th>}</>}</tr></thead>
+      <thead><tr><th>Spieler</th>{m.cfg.sets > 1 && <th>Sätze</th>}<th>Legs</th><th>Darts</th>{x ? <><th>Average</th><th>First 9</th><th>Check-out</th><th>100+</th><th>140+</th><th>180</th></> : m.cfg.mode === 'cricket' && <th>MPR</th>}</tr></thead>
       <tbody>{rows.map(({ p, s }) => (
-        <tr key={p}><th scope="row">{profile(p).name}{p === v.winner && <Crown size={16} aria-label="Sieger" />}</th>{m.cfg.sets > 1 && <td>{v.sets[p]}</td>}<td>{v.legWins[p]}</td>
+        <tr key={p}><th scope="row">{profile(p).name}{p === v.winner && <Crown size={16} aria-label="Sieger" />}</th>{m.cfg.sets > 1 && <td>{v.sets[p]}</td>}<td>{v.legWins[p]}</td><td>{s.darts}</td>
           {x ? <><td>{num(average(s.x01), 2)}</td><td>{num(average(s.first9), 2)}</td><td>{pct(s.checkout)}</td><td>{s.over[100]}</td><td>{s.over[140]}</td><td>{s.over[180]}</td></>
-            : <><td>{s.darts}</td>{m.cfg.mode === 'cricket' && <td>{num(s.mpr.rounds ? s.mpr.marks / s.mpr.rounds : undefined, 2)}</td>}</>}</tr>
+            : m.cfg.mode === 'cricket' && <td>{num(s.mpr.rounds ? s.mpr.marks / s.mpr.rounds : undefined, 2)}</td>}</tr>
       ))}</tbody>
     </table></div>
   );
@@ -180,8 +190,6 @@ function Summary({ m, v }: { m: Match; v: MatchView }) {
 function Finished({ m, v }: { m: Match; v: MatchView }) {
   const [log, setLog] = useState(false);
   const [sure, setSure] = useState(false);
-  // Nur beim neuesten Match, sonst wären alle später verdienten Titel falsch zugeordnet
-  const fresh = useMemo(() => (db.matches.some((x) => (x.done ?? 0) > m.done!) ? [] : newTitles(m)), [m]);
   const again = () => {
     const base = m.legs[0].order;
     swap('game-' + startMatch(m.cfg, [...base.slice(1), base[0]]));
@@ -191,8 +199,8 @@ function Finished({ m, v }: { m: Match; v: MatchView }) {
       ? <button class="primary" onClick={() => swap('tour-' + m.tour!.id)}>Zum Turnier</button>
       : <><button class="primary" onClick={again}>Revanche</button><button onClick={() => swap('home')}>Menü</button></>}>
       <p class="hint">{describe(m)}</p>
-      {fresh.length > 0 && <section><h2>Neue Titel</h2><ul class="rows">{fresh.map((t) => <li key={t.p + t.name}><button onClick={() => go('player-' + t.p)}><Avatar id={t.p} /><span>{t.name}<small>{profile(t.p).name}</small></span><ChevronRight /></button></li>)}</ul></section>}
       <Summary m={m} v={v} />
+      <Highlights m={m} />
       <div class="actions">
         <button onClick={() => setLog(true)}><ListOrdered size={20} />Würfe ansehen und korrigieren</button>
         <button onClick={() => save('matches', undo(m))}><Undo2 size={20} />Letzten Dart zurücknehmen</button>
@@ -200,6 +208,18 @@ function Finished({ m, v }: { m: Match; v: MatchView }) {
       </div>
       {log && <Log m={m} v={v} onClose={() => setLog(false)} />}
     </Page>
+  );
+}
+
+/** Alle Wege zum Check, auf Wunsch */
+function Ways({ rest, darts, out, onClose }: { rest: number; darts: number; out: OutMode; onClose: () => void }) {
+  const only = rest === 106 && darts === 3 && out !== 'single';
+  const list = checkouts(rest, darts, out, 12);
+  return (
+    <Sheet title={`Wege für ${rest}`} onClose={onClose}>
+      {only ? <><p class="only">D8 D25 D20</p><p>Bei 106 gibt es nur diesen einen Weg. Alles andere ist Gerede.</p></>
+        : <><p class="hint">Mit {darts === 1 ? 'einem Dart' : `${darts} Darts`}, der bequemste zuerst.</p><ol class="ways">{list.map((r, i) => <li key={i}>{r.darts.map(dartLabel).join('  ')}</li>)}</ol></>}
+    </Sheet>
   );
 }
 
@@ -276,10 +296,11 @@ export function Game({ id }: { id: string }) {
   const [bull, setBull] = useState(false);
   const [quit, setQuit] = useState(false);
   /** Der Effekt des Siegwurfs läuft noch, das Ergebnisfenster wartet so lange */
-  const [hold, setHold] = useState(false);
+  const [hold, setHold] = useState(0);
+  const [ways, setWays] = useState(false);
   useEffect(() => {
     if (!hold) return;
-    const t = setTimeout(() => setHold(false), 2600);
+    const t = setTimeout(() => setHold(0), hold);
     return () => clearTimeout(t);
   }, [hold]);
   if (!m) return <Page title="Spiel"><p class="empty">Dieses Match gibt es nicht mehr.</p></Page>;
@@ -309,17 +330,36 @@ export function Game({ id }: { id: string }) {
   const react = (list: Action[], nl: LegResult, t: LegResult['turns'][number] | undefined, thrown: number, p: string) => {
     const a = list[list.length - 1];
     if (!t || !isDart(a)) return;
+    const x01 = mode === 'x01';
     const mine = nl.turns.filter((x) => x.p === p);
-    const lit = mode === 'x01' ? t.darts.slice(thrown).map((_, i) => littler(mine, mine.length - 1, thrown + i, outFor(m.cfg, p))).find(Boolean) : undefined;
+    const lit = x01 ? t.darts.slice(thrown).map((_, i) => littler(mine, mine.length - 1, thrown + i, outFor(m.cfg, p))).find(Boolean) : undefined;
     const named = detectTurn(t);
-    if (nl.winner && (lit || named) && db.settings.effects) setHold(true);
-    if (lit === 'hit') celebrate({ kind: 'Littler', name: 'Gelittlert!' });
-    else if (lit) celebrate({ kind: 'Kein Littler', name: 'HIER WIRD NICHT GELITTLERT!!1' });
-    else if (named) celebrate(named);
-    else if (a.x) dartEffect(a.x);
-    else if (isBlank(t)) blankEffect();
-    const schnaps = mode === 'x01' ? schnapszahl(t) : undefined;
-    if (schnaps) celebrate(schnaps, lit || named || a.x ? 2700 : 0); // erst den Wurf feiern, dann ansagen
+    const check = x01 && t.won;
+    const glow = check ? checkGlow(t) : x01 && !t.open && !t.bust ? scoreGlow(t.scored) : undefined;
+    const fx: Fx[] = [];
+    if (lit === 'hit') fx.push(specialFx({ kind: 'Littler', name: 'Gelittlert!' }, glow));
+    else if (lit) fx.push(specialFx({ kind: 'Kein Littler', name: 'HIER WIRD NICHT GELITTLERT!!1' }));
+    else if (check && quasi106(mine, mine.length - 1)) fx.push(specialFx({ kind: '106', name: 'Quasi 106!' }, glow));
+    else if (named) fx.push(specialFx(named, glow, check ? `${t.before} gecheckt` : named.sub));
+    else if (check) fx.push(checkFx(t));
+    else if (a.x) fx.push(dartFx(a.x));
+    else if (isBlank(t)) fx.push(blankFx());
+    else if (glow) fx.push(scoreFx(t.scored, glow));
+    // Kommt oft vor, darum nur ab und zu
+    else if (x01 && tacticalZero(t) && Math.random() < 0.25) fx.push(specialFx({ kind: 'Taktische Null', name: 'Taktische Null' }));
+    if (nl.winner && fx.length && db.settings.effects) setHold(fx[0].ms);
+    if (x01 && !nl.winner) {
+      const rest = nl.score[p];
+      const moved = rest !== leg.score[p];
+      // Immer, wenn die Zahl zu sehen ist, aber nur einmal je Aufnahme
+      const call = moved || (!t.open && t.before === rest) ? callRest(rest) : undefined;
+      const made = thrown111(t);
+      if (made) fx.push(specialFx(made));
+      if (call && call.name !== made?.name) fx.push(specialFx(call));
+      const row = !t.open && t.after !== t.before ? street(nl.score, p) : undefined;
+      if (row) fx.push(specialFx(row));
+    }
+    play(fx);
   };
   const dart = (d: Dart) => {
     if (isHole8Check(m.cfg, leg, d)) setHole(d);
@@ -331,8 +371,8 @@ export function Game({ id }: { id: string }) {
   const turn = last?.open || (leg.winner && last) ? last : undefined;
   const slots = pg?.setups.includes('one') ? 1 : pg && (turn?.darts.length ?? 0) >= 3 && !pg.finished ? 4 : Math.max(3, turn?.darts.length ?? 0);
   const left = slots - (turn?.darts.length ?? 0);
-  const routes = mode === 'x01' && !leg.winner ? checkouts(leg.score[leg.current], left, outFor(m.cfg, leg.current))
-    : pg && !pg.finished ? checkouts(leg.score[leg.current], left, leg.pg!.st.heroes[leg.current].cls === 'monk' ? 'single' : 'master') : [];
+  const out = pg ? (leg.pg!.st.heroes[leg.current].cls === 'monk' ? 'single' : 'master') : outFor(m.cfg, leg.current);
+  const routes = (mode === 'x01' && !leg.winner) || (pg && !pg.finished) ? checkouts(leg.score[leg.current], left, out) : [];
   const mark = mode === 'cricket' ? CRICKET : mode === 'atc' ? [leg.score[leg.current]] : mode === 'killer'
     ? order.filter((p) => leg.score[p] > 0 && (leg.killer[leg.current] ? p !== leg.current : p === leg.current)).map((p) => leg.numbers[p]) : undefined;
   const setNo = v.setOf[v.setOf.length - 1] + 1;
@@ -358,17 +398,16 @@ export function Game({ id }: { id: string }) {
           })}
           <output>{turn?.bust ? <em class="bust">Überworfen</em> : turn?.scored ?? 0}</output>
         </div>
-        {(mode === 'x01' || mode === 'dartpg') && <p class="route">
-          {routes[0] ? <><b>{routes[0].darts.map(dartLabel).join('  ')}</b>{routes.slice(1).map((r, i) => <span key={i}>{r.darts.map(dartLabel).join(' ')}</span>)}</>
-            : last && !last.open && last.notes.length ? last.notes.join('. ') : `${profile(leg.current).name} wirft`}
-        </p>}
+        {routes[0] ? <button class="route" aria-label={`${routes[0].darts.map(dartLabel).join(' ')}, andere Wege zeigen`} onClick={() => setWays(true)}>
+          <b>{routes[0].darts.map(dartLabel).join('  ')}</b>{routes.slice(1).map((r, i) => <span key={i}>{r.darts.map(dartLabel).join(' ')}</span>)}<em>Wege<ChevronRight size={18} /></em></button>
+          : (mode === 'x01' || mode === 'dartpg') && <p class="route">{last && !last.open && last.notes.length ? last.notes.join('. ') : `${profile(leg.current).name} wirft`}</p>}
         {pg && <Skills leg={leg} act={act} />}
-        <Pad layout={db.settings.pad} onDart={dart} onSpecial={() => setSpecial(true)} onUndo={back1}
+        <Pad layout={db.settings.pad} under={db.settings.under} onDart={dart} onSpecial={() => setSpecial(true)} onUndo={back1}
           blanks={left} onBlank={() => act(...Array.from({ length: left }, () => ({ s: 0, m: 1 as const })))} disabled={!!leg.winner || !!pg?.finished} mark={mark} />
       </div>
 
       {leg.winner && !hold && !log && !bull && <Sheet title={v.winner ? `${profile(leg.winner).name} gewinnt das Match` : `Leg für ${profile(leg.winner).name}`} onClose={() => undefined} must>
-        {mode === 'x01' && last && <p>{last.before} gecheckt mit {last.darts.map(dartLabel).join(' ')}.</p>}
+        {mode === 'x01' && last && <p>{last.before} gecheckt mit {last.darts.map(dartLabel).join(' ')}. Leg mit {leg.turns.filter((t) => t.p === leg.winner).reduce((n, t) => n + t.darts.length, 0)} Darts gewonnen.</p>}
         {v.winner ? <Summary m={m} v={v} /> : <p>Stand: {order.map((p) => `${profile(p).name} ${m.cfg.sets > 1 ? v.sets[p] + ':' : ''}${v.setLegs[p]}`).join(', ')}</p>}
         {v.winner ? <button class="primary" onClick={() => save('matches', { ...m, done: Date.now() })}>Match beenden</button>
           : <button class="primary" onClick={() => (m.cfg.legOrder === 'bull' && order.length > 1 ? setBull(true) : nextLeg(nextOrder(m, v)))}>Nächstes Leg</button>}
@@ -376,6 +415,7 @@ export function Game({ id }: { id: string }) {
       </Sheet>}
       {bull && <BullSheet title="Ausbullen fürs nächste Leg" players={order} onClose={() => setBull(false)} onDone={nextLeg} />}
       {special && <SpecialSheet onClose={() => setSpecial(false)} onPick={(d) => { setSpecial(false); dart(d); }} />}
+      {ways && routes[0] && <Ways rest={leg.score[leg.current]} darts={left} out={out} onClose={() => setWays(false)} />}
       {hole && <HoleCheck onNo={() => { act(hole); setHole(undefined); }} onYes={() => { act({ ...hole, c: 1 }); setHole(undefined); }} />}
       {log && <Log m={m} v={v} onClose={() => setLog(false)} />}
       {quit && <Sheet title="Spiel unterbrechen" onClose={() => setQuit(false)}>

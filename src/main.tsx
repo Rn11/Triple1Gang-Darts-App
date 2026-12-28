@@ -6,7 +6,7 @@ import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { ChartColumn, ChevronRight, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
+import { ChartColumn, ChevronRight, History, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
 import { installed, ios, setupNative } from './native';
 import { quality } from './perf';
 import { load, postpone, useDb } from './store';
@@ -16,9 +16,11 @@ import { back, go } from './ui/bits';
 import { Effects } from './ui/effects';
 import { groupName } from './ui/Group';
 import { Game, standing } from './ui/Game';
+import { Matches } from './ui/Matches';
 import { Options } from './ui/Options';
 import { Player } from './ui/Player';
 import { Profiles } from './ui/Profiles';
+import { RecordBook } from './ui/RecordBook';
 import { Saved, openMatches } from './ui/Saved';
 import { Setup } from './ui/Setup';
 import { Planner } from './ui/Planner';
@@ -52,6 +54,7 @@ function Home() {
           <button class={open[0] ? '' : 'primary'} onClick={() => go('play')}><Play />{open[0] ? 'Neues Spiel' : 'Spielen'}</button>
           {open.length > 1 && <button onClick={() => go('saved')}><Save />Gespeicherte Spiele ({open.length})</button>}
           <button onClick={() => go('tours')}><Trophy />Turniere</button>
+          <button onClick={() => go('matches')}><History />Matches</button>
           <button onClick={() => go('profiles')}><Users />Spielerprofile</button>
           <button onClick={() => go('stats')}><ChartColumn />Statistiken</button>
           <button onClick={() => go('options')}><Settings />Optionen</button>
@@ -78,7 +81,7 @@ function App() {
   const [page, id] = hash.split('-');
   const view = {
     play: () => <Setup />, game: () => <Game key={id} id={id} />, profiles: () => <Profiles />, stats: () => <Statistics player={id} />,
-    player: () => <Player id={id} />, saved: () => <Saved />, compare: () => <Compare />,
+    player: () => <Player id={id} />, saved: () => <Saved />, compare: () => <Compare />, matches: () => <Matches />, records: () => <RecordBook />,
     options: () => <Options />, tours: () => <Tournaments />, newtour: () => <NewTournament />, tour: () => <TournamentPage id={id} />, plan: () => <Planner id={id} />,
   }[page];
   return <>{view ? view() : <Home />}<Effects /></>;

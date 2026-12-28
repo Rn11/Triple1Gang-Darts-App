@@ -16,7 +16,7 @@ async function shrink(file: File): Promise<string> {
 export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: string) => void }) {
   const old = db.profiles.find((p) => p.id === id);
   const [p, setP] = useState<Profile>(() => old ?? {
-    id: uid(), name: '', icon: Object.keys(ICONS)[db.profiles.length % 7], color: COLORS[(db.profiles.length * 3) % COLORS.length],
+    id: uid(), name: '', icon: Object.keys(ICONS)[db.profiles.length % 10], color: COLORS[(db.profiles.length * 3) % COLORS.length],
   });
   const [err, setErr] = useState('');
   const [sure, setSure] = useState(false);

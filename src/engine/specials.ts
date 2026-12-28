@@ -1,12 +1,18 @@
-import type { Dart, Mult } from './board';
+import { points, type Dart, type Mult } from './board';
+import { oneDartFinish } from './checkout';
 import type { OutMode, TurnView } from './types';
 
-type Shown = Pick<TurnView, 'darts' | 'bust' | 'before' | 'after'>;
+type Shown = Pick<TurnView, 'darts' | 'bust' | 'before' | 'after' | 'won'>;
 
 export interface SpecialTurn {
   /** Gruppe für die Statistik */
-  kind: 'Chips' | 'Flips' | 'Zwiebelringe' | 'Leere Tüte' | 'Tonne' | 'Jackpot' | '180' | 'Shanghai' | 'Notruf' | 'Super-Notruf' | 'Littler' | 'Kein Littler' | 'Big Fish' | 'Little Fish' | '106' | 'Schnapszahl';
+  kind: 'Chips' | 'Flips' | 'Zwiebelringe' | 'Leere Tüte' | 'Tonne' | 'Jackpot' | '180' | 'Shanghai' | 'Notruf' | 'Super-Notruf' | 'Littler' | 'Kein Littler' | 'Big Fish' | 'Little Fish' | '106' | 'Schnapszahl'
+    | 'Polizei' | 'ERROR' | 'Schnapszahl-Wurf' | 'Taktische Null' | 'Tops-Tops' | 'Triple-Double' | 'Bullseye-Finish' | 'Ansage' | 'Straße';
   name: string;
+  /** Zweite Zeile im Effekt */
+  sub?: string;
+  /** Aussprache, wenn sie vom Namen abweicht */
+  speak?: string;
 }
 
 const SNACKS = [
@@ -18,7 +24,7 @@ const field = (d: Dart) => (d.x ? 0 : d.s);
 const TONS: Record<number, string> = { 20: 'Tonne', 19: 'Quasi-Tonne', 5: 'Mülltonne', 1: 'Schottentonne', 7: 'Casino-Tonne' };
 
 /** Zahlenkombinationen aus detect, absteigend. Fast jede Aufnahme fällt schon hier heraus. */
-const COMBOS = new Set([50101, 50100, 70300, 200501, 190703, 250501, 250703]);
+const COMBOS = new Set([50101, 50100, 70300, 200501, 190703, 250501, 250703, 10100, 40400, 50500, 191903, 201805]);
 
 /** Erkennt besondere Aufnahmen. Die Reihenfolge der Darts ist egal. */
 export function detect(darts: Dart[]): SpecialTurn | undefined {
@@ -46,6 +52,13 @@ export function detect(darts: Dart[]): SpecialTurn | undefined {
     if (f[0].m === 1) return { kind: 'Notruf', name: 'Dartnotruf' };
     if (f[0].m === 3) return { kind: 'Super-Notruf', name: 'SUPER DARTNOTRUF' };
   }
+  const single = f.every((d) => !d.s || d.m === 1);
+  if (nums === '1,1,0' && single) return { kind: 'Polizei', name: 'Polizei' };
+  if (nums === '4,4,0' && single) return { kind: 'ERROR', name: 'ERROR 404', sub: 'Dart nicht gefunden' };
+  if (nums === '5,5,0' && single) return { kind: 'ERROR', name: 'ERROR 505', sub: 'Dart wird nicht unterstützt' };
+  // Beide ergeben 79 und bringen 301 auf 222
+  if ((nums === '19,19,3' && f[0].m === 3 && f[1].m === 1 && f[2].m === 1) || (nums === '20,18,5' && f[0].m === 1 && f[1].m === 3 && f[2].m === 1))
+    return { kind: 'Schnapszahl-Wurf', name: 'Schnapszahl-Wurf' };
   if (nums === '5,1,0') return { kind: 'Leere Tüte', name: 'Leere Chips-Tüte' };
   if (nums === '7,3,0') return { kind: 'Leere Tüte', name: 'Leere Flips-Tüte' };
 
@@ -69,13 +82,23 @@ export function detect(darts: Dart[]): SpecialTurn | undefined {
 
 const is = (d: Dart | undefined, s: number, m: Mult) => !!d && !d.x && d.s === s && d.m === m;
 
-/** Besondere Checks. Little Fish darf mit Fehlwurf davor sein, solange die 110 mit T20 und D25 ausgehen. */
-function detectFinish({ darts, before, after }: Shown): SpecialTurn | undefined {
-  if (after !== 0) return;
-  if (before === 170) return { kind: 'Big Fish', name: 'Big Fish' };
-  if (before === 110 && is(darts[darts.length - 2], 20, 3) && is(darts[darts.length - 1], 25, 2)) return { kind: 'Little Fish', name: 'Little Fish' };
-  if (gag106({ before, darts }) === 3) return { kind: '106', name: '106!' };
-  return;
+/**
+ * Alle besonderen Checks, auf die eine Aufnahme passt, der seltenste zuerst: Ein Big Fish ist auch ein Bullseye-Finish.
+ * Es zählen die letzten Darts, davor darf ein Fehlwurf liegen.
+ */
+export function finishesOf({ darts, before, after, won }: Shown): SpecialTurn[] {
+  if (after !== 0 || !won) return [];
+  const last = darts[darts.length - 1];
+  const prev = darts[darts.length - 2];
+  const found: SpecialTurn[] = [];
+  const add = (kind: SpecialTurn['kind'], name: string = kind) => found.push({ kind, name });
+  if (before === 170) add('Big Fish');
+  if (before === 110 && is(prev, 20, 3) && is(last, 25, 2)) add('Little Fish');
+  if (gag106({ before, darts }) === 3) add('106', '106!');
+  if (is(prev, 20, 2) && is(last, 20, 2)) add('Tops-Tops');
+  if (prev && last.s <= 20 && is(prev, last.s, 3) && is(last, last.s, 2)) add('Triple-Double');
+  if (is(last, 25, 2)) add('Bullseye-Finish');
+  return found;
 }
 
 /**
@@ -89,15 +112,57 @@ export function gag106({ before, darts }: Pick<TurnView, 'before' | 'darts'>): 0
   return is(darts[2], 20, 2) ? 3 : 2;
 }
 
-/** Schnapszahl: Nach der Aufnahme stehen 111, 222, 333 usw. Rest. Bleibt der Rest gleich, wird er nicht noch einmal angesagt. */
-export const schnapszahl = (t: Pick<TurnView, 'before' | 'after' | 'open'>): SpecialTurn | undefined =>
-  !t.open && t.after !== t.before && /^(\d)\1{2,}$/.test(String(t.after)) ? { kind: 'Schnapszahl', name: `Schnapszahl ${t.after}!` } : undefined;
+/** Die 106 auf demselben Weg, aber über zwei Aufnahmen verteilt. `turns` sind die Aufnahmen eines Spielers in einem Leg. */
+export function quasi106(turns: TurnView[], ti: number): boolean {
+  const t = turns[ti];
+  const from = turns[ti - 1];
+  if (!t.won || !from || from.bust || t.darts.length > 2) return false;
+  const need = 3 - t.darts.length;
+  const [a, b, c] = [...from.darts.slice(-need), ...t.darts];
+  return from.rests[from.rests.length - need] === 106 && is(a, 8, 2) && is(b, 25, 2) && is(c, 20, 2);
+}
+
+/** Restpunktzahlen, die immer angesagt werden, sobald sie zu sehen sind. */
+export function callRest(rest: number): SpecialTurn | undefined {
+  if (/^(\d)\1{2,}$/.test(String(rest))) return { kind: 'Schnapszahl', name: `Schnapszahl ${rest}!` };
+  if (rest === 187) return { kind: 'Ansage', name: '187!', speak: 'Eins, acht, sieben!' };
+  if (rest === 123) return { kind: 'Ansage', name: '1, 2, 3!' };
+  if (rest === 257) return { kind: 'Ansage', name: 'Akk!' };
+  return;
+}
+/** Eine Schnapszahl als geworfene Punktzahl, das kann nur die 111 sein. */
+export const thrown111 = (t: Pick<TurnView, 'open' | 'scored'>): SpecialTurn | undefined =>
+  !t.open && t.scored === 111 ? { kind: 'Schnapszahl', name: 'Schnapszahl 111!', sub: 'geworfen' } : undefined;
+
+/** Straße: Der Rest von `p` und zwei anderen liegt jeweils einen Punkt auseinander, etwa 204, 203 und 202. */
+export function street(score: Record<string, number>, p: string): SpecialTurn | undefined {
+  const all = new Set(Object.values(score).filter((n) => n > 0));
+  const n = score[p];
+  const from = [n - 2, n - 1, n].find((a) => all.has(a) && all.has(a + 1) && all.has(a + 2));
+  return from ? { kind: 'Straße', name: 'Straße!', sub: `${from + 2}, ${from + 1}, ${from}` } : undefined;
+}
 
 /** Wie detect, erkennt aber auch besondere Checks und kennzeichnet überworfene Aufnahmen: „180 (überworfen)“ */
 export function detectTurn(t: Shown): SpecialTurn | undefined {
-  const n = detectFinish(t) ?? detect(t.darts);
+  const checks = finishesOf(t);
+  const rare = checks.find((c) => c.kind === 'Big Fish' || c.kind === 'Little Fish' || c.kind === '106');
+  const n = rare ?? detect(t.darts) ?? checks[0];
   return n && t.bust ? { ...n, name: `${n.name.replace(/!$/, '')} (überworfen)` } : n;
 }
+/** Diese Aufnahmen stehen in der Statistik bei den Checks. */
+export const isFinish = (n: SpecialTurn) => ['Big Fish', 'Little Fish', '106', 'Tops-Tops', 'Triple-Double', 'Bullseye-Finish'].includes(n.kind);
+
+/** Wie groß ein Check gefeiert wird: 1 = klein, 2 = drei Darts oder ab 61, 3 = ab 100, 4 = ab 130, 5 = ab 160 */
+export const finishTier = ({ before, darts }: Pick<TurnView, 'before' | 'darts'>): 1 | 2 | 3 | 4 | 5 =>
+  before >= 160 ? 5 : before >= 130 ? 4 : before >= 100 ? 3 : before > 60 || darts.length === 3 ? 2 : 1;
+
+/** Taktische Null: eine oder zwei Nullen in einer Aufnahme beim Punkten, solange noch kein Finish möglich ist. Drei Nullen sind Triple 0. */
+export const tacticalZero = (t: Pick<TurnView, 'darts' | 'before' | 'bust' | 'won'>) =>
+  t.before > 170 && t.darts.length === 3 && !t.bust && !isBlank(t) && t.darts.some((d) => !d.x && !d.s) && !detect(t.darts);
+
+/** Falsches Double: Ein Double steht zum Check bereit, getroffen wird ein anderes. „D6 statt D10“ */
+export const wrongDouble = (d: Dart, rest: number, out: OutMode): string | undefined =>
+  out !== 'single' && !d.x && d.m === 2 && rest <= 40 && oneDartFinish(rest, 'double') && points(d) !== rest ? `D${d.s} statt D${rest / 2}` : undefined;
 
 /** Triple 0: drei Darts, keiner trifft ein Feld. */
 export const isBlank = (t: Pick<TurnView, 'darts' | 'won'>) => t.darts.length === 3 && !t.won && t.darts.every((d) => d.x || !d.s);
