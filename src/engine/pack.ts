@@ -1,5 +1,5 @@
 import { ALL_TARGETS, type Dart } from './board';
-import { isDart, type Action, type Leg, type Match, type Turn } from './types';
+import { isDart, type Leg, type Match, type Turn } from './types';
 
 /**
  * Beendete Matches liegen als kurzer Text im Speicher statt als Tausende kleiner Objekte.
@@ -8,19 +8,36 @@ import { isDart, type Action, type Leg, type Match, type Turn } from './types';
  */
 const DARTS: Dart[] = [{ s: 0, m: 1 }, ...ALL_TARGETS];
 const FIRST = 48; // ab „0“
-const code = (a: Action) => {
-  if (!isDart(a) || Object.keys(a).length !== 2) return '';
-  const i = DARTS.findIndex((d) => d.s === a.s && d.m === a.m);
-  return i < 0 ? '' : String.fromCharCode(FIRST + i);
+const codes: string[] = [];
+DARTS.forEach((d, i) => (codes[d.s * 4 + d.m] = String.fromCharCode(FIRST + i)));
+/** Zählt die Einträge, damit unbekannte Zusätze aus neueren Versionen nicht verloren gehen. */
+const size = (o: object) => {
+  let n = 0;
+  for (const _ in o) n++;
+  return n;
 };
 
 const packTurn = (order: string[]) => (t: Turn): Turn | string => {
   const at = order.indexOf(t.p);
-  const darts = t.a.map(code);
-  return at < 0 || at > 9 || Object.keys(t).length !== 2 || darts.includes('') ? t : at + darts.join('');
+  if (at < 0 || at > 9 || size(t) !== 2) return t;
+  let text = String(at);
+  for (const a of t.a) {
+    const code = isDart(a) && a.m < 4 && size(a) === 2 && codes[a.s * 4 + a.m];
+    if (!code) return t;
+    text += code;
+  }
+  return text;
 };
-const unpackTurn = (order: string[]) => (t: Turn | string): Turn =>
-  typeof t === 'string' ? { p: order[Number(t[0])], a: Array.from(t.slice(1), (c) => DARTS[c.charCodeAt(0) - FIRST]) } : t;
+const unpack = (text: string): Leg[] => {
+  const legs = JSON.parse(text) as (Omit<Leg, 'turns'> & { turns: (Turn | string)[] })[];
+  for (const l of legs) l.turns = l.turns.map((t) => {
+    if (typeof t !== 'string') return t;
+    const a: Dart[] = [];
+    for (let i = 1; i < t.length; i++) a.push(DARTS[t.charCodeAt(i) - FIRST]);
+    return { p: l.order[Number(t[0])], a };
+  });
+  return legs as Leg[];
+};
 
 /** Gleiche Einstellungen und Spielerlisten teilen sich ein Objekt, sie werden nie verändert. */
 const shared = new Map<string, unknown>();
@@ -31,21 +48,24 @@ function share<T>(x: T): T {
 }
 
 const TEXT = Symbol('legs');
+export const packed = (m: Match) => TEXT in m;
 /** Ein Zugriff für alle, damit nicht jedes Match seinen eigenen mitbringt */
 const legs: PropertyDescriptor & ThisType<{ [TEXT]: string }> = {
   enumerable: true,
   configurable: true,
   get() {
-    return (JSON.parse(this[TEXT]) as Leg[]).map((l) => ({ ...l, turns: l.turns.map(unpackTurn(l.order)) }));
+    return unpack(this[TEXT]);
   },
 };
 
 /** Gibt beendete Matches so zurück, dass jeder Zugriff auf `legs` sie frisch auspackt. Kopieren und Speichern gehen wie gewohnt. */
 export function pack(m: Match): Match {
-  if (!m.done || TEXT in m) return m;
-  const { legs: plain, ...rest } = m;
-  const text = JSON.stringify(plain.map((l) => ({ ...l, turns: l.turns.map(packTurn(l.order)) })));
-  const small = { ...rest, players: share(m.players), cfg: share(m.cfg) };
+  if (!m.done || packed(m)) return m;
+  const text = JSON.stringify(m.legs.map((l) => Object.assign({}, l, { turns: l.turns.map(packTurn(l.order)) })));
+  const small: Partial<Match> = {};
+  for (const k in m) if (k !== 'legs') small[k as 'id'] = m[k as 'id'];
+  small.players = share(m.players);
+  small.cfg = share(m.cfg);
   Object.defineProperty(small, TEXT, { value: text });
   return Object.defineProperty(small, 'legs', legs) as Match;
 }

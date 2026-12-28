@@ -253,8 +253,13 @@ function partOf(m: Match, i: number, view: (m: Match) => MatchView): Part {
   if (!known) parts.set(m, (known = []));
   return (known[i] = known[i] ?? matchStats(m, m.players[i], view(m)));
 }
-/** Rechnet die Beiträge eines Matches vor, siehe prepare in store.ts. */
+/** Rechnet die Beiträge aller Spieler eines Matches vor, siehe store.ts. */
 export const prepareStats = (m: Match, v: MatchView) => m.players.forEach((_, i) => partOf(m, i, () => v));
+/** Gibt die Beiträge an eine andere Fassung desselben Matches weiter. */
+export function keepStats(from: Match, to: Match) {
+  const known = parts.get(from);
+  if (known) parts.set(to, known);
+}
 
 /** Wertet beendete Matches aus. `player` leer = alle Profile zusammen. */
 export function computeStats(matches: Match[], player?: string, view: (m: Match) => MatchView = replay): Stats {

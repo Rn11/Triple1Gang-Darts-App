@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { replay, type MatchView } from './engine/match';
-import { pack } from './engine/pack';
-import { prepareStats } from './engine/stats';
+import { pack, packed } from './engine/pack';
+import { keepStats, prepareStats } from './engine/stats';
 import type { Lookup, Result, Tournament } from './engine/tournament';
 import { DEFAULT_CONFIG, type Config, type Match } from './engine/types';
 
@@ -101,21 +101,12 @@ function write(tables: string[], fn: (store: (table: string) => IDBObjectStore) 
   }
 }
 
-/** Liest in Häppchen, damit nie alle Matches gleichzeitig ausgepackt im Speicher liegen. */
-async function readAll<T extends { id: string }>(table: string, keep: (row: T) => T = (x) => x): Promise<T[]> {
-  const all: T[] = [];
-  for (;;) {
-    const rows = await new Promise<T[]>((ok, no) => {
-      const last = all[all.length - 1];
-      const r = idb!.transaction(table).objectStore(table).getAll(last && IDBKeyRange.lowerBound(last.id, true), CHUNK);
-      r.onsuccess = () => ok(r.result as T[]);
-      r.onerror = () => no(r.error);
-    });
-    rows.forEach((x) => all.push(keep(x)));
-    if (rows.length < CHUNK) return all;
-  }
-}
-const CHUNK = 100;
+const readAll = <T,>(table: string) =>
+  new Promise<T[]>((ok, no) => {
+    const r = idb!.transaction(table).objectStore(table).getAll();
+    r.onsuccess = () => ok(r.result as T[]);
+    r.onerror = () => no(r.error);
+  });
 
 const withDefaults = (s?: Partial<Settings>): Settings => ({
   ...DEFAULTS,
@@ -134,7 +125,7 @@ export async function load() {
       r.onsuccess = () => ok(r.result);
       r.onerror = r.onblocked = () => no(r.error);
     });
-    const [m, p, t, kv] = await Promise.all([readAll<Match>('matches', pack), readAll<Profile>('profiles'), readAll<Tournament>('tours'), readAll<{ id: string; value: unknown }>('kv')]);
+    const [m, p, t, kv] = await Promise.all([readAll<Match>('matches'), readAll<Profile>('profiles'), readAll<Tournament>('tours'), readAll<{ id: string; value: unknown }>('kv')]);
     db.matches = m.sort((a, b) => a.at - b.at);
     db.profiles = p;
     db.tours = t.sort((a, b) => a.at - b.at);
@@ -322,34 +313,47 @@ export function viewOf(m: Match): MatchView {
 }
 
 const results = new WeakMap<Match, Partial<Result>>();
-function resultOf(m: Match): Partial<Result> {
+function resultOf(m: Match, view = viewOf): Partial<Result> {
   let r = results.get(m);
   if (!r) {
-    const { winner, legWins } = viewOf(m);
-    results.set(m, (r = { winner, legs: legWins }));
+    const v = view(m);
+    results.set(m, (r = { winner: v.winner, legs: v.legWins }));
+    if (m.done) prepareStats(m, v); // gleich mit, sonst wird der Verlauf für jeden Spieler neu durchgerechnet
   }
   return r;
 }
+let restUntil = 0;
+/** Wer gerade tippt, soll vom Vorrechnen nichts merken. */
+export const postpone = () => { restUntil = performance.now() + 1000; };
 let preparing = false;
 /**
- * Rechnet die Statistik beendeter Matches nebenbei vor, eines nach dem anderen mit Pausen.
- * Sonst steht ein altes Tablet beim ersten Öffnen der Profile sekundenlang still.
+ * Packt beendete Matches nach dem Start und rechnet ihre Statistik vor, in kurzen Schritten mit Pausen.
+ * Sonst steht ein altes Tablet beim Start oder beim ersten Öffnen der Profile sekundenlang still.
  */
 export function prepare() {
   if (preparing) return;
   preparing = true;
   const step = () => {
-    const m = db.matches.find((x) => x.done && !results.has(x));
-    if (!m) {
-      preparing = false;
+    const now = performance.now();
+    if (now < restUntil) {
+      setTimeout(step, restUntil - now);
       return;
     }
-    const v = replay(m); // ohne viewOf, das soll sich das laufende Spiel merken
-    results.set(m, { winner: v.winner, legs: v.legWins });
-    prepareStats(m, v);
+    do {
+      const at = db.matches.findIndex((x) => x.done && !(packed(x) && results.has(x)));
+      if (at < 0) {
+        preparing = false;
+        return;
+      }
+      const m = db.matches[at];
+      const r = resultOf(m, replay); // ohne viewOf, das soll sich das laufende Spiel merken
+      const small = (db.matches[at] = pack(m)); // gleicher Inhalt, darum ohne changed()
+      results.set(small, r);
+      keepStats(m, small);
+    } while (performance.now() < now + 8); // ein Bild dauert 16 ms, so bleibt alles flüssig
     setTimeout(step, 30);
   };
-  setTimeout(step, 3000); // erst soll das Menü stehen
+  setTimeout(step, 1000); // erst soll das Menü stehen
 }
 
 export const winnerOf = (m: Match) => resultOf(m).winner;

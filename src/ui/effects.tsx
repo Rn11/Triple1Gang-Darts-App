@@ -5,10 +5,14 @@ import { quality, watch } from '../perf';
 import { db } from '../store';
 
 let ctx: AudioContext | undefined;
+let quiet: ReturnType<typeof setTimeout> | undefined;
 const audio = () => {
   try {
     ctx ??= new AudioContext();
     void ctx.resume();
+    // Läuft sonst auch in der Stille weiter und kostet Rechenzeit und Akku. Der längste Ton dauert keine 3 s.
+    clearTimeout(quiet);
+    quiet = setTimeout(() => void ctx!.suspend(), 5000);
     return ctx;
   } catch {
     return;

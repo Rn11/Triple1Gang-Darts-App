@@ -136,9 +136,15 @@ export const back = () => {
 const formats: Record<number, Intl.NumberFormat> = {};
 const format = (digits: number) =>
   (formats[digits] = formats[digits] ?? new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
-const DAY = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
-const TIME = new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit' });
 export const num = (n: number | undefined, digits = 1) => (n === undefined ? '–' : format(digits).format(n));
 export const pct = (r: { hit: number; of: number }) => (r.of ? `${num((r.hit / r.of) * 100, r.hit === r.of ? 0 : 1)} %` : '–');
-export const day = (t: number) => DAY.format(t);
-export const stamp = (t: number) => `${day(t)}, ${TIME.format(t)} Uhr`;
+// Von Hand statt mit Intl, dessen Datumsformate belegen fast 1 MB
+const two = (n: number) => String(n).padStart(2, '0');
+export const day = (t: number) => {
+  const d = new Date(t);
+  return `${two(d.getDate())}.${two(d.getMonth() + 1)}.${d.getFullYear()}`;
+};
+export const stamp = (t: number) => {
+  const d = new Date(t);
+  return `${day(t)}, ${two(d.getHours())}:${two(d.getMinutes())} Uhr`;
+};
