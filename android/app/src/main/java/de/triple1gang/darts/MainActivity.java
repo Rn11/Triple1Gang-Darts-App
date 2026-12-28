@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -27,6 +28,9 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.Charset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -44,6 +48,10 @@ public class MainActivity extends Activity {
     private WebView web;
     private ValueCallback<Uri[]> picked;
     private String pendingSave;
+    /** Startet erst bei der ersten Ansage, damit sie sonst keinen Speicher belegt */
+    private TextToSpeech speech;
+    private boolean speechReady;
+    private final List<String> unspoken = new ArrayList<>();
 
     @Override
     protected void onCreate(Bundle state) {
@@ -129,6 +137,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (speech != null) speech.shutdown();
+        speech = null;
         if (web != null) {
             ((ViewGroup) web.getParent()).removeView(web);
             web.destroy();
@@ -174,7 +184,38 @@ public class MainActivity extends Activity {
         if (web != null) web.evaluateJavascript("window.t1gSaved && window.t1gSaved(" + ok + ")", null);
     }
 
+    private void say(String text, boolean after) {
+        if (isDestroyed()) return;
+        if (speechReady) {
+            speech.speak(text, after ? TextToSpeech.QUEUE_ADD : TextToSpeech.QUEUE_FLUSH, null, null);
+            return;
+        }
+        if (!after) unspoken.clear();
+        unspoken.add(text);
+        // Der Rückruf kann schon im Konstruktor kommen, darum erst danach auswerten
+        if (speech == null) speech = new TextToSpeech(this, status -> web.post(() -> speechStarted(status)));
+    }
+
+    private void speechStarted(int status) {
+        if (speech == null) return;
+        if (status == TextToSpeech.SUCCESS) {
+            speech.setLanguage(Locale.GERMANY);
+            speechReady = true;
+            for (String text : unspoken) say(text, true);
+        } else {
+            // Keine Sprachausgabe installiert, bei der nächsten Ansage neu versuchen
+            speech.shutdown();
+            speech = null;
+        }
+        unspoken.clear();
+    }
+
     private final class Bridge {
+        @JavascriptInterface
+        public void say(String text, boolean after) {
+            runOnUiThread(() -> MainActivity.this.say(text, after));
+        }
+
         @JavascriptInterface
         public void save(String name, String data) {
             runOnUiThread(() -> {
