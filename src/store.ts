@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
+import { version } from '../package.json';
 import { replay, type MatchView } from './engine/match';
-import { pack, packed } from './engine/pack';
-import { keepStats, prepareStats } from './engine/stats';
+import { fromRow, pack, same, toRow, type Row } from './engine/pack';
+import { keepStats, loadStats, prepareStats, saveStats } from './engine/stats';
 import type { Lookup, Result, Tournament } from './engine/tournament';
 import { DEFAULT_CONFIG, type Config, type Match } from './engine/types';
 
@@ -66,8 +67,9 @@ export interface Pending {
   gone?: boolean;
 }
 
-export const db: Data & { ready: boolean; persistent: boolean; group?: Group; refreshToken?: string } = {
-  matches: [], profiles: [], tours: [], settings: DEFAULTS, ready: false, persistent: true,
+/** `blocked`: Ein anderes Fenster mit einer älteren Version ist noch offen, erst danach darf diese an die Daten. */
+export const db: Data & { ready: boolean; blocked: boolean; persistent: boolean; group?: Group; refreshToken?: string } = {
+  matches: [], profiles: [], tours: [], settings: DEFAULTS, ready: false, blocked: false, persistent: true,
 };
 
 const listeners = new Set<() => void>();
@@ -117,16 +119,22 @@ const withDefaults = (s?: Partial<Settings>): Settings => ({
 export async function load() {
   try {
     idb = await new Promise<IDBDatabase>((ok, no) => {
-      const r = indexedDB.open('triple1gang', 1);
-      r.onupgradeneeded = () => {
+      // Seit 2 liegen beendete Matches gepackt. So öffnen ältere Versionen die Daten gar nicht erst, statt sie falsch zu lesen.
+      const r = indexedDB.open('triple1gang', 2);
+      r.onupgradeneeded = (e) => {
+        if (e.oldVersion) return;
         TABLES.forEach((t) => r.result.createObjectStore(t, { keyPath: 'id' }));
         r.result.createObjectStore('kv', { keyPath: 'id' });
       };
       r.onsuccess = () => ok(r.result);
-      r.onerror = r.onblocked = () => no(r.error);
+      r.onerror = () => no(r.error);
+      r.onblocked = () => {
+        db.blocked = true;
+        changed();
+      };
     });
-    const [m, p, t, kv] = await Promise.all([readAll<Match>('matches'), readAll<Profile>('profiles'), readAll<Tournament>('tours'), readAll<{ id: string; value: unknown }>('kv')]);
-    db.matches = m.sort((a, b) => a.at - b.at);
+    const [m, p, t, kv] = await Promise.all([readAll<Match | Row>('matches'), readAll<Profile>('profiles'), readAll<Tournament>('tours'), readAll<{ id: string; value: unknown }>('kv')]);
+    db.matches = m.map(open).sort((a, b) => a.at - b.at);
     db.profiles = p;
     db.tours = t.sort((a, b) => a.at - b.at);
     const one = <T,>(id: string) => kv.find((x) => x.id === id)?.value as T | undefined;
@@ -140,6 +148,7 @@ export async function load() {
   }
   db.ready = true;
   changed();
+  prepare();
 }
 
 /** Noch nicht hochgeladene Änderungen. Bleibt leer, solange das Gerät in keiner Gruppe ist. */
@@ -155,7 +164,7 @@ function apply(changes: Change[], track: (c: Change) => Pending | undefined) {
     const own = changes.filter((c) => c.table === t);
     if (!own.length) continue;
     const map = new Map(lists[t].map((x) => [x.id, x]));
-    own.forEach((c) => (c.item ? map.set(c.id, t === 'matches' ? pack(c.item as Match) : c.item) : map.delete(c.id)));
+    own.forEach((c) => (c.item ? map.set(c.id, c.item) : map.delete(c.id)));
     lists[t] = [...map.values()];
   }
   // Auch ohne Speicherzugriff vormerken, dann läuft der Abgleich wenigstens bis zum Schließen
@@ -175,6 +184,7 @@ function apply(changes: Change[], track: (c: Change) => Pending | undefined) {
       else if (had) store('kv').delete(key);
     }
   });
+  if (changes.some((c) => c.table === 'matches' && c.item)) prepare();
   changed();
 }
 
@@ -216,7 +226,6 @@ export function receive(rows: Remote[]) {
   settle(same);
   apply(take, () => undefined);
   followMerges();
-  if (take.length) prepare();
 }
 
 /** Streicht erledigte Einträge aus der Warteschlange. */
@@ -318,19 +327,40 @@ function resultOf(m: Match, view = viewOf): Partial<Result> {
   if (!r) {
     const v = view(m);
     results.set(m, (r = { winner: v.winner, legs: v.legWins }));
-    if (m.done) prepareStats(m, v); // gleich mit, sonst wird der Verlauf für jeden Spieler neu durchgerechnet
+    if (m.done) prepareStats(m, () => v); // gleich mit, sonst wird der Verlauf für jeden Spieler neu durchgerechnet
   }
   return r;
 }
+/** Beendete Matches, die gepackt und mit ihrer Statistik gespeichert sind */
+const stored = new WeakSet<Match>();
+function open(row: Match | Row): Match {
+  const m = fromRow(row);
+  // Nach einem Update wird neu gerechnet, die neue Version könnte anders zählen
+  if ('sum' in row && row.sum.app === version) {
+    results.set(m, { winner: row.sum.winner, legs: row.sum.legs });
+    loadStats(m, row.sum.stats);
+    stored.add(m);
+  }
+  return m;
+}
+/** Speichert die gepackte Fassung, aber nur anstelle von genau demselben Inhalt. Ein anderes Fenster könnte das Match geändert oder gelöscht haben. */
+const storePacked = (rows: Row[]) =>
+  write(['matches'], (store) => rows.forEach((row) => {
+    const r = store('matches').get(row.id);
+    r.onsuccess = () => {
+      if (r.result && same(fromRow(r.result as Match | Row), fromRow(row))) store('matches').put(row);
+    };
+  }));
+
 let restUntil = 0;
-/** Wer gerade tippt, soll vom Vorrechnen nichts merken. */
+/** Wer gerade tippt, soll vom Packen nichts merken. */
 export const postpone = () => { restUntil = performance.now() + 1000; };
 let preparing = false;
 /**
- * Packt beendete Matches nach dem Start und rechnet ihre Statistik vor, in kurzen Schritten mit Pausen.
- * Sonst steht ein altes Tablet beim Start oder beim ersten Öffnen der Profile sekundenlang still.
+ * Packt beendete Matches, rechnet ihre Statistik aus und speichert beides, in kurzen Schritten mit Pausen.
+ * Danach sind Start und Statistik auch mit vielen Matches schnell und brauchen wenig Speicher.
  */
-export function prepare() {
+function prepare() {
   if (preparing) return;
   preparing = true;
   const step = () => {
@@ -339,21 +369,27 @@ export function prepare() {
       setTimeout(step, restUntil - now);
       return;
     }
-    do {
-      const at = db.matches.findIndex((x) => x.done && !(packed(x) && results.has(x)));
-      if (at < 0) {
-        preparing = false;
-        return;
-      }
+    const rows: Row[] = [];
+    let at = 0;
+    for (; at < db.matches.length; at++) {
       const m = db.matches[at];
-      const r = resultOf(m, replay); // ohne viewOf, das soll sich das laufende Spiel merken
+      if (!m.done || stored.has(m)) continue;
+      let v: MatchView | undefined;
+      const view = () => (v = v ?? replay(m)); // ohne viewOf, das soll sich das laufende Spiel merken
+      const { winner, legs = {} } = resultOf(m, view);
+      prepareStats(m, view);
       const small = (db.matches[at] = pack(m)); // gleicher Inhalt, darum ohne changed()
-      results.set(small, r);
+      results.set(small, { winner, legs });
       keepStats(m, small);
-    } while (performance.now() < now + 8); // ein Bild dauert 16 ms, so bleibt alles flüssig
-    setTimeout(step, 30);
+      stored.add(small);
+      rows.push(toRow(small, { app: version, winner, legs, stats: saveStats(small) }));
+      if (performance.now() > now + 8) break; // ein Bild dauert 16 ms, so bleibt alles flüssig
+    }
+    if (rows.length) storePacked(rows);
+    preparing = at < db.matches.length;
+    if (preparing) setTimeout(step, 30);
   };
-  setTimeout(step, 1000); // erst soll das Menü stehen
+  setTimeout(step, 1000);
 }
 
 export const winnerOf = (m: Match) => resultOf(m).winner;

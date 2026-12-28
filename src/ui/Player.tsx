@@ -5,7 +5,7 @@ import { average, computeStats, form } from '../engine/stats';
 import { FORMAT_NAMES } from '../engine/tournament';
 import type { Match } from '../engine/types';
 import { db, profile, resultsFor, save, useDb, viewOf, winnerOf } from '../store';
-import { Avatar, Page, day, go, num, pct, stamp } from './bits';
+import { Avatar, Page, byCount, day, go, num, pct, stamp } from './bits';
 import { MatchList, Tile } from './Stats';
 import { LineChart } from './LineChart';
 import { ProfileEditor } from './Profiles';
@@ -46,7 +46,7 @@ function Overview({ id, matches }: { id: string; matches: Match[] }) {
     ...Object.entries(s.named),
     ['Littler', s.littler.hit] as const,
     ['106 über D8, D25, D20', s.gag106[3]] as const,
-  ].filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  ].filter(([, n]) => n > 0).sort(byCount).slice(0, 5);
   return (
     <>
       <section><h2>Auf einen Blick</h2><div class="tiles">

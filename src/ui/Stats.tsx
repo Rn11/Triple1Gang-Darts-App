@@ -4,7 +4,7 @@ import { SPECIALS, type Special } from '../engine/board';
 import { average, computeStats, form, OVER, type Best } from '../engine/stats';
 import type { Match } from '../engine/types';
 import { profile, useDb, viewOf, winnerOf } from '../store';
-import { Avatar, Page, day, go, num, pct, swap } from './bits';
+import { Avatar, Page, byCount, day, go, num, pct, swap } from './bits';
 import { Board } from './Board';
 import { Filters, useFilters } from './Filters';
 import { describe } from './Game';
@@ -91,8 +91,8 @@ export function Statistics({ player }: { player?: string }) {
             : <table class="data"><tbody>
               {s.littler.of > 0 && <tr><th scope="row">Littler (Tops verfehlt, sofort D10)</th><td>{s.littler.hit}</td><td>von {s.littler.of} Versuchen</td></tr>}
               {gag > 0 && <tr><th scope="row">106 über D8, D25, D20<small>nur D8: {s.gag106[1]}, D8 + D25: {s.gag106[2]}</small></th><td>{s.gag106[3]}</td><td>von {gag} {gag === 1 ? 'Versuch' : 'Versuchen'}</td></tr>}
-              {Object.entries(s.named).sort((a, b) => b[1] - a[1]).map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.fullTurns)} der Aufnahmen</td></tr>)}
-              {(Object.entries(s.specials) as [Special, number][]).sort((a, b) => b[1] - a[1]).map(([n, c]) => <tr key={n}><th scope="row">{SPECIALS[n]}{n === 'hole' && ` (${Object.entries(s.holes).map(([h, k]) => (k > 1 ? `${h} ${k}x` : h)).join(', ')})`}</th><td>{c}</td><td>{q(c, s.darts)} der Darts</td></tr>)}
+              {Object.entries(s.named).sort(byCount).map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.fullTurns)} der Aufnahmen</td></tr>)}
+              {(Object.entries(s.specials) as [Special, number][]).sort(byCount).map(([n, c]) => <tr key={n}><th scope="row">{SPECIALS[n]}{n === 'hole' && ` (${Object.entries(s.holes).map(([h, k]) => (k > 1 ? `${h} ${k}x` : h)).join(', ')})`}</th><td>{c}</td><td>{q(c, s.darts)} der Darts</td></tr>)}
             </tbody></table>}</section>
         <section><h2>Matches</h2><MatchList list={[...list].sort((a, b) => b.done! - a.done!).slice(0, 50)} />{list.length > 50 && <p class="hint">Die 50 neuesten von {list.length} Matches.</p>}</section>
       </>}
