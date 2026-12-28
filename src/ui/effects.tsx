@@ -1,14 +1,18 @@
 import { useEffect, useState } from 'preact/hooks';
 import { SPECIALS, type Special } from '../engine/board';
 import type { SpecialTurn } from '../engine/specials';
-import { modern } from '../native';
+import { quality, watch } from '../perf';
 import { db } from '../store';
 
 let ctx: AudioContext | undefined;
+let quiet: ReturnType<typeof setTimeout> | undefined;
 const audio = () => {
   try {
     ctx ??= new AudioContext();
     void ctx.resume();
+    // Läuft sonst auch in der Stille weiter und kostet Rechenzeit und Akku. Der längste Ton dauert keine 3 s.
+    clearTimeout(quiet);
+    quiet = setTimeout(() => void ctx!.suspend(), 5000);
     return ctx;
   } catch {
     return;
@@ -147,17 +151,19 @@ export function blankEffect() {
 
 export function Effects() {
   const [s, set] = useState<Show>();
+  const [, redraw] = useState(0);
   show = set;
   useEffect(() => {
     if (!s) return;
+    const stop = s.kind ? watch(() => redraw((n) => n + 1)) : undefined;
     const t = setTimeout(() => set(undefined), s.kind ? (LOOK[s.kind] ? 3200 : 2600) : 1100);
-    return () => clearTimeout(t);
+    return () => { clearTimeout(t); stop?.(); };
   }, [s]);
   if (!s) return null;
   return (
     <div class={`fx ${s.kind ? LOOK[s.kind] ?? '' : 'small'}`} key={s.key} role="status">
-      {modern && (s.kind === 'Shanghai' || s.kind === 'Littler') && <svg class="beam" viewBox="-100 -100 200 200">{Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 0L-16 -100H16Z" transform={`rotate(${i * 36})`} />)}</svg>}
-      {s.kind && Array.from({ length: modern ? 44 : 14 }, (_, i) => (
+      {quality.level > 1 && (s.kind === 'Shanghai' || s.kind === 'Littler') && <svg class="beam" viewBox="-100 -100 200 200">{Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 0L-16 -100H16Z" transform={`rotate(${i * 36})`} />)}</svg>}
+      {s.kind && Array.from({ length: [10, 24, 44][quality.level] }, (_, i) => (
         <svg key={i} class="bit" viewBox="0 0 36 36" style={{
           left: `${(i * 37) % 100}%`, '--y': `${(i * 41) % 92}vh`, width: 34 + ((i * 13) % 40), animationDelay: `${((i * 29) % 90) / 100}s`,
           '--spin': `${((i * 97) % 720) - 360}deg`,

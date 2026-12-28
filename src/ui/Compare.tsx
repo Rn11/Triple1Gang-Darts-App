@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { average, computeStats, form, OVER, type Stats } from '../engine/stats';
-import { activeProfiles, profile, useDb, viewOf } from '../store';
+import { activeProfiles, profile, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, Toggle, num, pct } from './bits';
 import { LineChart, type Series } from './LineChart';
 import { Filters, useFilters } from './Filters';
@@ -84,7 +84,7 @@ export function Compare() {
       </section>
       {ids.length < 2 ? <p class="empty">Wähle mindestens zwei Spieler aus.</p> : !list.length ? <p class="empty">Keine beendeten Matches mit dieser Auswahl.</p> : <>
         <section><h2>Direkte Duelle</h2>
-          <p>{shared.length ? `${shared.length === 1 ? 'Ein gemeinsames Match' : `${shared.length} gemeinsame Matches`}. Siege: ${ids.map((p) => `${profile(p).name} ${shared.filter((m) => viewOf(m).winner === p).length}`).join(', ')}.` : 'Noch kein gemeinsames Match.'}</p>
+          <p>{shared.length ? `${shared.length === 1 ? 'Ein gemeinsames Match' : `${shared.length} gemeinsame Matches`}. Siege: ${ids.map((p) => `${profile(p).name} ${shared.filter((m) => winnerOf(m) === p).length}`).join(', ')}.` : 'Noch kein gemeinsames Match.'}</p>
         </section>
         {points.length > 1 && <section><h2>Average im Verlauf (X01)</h2>
           <div class="legend">{series.map((s) => <span key={s.id}><i class="dot" style={{ background: s.color }} />{profile(s.id).name}</span>)}</div>

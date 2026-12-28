@@ -14,12 +14,22 @@ const SNACKS = [
   { kind: 'Flips', main: 19, sides: [[7, 3]] },
   { kind: 'Zwiebelringe', main: 25, sides: [[5, 1], [7, 3]] },
 ] as const;
+const field = (d: Dart) => (d.x ? 0 : d.s);
 const TONS: Record<number, string> = { 20: 'Tonne', 19: 'Quasi-Tonne', 5: 'Mülltonne', 1: 'Schottentonne', 7: 'Casino-Tonne' };
+
+/** Zahlenkombinationen aus detect, absteigend. Fast jede Aufnahme fällt schon hier heraus. */
+const COMBOS = new Set([50101, 50100, 70300, 200501, 190703, 250501, 250703]);
 
 /** Erkennt besondere Aufnahmen. Die Reihenfolge der Darts ist egal. */
 export function detect(darts: Dart[]): SpecialTurn | undefined {
   if (darts.length !== 3) return;
-  const f = darts.map((d) => ({ s: d.x ? 0 : d.s, m: d.m })).sort((a, b) => b.s - a.s || b.m - a.m);
+  const x = field(darts[0]);
+  const y = field(darts[1]);
+  const z = field(darts[2]);
+  const high = Math.max(x, y, z);
+  const low = Math.min(x, y, z);
+  if (high !== low && !COMBOS.has(high * 10000 + (x + y + z - high - low) * 100 + low)) return;
+  const f = darts.map((d) => ({ s: field(d), m: d.m })).sort((a, b) => b.s - a.s || b.m - a.m);
   const mult = (s: number): Mult | undefined => f.find((d) => d.s === s)?.m;
   const nums = f.map((d) => d.s).join();
 

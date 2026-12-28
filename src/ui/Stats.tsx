@@ -3,7 +3,7 @@ import { ChartLine } from 'lucide-preact';
 import { SPECIALS, type Special } from '../engine/board';
 import { average, computeStats, form, OVER, type Best } from '../engine/stats';
 import type { Match } from '../engine/types';
-import { profile, useDb, viewOf } from '../store';
+import { profile, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, day, go, num, pct, swap } from './bits';
 import { Board } from './Board';
 import { Filters, useFilters } from './Filters';
@@ -17,8 +17,8 @@ export function Tile({ label, value, sub, best }: { label: string; value: string
 
 export function MatchList({ list }: { list: Match[] }) {
   return (
-    <ul class="rows">{list.map((m) => { const v = viewOf(m); return (
-      <li key={m.id}><button onClick={() => go('game-' + m.id)}><Avatar id={v.winner ?? ''} /><span>{profile(v.winner ?? '').name} gewinnt{m.players.length > 1 && ` gegen ${m.players.filter((p) => p !== v.winner).map((p) => profile(p).name).join(', ')}`}<small>{day(m.done!)}, {describe(m)}</small></span></button></li>); })}
+    <ul class="rows">{list.map((m) => { const won = winnerOf(m) ?? ''; return (
+      <li key={m.id}><button onClick={() => go('game-' + m.id)}><Avatar id={won} /><span>{profile(won).name} gewinnt{m.players.length > 1 && ` gegen ${m.players.filter((p) => p !== won).map((p) => profile(p).name).join(', ')}`}<small>{day(m.done!)}, {describe(m)}</small></span></button></li>); })}
     </ul>
   );
 }
@@ -51,7 +51,7 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Sätze gewonnen" value={pct(s.sets)} sub={`${s.sets.hit} von ${s.sets.of}`} />
             <Tile label="Legs gewonnen" value={pct(s.legs)} sub={`${s.legs.hit} von ${s.legs.of}`} />
           </> : <><Tile label="Matches" value={String(list.length)} /><Tile label="Sätze" value={String(s.sets.hit)} /><Tile label="Legs" value={String(s.legs.hit)} /></>}
-          <Tile label="Darts geworfen" value={s.darts.toLocaleString('de-DE')} sub={`${q(s.misses, s.darts)} ohne Punkte`} />
+          <Tile label="Darts geworfen" value={num(s.darts, 0)} sub={`${q(s.misses, s.darts)} ohne Punkte`} />
           <Tile label="Triple 0 (drei Fehlwürfe)" value={String(blanks)} sub={x ? `davon ${s.blank.finish} beim Checken` : `${q(blanks, s.fullTurns)} der Aufnahmen`} />
         </div></section>
         {x && <>

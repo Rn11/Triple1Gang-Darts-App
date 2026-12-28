@@ -14,6 +14,8 @@ const classicScript = (): Plugin => ({
       let code = '';
       const html = String(page.source).replace(/<script type="module"[^>]*>([\s\S]*?)<\/script>/, (_all, js: string) => ((code = js), ''));
       if (!code) throw new Error('Skript nicht gefunden');
+      // Ohne Zeichen jenseits von Latin-1 speichert der Browser den Text mit einem statt zwei Bytes pro Zeichen
+      code = code.replace(/[^\x00-\xff]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
       page.source = html.replace('</body>', () => `<script>${code}</script>\n</body>`);
     },
   },

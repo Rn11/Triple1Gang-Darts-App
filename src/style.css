@@ -347,7 +347,8 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .fx.fish.big strong { align-self: end; margin-bottom: 12vh; }
 .fx > .whopper { position: absolute; width: 90vmin; top: 50%; left: 100%; margin-top: -45vmin; animation: whopper 3.1s linear both; }
 .fx.gag strong { background: #ff5fb0; color: #171614; font-size: 26vw; font-size: clamp(90px, 26vw, 240px); animation: pop .35s cubic-bezier(.2, 1.6, .4, 1), wobble .5s ease-in-out .35s 5; }
-.fx > .beam { position: absolute; width: 200vmax; height: 200vmax; animation: spin 7s linear infinite; }
+/* 142vmax: reicht bei jeder Drehung bis in die Ecken, mehr wäre nur Grafikspeicher */
+.fx > .beam { position: absolute; width: 142vmax; height: 142vmax; animation: spin 7s linear infinite; }
 .fx > .beam path { fill: rgba(240, 192, 74, .2); }
 @keyframes blink { 0%, 50%, 100% { opacity: 0; } 12%, 38% { opacity: 1; } }
 @keyframes shake { 0%, 100% { transform: rotate(-4deg); } 25% { transform: rotate(-6deg) translateX(-8px); } 75% { transform: rotate(-2deg) translateX(8px); } }
@@ -419,3 +420,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   .home, .page { min-height: 100dvh; }
   .game { height: 100dvh; }
 }
+
+/* Sparsam, siehe perf.ts: Filter und weiche Übergänge kosten auf langsamen Geräten die meisten Bilder */
+.lite button:active, .lite .board.live path:active, .lite .board.live circle:active { filter: none; opacity: .7; }
+.lite .toggle input::before, .lite .mana em { transition: none; }

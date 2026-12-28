@@ -14,8 +14,6 @@ declare global {
   }
 }
 
-/** Neuere Browser bekommen weiche Übergänge und mehr Effekte, das Spiel selbst ist überall gleich. */
-export const modern = 'startViewTransition' in document;
 export const canVibrate = 'vibrate' in navigator && matchMedia('(pointer: coarse)').matches;
 /** iPads melden sich als Mac, haben aber einen Touchscreen. */
 export const ios = !window.T1G && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));

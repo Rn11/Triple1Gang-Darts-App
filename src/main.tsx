@@ -7,8 +7,9 @@ import './style.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { ChartColumn, ChevronRight, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
-import { installed, ios, modern, setupNative } from './native';
-import { load, useDb } from './store';
+import { installed, ios, setupNative } from './native';
+import { quality } from './perf';
+import { load, postpone, prepare, useDb } from './store';
 import { startSync } from './sync';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
@@ -64,7 +65,7 @@ function App() {
     const show = () => { setHash(location.hash.slice(1)); scrollTo(0, 0); };
     // Weiche Seitenwechsel gibt es nur, wo der Browser sie kann
     const f = () => {
-      if (!modern || matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
+      if (quality.level < 2 || !('startViewTransition' in document) || matchMedia('(prefers-reduced-motion: reduce)').matches) return show();
       document.startViewTransition(() => { show(); return new Promise((ok) => setTimeout(ok, 20)); });
     };
     addEventListener('hashchange', f);
@@ -89,5 +90,6 @@ function App() {
   t.remove();
 }
 setupNative(back);
-void load().then(startSync);
+addEventListener('pointerdown', postpone, true);
+void load().then(() => { startSync(); prepare(); });
 render(<App />, document.getElementById('app')!);

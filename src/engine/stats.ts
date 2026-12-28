@@ -86,118 +86,203 @@ export const matchesFilter = (m: Match, f: Filter) =>
   (!f.to || m.at < f.to);
 
 const avg3 = (s: { points: number; darts: number }) => (s.darts ? (s.points / s.darts) * 3 : 0);
-const mean = (a: number[]) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : undefined);
+
+type Sum = { sum: number; n: number };
+const sum = (): Sum => ({ sum: 0, n: 0 });
+const push = (a: Sum, value: number) => { a.sum += value; a.n++; };
+const mean = (sum: number, n: number) => (n ? sum / n : undefined);
+const top = (b: Best | undefined, value: number, match: string, low = false): Best =>
+  !b || (low ? value < b.value : value > b.value) ? { value, match } : b;
+
+/** Wertet ein Match für einen Spieler aus. `mpr.rounds` zählt hier noch Darts. */
+function matchStats(m: Match, p: string, v: MatchView): Part {
+  const s = emptyStats();
+  const avgs = { m: sum(), s: sum(), l: sum() };
+  s.matches.of++;
+  if (v.winner === p) s.matches.hit++;
+  s.sets.hit += v.sets[p];
+  s.sets.of += Object.values(v.sets).reduce((a, b) => a + b, 0);
+  const out = outFor(m.cfg, p);
+  const total = { points: 0, darts: 0 };
+  const perSet: Record<number, { points: number; darts: number }> = {};
+
+  v.legs.forEach((leg, li) => {
+    if (leg.winner) {
+      s.legs.of++;
+      if (leg.winner === p) s.legs.hit++;
+    }
+    const legSum = { points: 0, darts: 0 };
+    const turns = leg.turns.filter((t) => t.p === p);
+    turns.forEach((t, ti) => {
+      t.darts.forEach((d) => {
+        s.darts++;
+        if (d.x) {
+          s.specials[d.x] = (s.specials[d.x] ?? 0) + 1;
+          if (d.x === 'hole' && d.n) s.holes[d.n] = (s.holes[d.n] ?? 0) + 1;
+        }
+        if (d.x || !d.s) s.misses++;
+        else (s.fields[d.s] ??= [0, 0, 0])[d.m - 1]++;
+      });
+      const n = detectTurn(t);
+      // Die 106 hat eine eigene Zeile mit Versuchen
+      if (n && n.kind !== '106') s.named[n.name] = (s.named[n.name] ?? 0) + 1;
+      if (t.darts.length === 3) {
+        s.fullTurns++;
+        if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && oneDartFinish(t.before, out) ? 'finish' : 'scoring']++;
+      }
+      if (m.cfg.mode === 'cricket') {
+        s.mpr.marks += t.scored;
+        s.mpr.rounds += t.darts.length;
+      }
+      if (m.cfg.mode !== 'x01') return;
+
+      // Überworfene Aufnahmen zählen wie üblich mit 3 Darts und 0 Punkten
+      const darts = t.bust ? 3 : t.darts.length;
+      legSum.points += t.scored;
+      legSum.darts += darts;
+      s.x01.turns++;
+      if (t.bust) s.busts++;
+      if (ti < 1) { s.first3.points += t.scored; s.first3.darts += darts; }
+      if (ti < 3) { s.first9.points += t.scored; s.first9.darts += darts; }
+      const thrown = t.bust ? t.darts.reduce((a, d) => a + points(d), 0) : t.scored;
+      if (thrown >= OVER[0]) for (const n of OVER) if (thrown >= n) (t.bust ? s.overBust : s.over)[n]++;
+      s.bestTurn = top(s.bestTurn, t.scored, m.id);
+      const gag = gag106(t);
+      if (gag !== undefined) s.gag106[gag]++;
+      t.darts.forEach((d, i) => {
+        const l = littler(turns, ti, i, out);
+        if (l) {
+          s.littler.of++;
+          if (l === 'hit') s.littler.hit++;
+        }
+        const hole = d.c;
+        if (!oneDartFinish(t.rests[i], out) && !hole) return;
+        const last = i === t.darts.length - 1;
+        s.checkout.of++;
+        if (last && t.won) s.checkout.hit++;
+        else if (!last && !oneDartFinish(t.rests[i + 1], out)) {
+          // Finish verpasst und kein Ein-Dart-Finish mehr: Bringt der Rest der Aufnahme wieder eines?
+          s.fix.of++;
+          if (!t.bust && (t.won || t.rests.slice(i + 2).concat(t.after).some((r) => oneDartFinish(r, out)))) s.fix.hit++;
+        }
+      });
+      if (t.before <= 170 && !oneDartFinish(t.before, out) && !t.won && !t.open) {
+        s.setup.of++;
+        if (!t.bust && oneDartFinish(t.after, out)) s.setup.hit++;
+      }
+      if (t.won) s.highestCheckout = top(s.highestCheckout, t.before, m.id);
+    });
+    if (!legSum.darts) return;
+    total.points += legSum.points;
+    total.darts += legSum.darts;
+    const set = (perSet[v.setOf[li]] ??= { points: 0, darts: 0 });
+    set.points += legSum.points;
+    set.darts += legSum.darts;
+    push(avgs.l, avg3(legSum));
+    if (leg.winner === p) {
+      s.bestLeg = top(s.bestLeg, avg3(legSum), m.id);
+      s.shortestLeg = top(s.shortestLeg, legSum.darts, m.id, true);
+    }
+  });
+  if (!total.darts) return toPart(s, avgs);
+  s.x01.points += total.points;
+  s.x01.darts += total.darts;
+  push(avgs.m, avg3(total));
+  s.bestMatch = top(s.bestMatch, avg3(total), m.id);
+  for (const x of Object.values(perSet)) {
+    push(avgs.s, avg3(x));
+    s.bestSet = top(s.bestSet, avg3(x), m.id);
+  }
+  return toPart(s, avgs);
+}
+
+/**
+ * Beitrag eines Spielers in einem Match. Davon gibt es zwei je Match, als Objekte wären es bei vielen Matches etliche MB.
+ * `counts`: alle Zähler über 0, je Zahl die Nummer aus `slots` (obere Bits) und der Wert (untere 20 Bits).
+ * `marks`: Summe und Anzahl der Averages je Match, Satz und Leg, dann die Bestwerte wie in BESTS, -1 = keiner.
+ */
+interface Part {
+  counts: number[];
+  marks: number[];
+}
+const BITS = 20;
+const MAX = 2 ** BITS - 1;
+const BESTS = ['bestMatch', 'bestSet', 'bestLeg', 'shortestLeg', 'highestCheckout', 'bestTurn'] as const;
+const FIRST_BEST = 6;
+
+/** Nummern der Zähler, verschachtelt wie Stats. Neue Zähler bekommen beim ersten Auftreten eine Nummer. */
+interface Slots { [key: string]: number | Slots }
+const slots: Slots = {};
+let used = 0;
+
+function flatten(x: Record<string, unknown>, at: Slots, out: number[]) {
+  for (const k in x) {
+    const v = x[k];
+    if (typeof v === 'number') {
+      if (!v) continue;
+      const slot = (at[k] = at[k] ?? used++) as number;
+      for (let rest = v; rest > 0; rest -= MAX) out.push(slot * (MAX + 1) + Math.min(rest, MAX));
+    } else if (v && !('match' in (v as object))) flatten(v as Record<string, unknown>, (at[k] = at[k] ?? {}) as Slots, out);
+  }
+}
+/** Gegenstück zu flatten: trägt die Summen in leere Stats ein. */
+function fill(x: Record<string, unknown>, at: Slots, sums: number[]) {
+  for (const k in at) {
+    const slot = at[k];
+    if (typeof slot === 'number') {
+      if (sums[slot]) x[k] = sums[slot];
+      continue;
+    }
+    // Nur die getroffenen Felder fehlen in leeren Stats, sie kommen mit dem ersten Treffer dazu
+    if (!x[k] && !Object.values(slot).some((n) => sums[n as number])) continue;
+    fill((x[k] = x[k] ?? [0, 0, 0]) as Record<string, unknown>, slot, sums);
+  }
+}
+
+function toPart(s: Stats, avgs: Record<'m' | 's' | 'l', Sum>): Part {
+  const counts: number[] = [];
+  flatten(s as unknown as Record<string, unknown>, slots, counts);
+  // slice: push hält sonst Platz auf Vorrat
+  return { counts: counts.slice(), marks: [...[avgs.m, avgs.s, avgs.l].flatMap((a) => [a.sum, a.n]), ...BESTS.map((k) => s[k]?.value ?? -1)] };
+}
+
+/** Match-Objekte werden nie verändert, nur ersetzt. Darum darf der Beitrag jedes Spielers hängen bleiben. */
+const parts = new WeakMap<Match, Part[]>();
+function partOf(m: Match, i: number, view: (m: Match) => MatchView): Part {
+  let known = parts.get(m);
+  if (!known) parts.set(m, (known = []));
+  return (known[i] = known[i] ?? matchStats(m, m.players[i], view(m)));
+}
+/** Rechnet die Beiträge aller Spieler eines Matches vor, siehe store.ts. */
+export const prepareStats = (m: Match, v: MatchView) => m.players.forEach((_, i) => partOf(m, i, () => v));
+/** Gibt die Beiträge an eine andere Fassung desselben Matches weiter. */
+export function keepStats(from: Match, to: Match) {
+  const known = parts.get(from);
+  if (known) parts.set(to, known);
+}
 
 /** Wertet beendete Matches aus. `player` leer = alle Profile zusammen. */
 export function computeStats(matches: Match[], player?: string, view: (m: Match) => MatchView = replay): Stats {
   const s = emptyStats();
-  const avgs = { m: [] as number[], s: [] as number[], l: [] as number[] };
-  const top = (b: Best | undefined, value: number, m: Match, low = false): Best =>
-    !b || (low ? value < b.value : value > b.value) ? { value, match: m.id } : b;
-
+  const sums: number[] = [];
+  const marks = [0, 0, 0, 0, 0, 0];
   for (const m of matches) {
-    const v = view(m);
-    for (const p of player ? m.players.filter((x) => x === player) : m.players) {
-      s.matches.of++;
-      if (v.winner === p) s.matches.hit++;
-      s.sets.hit += v.sets[p];
-      s.sets.of += Object.values(v.sets).reduce((a, b) => a + b, 0);
-      const out = outFor(m.cfg, p);
-      const total = { points: 0, darts: 0 };
-      const perSet: Record<number, { points: number; darts: number }> = {};
-
-      v.legs.forEach((leg, li) => {
-        if (leg.winner) {
-          s.legs.of++;
-          if (leg.winner === p) s.legs.hit++;
-        }
-        const legSum = { points: 0, darts: 0 };
-        const turns = leg.turns.filter((t) => t.p === p);
-        turns.forEach((t, ti) => {
-          t.darts.forEach((d) => {
-            s.darts++;
-            if (d.x) {
-              s.specials[d.x] = (s.specials[d.x] ?? 0) + 1;
-              if (d.x === 'hole' && d.n) s.holes[d.n] = (s.holes[d.n] ?? 0) + 1;
-            }
-            if (d.x || !d.s) s.misses++;
-            else (s.fields[d.s] ??= [0, 0, 0])[d.m - 1]++;
-          });
-          const n = detectTurn(t);
-          // Die 106 hat eine eigene Zeile mit Versuchen
-          if (n && n.kind !== '106') s.named[n.name] = (s.named[n.name] ?? 0) + 1;
-          if (t.darts.length === 3) {
-            s.fullTurns++;
-            if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && oneDartFinish(t.before, out) ? 'finish' : 'scoring']++;
-          }
-          if (m.cfg.mode === 'cricket') {
-            s.mpr.marks += t.scored;
-            s.mpr.rounds += t.darts.length / 3;
-          }
-          if (m.cfg.mode !== 'x01') return;
-
-          // Überworfene Aufnahmen zählen wie üblich mit 3 Darts und 0 Punkten
-          const darts = t.bust ? 3 : t.darts.length;
-          legSum.points += t.scored;
-          legSum.darts += darts;
-          s.x01.turns++;
-          if (t.bust) s.busts++;
-          if (ti < 1) { s.first3.points += t.scored; s.first3.darts += darts; }
-          if (ti < 3) { s.first9.points += t.scored; s.first9.darts += darts; }
-          const thrown = t.bust ? t.darts.reduce((a, d) => a + points(d), 0) : t.scored;
-          for (const n of OVER) if (thrown >= n) (t.bust ? s.overBust : s.over)[n]++;
-          s.bestTurn = top(s.bestTurn, t.scored, m);
-          const gag = gag106(t);
-          if (gag !== undefined) s.gag106[gag]++;
-          t.darts.forEach((d, i) => {
-            const l = littler(turns, ti, i, out);
-            if (l) {
-              s.littler.of++;
-              if (l === 'hit') s.littler.hit++;
-            }
-            const hole = d.c;
-            if (!oneDartFinish(t.rests[i], out) && !hole) return;
-            const last = i === t.darts.length - 1;
-            s.checkout.of++;
-            if (last && t.won) s.checkout.hit++;
-            else if (!last && !oneDartFinish(t.rests[i + 1], out)) {
-              // Finish verpasst und kein Ein-Dart-Finish mehr: Bringt der Rest der Aufnahme wieder eines?
-              s.fix.of++;
-              if (!t.bust && (t.won || t.rests.slice(i + 2).concat(t.after).some((r) => oneDartFinish(r, out)))) s.fix.hit++;
-            }
-          });
-          if (t.before <= 170 && !oneDartFinish(t.before, out) && !t.won && !t.open) {
-            s.setup.of++;
-            if (!t.bust && oneDartFinish(t.after, out)) s.setup.hit++;
-          }
-          if (t.won) s.highestCheckout = top(s.highestCheckout, t.before, m);
-        });
-        if (!legSum.darts) return;
-        total.points += legSum.points;
-        total.darts += legSum.darts;
-        const set = (perSet[v.setOf[li]] ??= { points: 0, darts: 0 });
-        set.points += legSum.points;
-        set.darts += legSum.darts;
-        avgs.l.push(avg3(legSum));
-        if (leg.winner === p) {
-          s.bestLeg = top(s.bestLeg, avg3(legSum), m);
-          s.shortestLeg = top(s.shortestLeg, legSum.darts, m, true);
-        }
+    m.players.forEach((p, i) => {
+      if (player && p !== player) return;
+      const part = partOf(m, i, view);
+      for (const n of part.counts) sums[n >>> BITS] = (sums[n >>> BITS] ?? 0) + (n & MAX);
+      for (let j = 0; j < FIRST_BEST; j++) marks[j] += part.marks[j];
+      BESTS.forEach((k, j) => {
+        const value = part.marks[FIRST_BEST + j];
+        if (value >= 0) s[k] = top(s[k], value, m.id, k === 'shortestLeg');
       });
-      if (!total.darts) continue;
-      s.x01.points += total.points;
-      s.x01.darts += total.darts;
-      avgs.m.push(avg3(total));
-      s.bestMatch = top(s.bestMatch, avg3(total), m);
-      for (const x of Object.values(perSet)) {
-        avgs.s.push(avg3(x));
-        s.bestSet = top(s.bestSet, avg3(x), m);
-      }
-    }
+    });
   }
-  s.avgMatch = mean(avgs.m);
-  s.avgSet = mean(avgs.s);
-  s.avgLeg = mean(avgs.l);
+  fill(s as unknown as Record<string, unknown>, slots, sums);
+  s.mpr.rounds /= 3;
+  s.avgMatch = mean(marks[0], marks[1]);
+  s.avgSet = mean(marks[2], marks[3]);
+  s.avgLeg = mean(marks[4], marks[5]);
   return s;
 }
 
@@ -220,12 +305,8 @@ export function form(matches: Match[], players: string[], limit = 20, view: (m: 
       const avg: Record<string, number> = {};
       for (const p of players) {
         if (!m.players.includes(p)) continue;
-        const sum = { points: 0, darts: 0 };
-        for (const l of view(m).legs) for (const t of l.turns) if (t.p === p) {
-          sum.points += t.scored;
-          sum.darts += t.bust ? 3 : t.darts.length;
-        }
-        if (sum.darts) avg[p] = avg3(sum);
+        const own = partOf(m, m.players.indexOf(p), view).marks[FIRST_BEST]; // bestes Match, hier das einzige
+        if (own >= 0) avg[p] = own;
       }
       return { match: m.id, at: m.at, avg };
     });

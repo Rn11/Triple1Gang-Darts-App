@@ -62,14 +62,14 @@ export interface Awards {
   titles: Title[];
 }
 
-export function awards(player: string, matches: Match[], tours: Tournament[], results: (t: Tournament) => Lookup, view: (m: Match) => MatchView = replay): Awards {
+export function awards(player: string, matches: Match[], tours: Tournament[], results: (t: Tournament) => Lookup, view: (m: Match) => MatchView = replay, winner = (m: Match) => view(m).winner): Awards {
   const mine = matches.filter((m) => m.done && m.players.includes(player)).sort((a, b) => a.done! - b.done!);
   const modes = new Set<Mode>();
   let streak = 0;
   let run = 0;
   for (const m of mine) {
     if (m.players.length < 2) continue; // allein gewinnt jeder
-    const won = view(m).winner === player;
+    const won = winner(m) === player;
     run = won ? run + 1 : 0;
     streak = Math.max(streak, run);
     if (won) modes.add(m.cfg.mode);

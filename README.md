@@ -44,7 +44,10 @@ Eine einzige APK für alle Geräte ab Android 5 (API 21). Die Hülle in `android
 
 - Der Build senkt die JavaScript-Syntax ab, fehlende Funktionen ergänzt `src/polyfills.ts`.
 - CSS braucht Rückfallwerte für `clamp()`, `env()` und Flexbox-`gap` (Klasse `nogap`). Kein `:has()` oder `color-mix()`, `dvh` nur in `@supports`.
-- `modern` in `src/native.ts` schaltet auf neueren Geräten Zusatzeffekte frei. Das Spiel selbst darf davon nie abhängen.
+- Jedes Gerät startet mit allen Effekten. `src/perf.ts` misst die Bildrate, solange ein Effekt läuft, `src/engine/quality.ts` bewertet sie: Ruckelt es zu lange oder zu oft (unter 30 Bilder pro Sekunde), sinkt die Stufe, läuft es länger flüssig (ab 50), steigt sie wieder. Das Spiel selbst darf davon nie abhängen.
+- Rechenarbeit bleibt klein: `replay` rechnet im offenen Match nur das laufende Leg neu, `computeStats` merkt sich die Beiträge je Match. Match-, Leg- und Dart-Objekte darum nie verändern, nur ersetzen.
+- `prepare` in `src/store.ts` packt nach dem Start alle beendeten Matches im Speicher (`src/engine/pack.ts`) und rechnet ihre Statistik vor, in kurzen Schritten und nie beim Tippen. Danach packt jeder Zugriff auf `legs` das Match neu aus. `viewOf` behält nur die letzten 4 Spielverläufe, für Listen reicht `winnerOf`.
+- In die APK kommt nur `dist/index.html`.
 - Die Adresse `https://localhost` in `MainActivity.java` nie ändern, daran hängen die gespeicherten Daten.
 
 ## Android-Version veröffentlichen
