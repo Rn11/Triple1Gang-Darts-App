@@ -21,6 +21,8 @@ export interface Tournament {
   playoffs: number;
   /** Kampflos gewertete Spiele */
   walkovers: Record<string, string>;
+  /** Spieltage der Turnierleitung als JJJJ-MM-TT, leer = jeder Tag ist möglich */
+  days?: string[];
 }
 
 export interface Result {
