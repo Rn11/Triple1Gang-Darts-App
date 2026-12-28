@@ -9,7 +9,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { ChartColumn, ChevronRight, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
 import { installed, ios, setupNative } from './native';
 import { quality } from './perf';
-import { load, postpone, prepare, useDb } from './store';
+import { load, postpone, useDb } from './store';
 import { startSync } from './sync';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
@@ -59,7 +59,7 @@ function Home() {
 }
 
 function App() {
-  const { ready } = useDb();
+  const { ready, blocked } = useDb();
   const [hash, setHash] = useState(location.hash.slice(1));
   useEffect(() => {
     const show = () => { setHash(location.hash.slice(1)); scrollTo(0, 0); };
@@ -71,7 +71,7 @@ function App() {
     addEventListener('hashchange', f);
     return () => removeEventListener('hashchange', f);
   }, []);
-  if (!ready) return null;
+  if (!ready) return blocked ? <div class="page"><main><p class="error" role="alert">Die App ist noch in einem anderen Fenster offen. Schließ es, dann geht es hier weiter.</p></main></div> : null;
   const [page, id] = hash.split('-');
   const view = {
     play: () => <Setup />, game: () => <Game key={id} id={id} />, profiles: () => <Profiles />, stats: () => <Statistics player={id} />,
@@ -91,5 +91,5 @@ function App() {
 }
 setupNative(back);
 addEventListener('pointerdown', postpone, true);
-void load().then(() => { startSync(); prepare(); });
+void load().then(startSync);
 render(<App />, document.getElementById('app')!);

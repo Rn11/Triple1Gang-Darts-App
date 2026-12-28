@@ -3,9 +3,9 @@ import { awards } from '../src/engine/awards';
 import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
-import { pack } from '../src/engine/pack';
+import { fromRow, pack, toRow } from '../src/engine/pack';
 import { detect, detectTurn, schnapszahl } from '../src/engine/specials';
-import { computeStats, form } from '../src/engine/stats';
+import { computeStats, form, loadStats, prepareStats, saveStats } from '../src/engine/stats';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
 import { DEFAULT_CONFIG, type Action, type Config, type Hero, type Match } from '../src/engine/types';
 
@@ -62,6 +62,26 @@ describe('Gepackte Matches', () => {
     const m = match();
     const { legs } = m;
     expect(pack(m).legs).toBe(legs);
+  });
+  it('kommen mit Statistik unverändert aus dem Speicher des Geräts zurück', () => {
+    const m: Match & { mod?: number } = { ...play(match({ start: 60, legs: 1 }), [d('20'), d('5'), { s: 0, m: 1, x: 'wood' }, d('T20'), d('1'), d('1'), d('3'), d('D16')]), done: 5, mod: 7 };
+    const before = JSON.parse(JSON.stringify(m));
+    const p = pack(m);
+    prepareStats(p, replay);
+    const row = structuredClone(toRow(p, { app: 'x', legs: {}, stats: saveStats(p) }));
+    expect(typeof row.legs).toBe('string');
+    const back = fromRow(row);
+    loadStats(back, row.sum.stats);
+    expect(JSON.parse(JSON.stringify(back))).toEqual(before);
+    const never = () => { throw new Error('neu gerechnet'); };
+    for (const who of [undefined, 'a', 'b']) expect(computeStats([back], who, never)).toEqual(computeStats([before], who));
+    expect(fromRow(before)).toBe(before);
+  });
+  it('behalten ihre Schreibweise, so liegen sie auf den Geräten', () => {
+    const all: Dart[] = [{ s: 0, m: 1 }];
+    for (const s of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25]) for (const k of [1, 2, 3] as const) if (s < 25 || k < 3) all.push({ s, m: k });
+    const m: Match = { ...match(), done: 1, legs: [{ order: ['a', 'b'], turns: [{ p: 'a', a: all }, { p: 'b', a: [d('T20'), { s: 0, m: 1, x: 'robin' }] }] }] };
+    expect(toRow(pack(m), { app: '', legs: {}, stats: '' }).legs).toBe('[{"order":["a","b"],"turns":["00lXDkWCjVBiUAhT@gS?fR>eQ=dP<cO;bN:aM9`L8_K7^J6]I5\\\\H4[G3ZF2YE1nm",{"p":"b","a":[{"s":20,"m":3},{"s":0,"m":1,"x":"robin"}]}]}]');
   });
 });
 

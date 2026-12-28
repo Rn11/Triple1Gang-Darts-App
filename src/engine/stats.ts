@@ -239,6 +239,10 @@ function fill(x: Record<string, unknown>, at: Slots, sums: number[]) {
   }
 }
 
+function add(counts: number[], sums: number[]) {
+  for (const n of counts) sums[n >>> BITS] = (sums[n >>> BITS] ?? 0) + (n & MAX);
+}
+
 function toPart(s: Stats, avgs: Record<'m' | 's' | 'l', Sum>): Part {
   const counts: number[] = [];
   flatten(s as unknown as Record<string, unknown>, slots, counts);
@@ -248,18 +252,51 @@ function toPart(s: Stats, avgs: Record<'m' | 's' | 'l', Sum>): Part {
 
 /** Match-Objekte werden nie verändert, nur ersetzt. Darum darf der Beitrag jedes Spielers hängen bleiben. */
 const parts = new WeakMap<Match, Part[]>();
-function partOf(m: Match, i: number, view: (m: Match) => MatchView): Part {
+/** Gespeicherte Beiträge, die noch niemand gebraucht hat */
+const texts = new WeakMap<Match, string>();
+function partsOf(m: Match): Part[] {
   let known = parts.get(m);
-  if (!known) parts.set(m, (known = []));
+  if (!known) {
+    const text = texts.get(m);
+    texts.delete(m);
+    parts.set(m, (known = text ? fromText(text) : []));
+  }
+  return known;
+}
+function partOf(m: Match, i: number, view: (m: Match) => MatchView): Part {
+  const known = partsOf(m);
   return (known[i] = known[i] ?? matchStats(m, m.players[i], view(m)));
 }
 /** Rechnet die Beiträge aller Spieler eines Matches vor, siehe store.ts. */
-export const prepareStats = (m: Match, v: MatchView) => m.players.forEach((_, i) => partOf(m, i, () => v));
+export const prepareStats = (m: Match, view: (m: Match) => MatchView) => m.players.forEach((_, i) => partOf(m, i, view));
 /** Gibt die Beiträge an eine andere Fassung desselben Matches weiter. */
-export function keepStats(from: Match, to: Match) {
-  const known = parts.get(from);
-  if (known) parts.set(to, known);
+export const keepStats = (from: Match, to: Match) => void parts.set(to, partsOf(from));
+
+/** Zum Speichern stehen die Zähler unter ihren Namen, die Nummern aus `slots` gelten nur bis zum Schließen der App. */
+type Counted = { [key: string]: number | Counted };
+function named(at: Slots, sums: number[]): Counted | undefined {
+  const out: Counted = {};
+  for (const k in at) {
+    const slot = at[k];
+    const v = typeof slot === 'number' ? sums[slot] : named(slot, sums);
+    if (v) out[k] = v;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
+/** Beiträge aller Spieler als Text, nach `prepareStats` */
+export const saveStats = (m: Match) =>
+  JSON.stringify(partsOf(m).map(({ counts, marks }) => {
+    const sums: number[] = [];
+    add(counts, sums);
+    return [named(slots, sums) ?? {}, marks];
+  }));
+export const loadStats = (m: Match, text: string) => void texts.set(m, text);
+const fromText = (text: string) =>
+  (JSON.parse(text) as [Counted, number[]][]).map(([x, marks]): Part => {
+    const counts: number[] = [];
+    flatten(x, slots, counts);
+    return { counts: counts.slice(), marks };
+  });
 
 /** Wertet beendete Matches aus. `player` leer = alle Profile zusammen. */
 export function computeStats(matches: Match[], player?: string, view: (m: Match) => MatchView = replay): Stats {
@@ -270,7 +307,7 @@ export function computeStats(matches: Match[], player?: string, view: (m: Match)
     m.players.forEach((p, i) => {
       if (player && p !== player) return;
       const part = partOf(m, i, view);
-      for (const n of part.counts) sums[n >>> BITS] = (sums[n >>> BITS] ?? 0) + (n & MAX);
+      add(part.counts, sums);
       for (let j = 0; j < FIRST_BEST; j++) marks[j] += part.marks[j];
       BESTS.forEach((k, j) => {
         const value = part.marks[FIRST_BEST + j];
