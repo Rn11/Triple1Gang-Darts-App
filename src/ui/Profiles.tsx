@@ -39,7 +39,7 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
       {/* Kein <form>: eingebettete Vorschauen (Sandbox ohne allow-forms) blockieren das Absenden */}
       <div class="stack">
         <div class="namerow"><Face p={p} size={64} />
-          <label>Name<input value={p.name} maxLength={24} autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) submit(); }} aria-invalid={!!err} onInput={(e) => { setErr(''); setP({ ...p, name: e.currentTarget.value }); }} /></label>
+          <label>Name<input value={p.name} maxLength={24} autoFocus={!old} onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) submit(); }} aria-invalid={!!err} onInput={(e) => { setErr(''); setP({ ...p, name: e.currentTarget.value }); }} /></label>
         </div>
         {err && <p class="error" role="alert">{err}</p>}
         <div class="swatches" role="radiogroup" aria-label="Farbe">

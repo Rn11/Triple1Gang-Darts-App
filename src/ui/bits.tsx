@@ -43,7 +43,7 @@ export function Avatar({ id, size = 40 }: { id: string; size?: number }) {
 export function Face({ p, size = 40 }: { p: { icon: string; color: string; photo?: string }; size?: number }) {
   const I = (ICONS[p.icon] ?? ICONS.target).C;
   return (
-    <span class="avatar" style={{ width: size, height: size, background: p.color, color: p.color === '#d8c9a3' || p.color === '#d9a521' ? '#171614' : '#fff' }}>
+    <span class="avatar" style={{ width: `${size}px`, height: `${size}px`, background: p.color, color: p.color === '#d8c9a3' || p.color === '#d9a521' ? '#171614' : '#fff' }}>
       {p.photo ? <img src={p.photo} alt="" /> : <I size={size * 0.6} />}
     </span>
   );
@@ -72,6 +72,8 @@ export function Sheet({ title, onClose, children, must }: { title: string; onClo
       aria-label={title}
       onCancel={(e) => { e.preventDefault(); if (!must) onClose(); }}
       onClick={(e) => { if (e.target === ref.current && !must) onClose(); }}
+      // Sonst schließt der erste Tipp auf eine Taste nur die Bildschirmtastatur
+      onMouseDown={(e) => { if ((e.target as Element).closest('button')) e.preventDefault(); }}
     >
       <div class="sheet">
         <header><h2>{title}</h2>{!must && <button class="icon" aria-label="Schließen" onClick={onClose}><X /></button>}</header>
