@@ -4,6 +4,7 @@ import { db } from './store';
 interface Bridge {
   save(name: string, data: string): void;
   android(): string;
+  say(text: string, after: boolean): void;
 }
 declare global {
   interface Window {

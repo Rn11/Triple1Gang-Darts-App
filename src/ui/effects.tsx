@@ -79,11 +79,13 @@ const DART_SOUNDS: Record<Special, () => void> = {
   trick: () => [523, 784, 659, 1047].forEach((f, i) => tone(f, i * 0.08, 0.15)),
 };
 
-const say = (t: string) => {
+/** Mit `after` wird eine laufende Ansage nicht abgebrochen, sondern abgewartet. */
+const say = (t: string, after = false) => {
+  if (window.T1G) return window.T1G.say(t, after); // Android-WebViews haben kein speechSynthesis
   try {
     const u = new SpeechSynthesisUtterance(t);
     u.lang = 'de-DE';
-    speechSynthesis.cancel();
+    if (!after) speechSynthesis.cancel();
     speechSynthesis.speak(u);
   } catch { /* Sprachausgabe gibt es nicht überall */ }
 };
@@ -126,6 +128,11 @@ export function celebrate(t: SpecialTurn, wait = 0) {
   if (db.settings.effects) show({ key: Date.now(), title: t.name, kind: t.kind });
   if (db.settings.sound) SOUNDS[t.kind]();
   if (db.settings.voice) say(t.name);
+}
+/** Sagt den Gewinner an, nach der Ansage des Siegwurfs. */
+export function announce(name: string, match: boolean) {
+  clearTimeout(queued); // eine Schnapszahl von vorher käme sonst dazwischen
+  if (db.settings.voice) say(match ? `${name} gewinnt das Match` : `Leg für ${name}`, true);
 }
 export function dartEffect(x: Special) {
   if (db.settings.effects) show({ key: Date.now(), title: SPECIALS[x] });
