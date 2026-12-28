@@ -4,7 +4,7 @@ import { awards, type Awards } from '../engine/awards';
 import { average, computeStats, form } from '../engine/stats';
 import { FORMAT_NAMES } from '../engine/tournament';
 import type { Match } from '../engine/types';
-import { db, profile, resultsFor, save, useDb, viewOf } from '../store';
+import { db, profile, resultsFor, save, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, day, go, num, pct, stamp } from './bits';
 import { MatchList, Tile } from './Stats';
 import { LineChart } from './LineChart';
@@ -18,7 +18,7 @@ export function awardsOf(id: string): Awards {
     seen = [db.matches, db.tours];
     cache = {};
   }
-  return (cache[id] = cache[id] ?? awards(id, db.matches, db.tours, resultsFor, viewOf));
+  return (cache[id] = cache[id] ?? awards(id, db.matches, db.tours, resultsFor, viewOf, winnerOf));
 }
 /** Der gewählte Titel, solange er noch verdient ist (eine Korrektur kann ihn wieder nehmen). */
 export const titleOf = (id: string) => {
@@ -30,7 +30,7 @@ export const titleOf = (id: string) => {
 export function newTitles(m: Match): { p: string; name: string }[] {
   const before = db.matches.filter((x) => x.id !== m.id);
   return m.players.flatMap((p) => {
-    const had = awards(p, before, db.tours, resultsFor, viewOf).titles;
+    const had = awards(p, before, db.tours, resultsFor, viewOf, winnerOf).titles;
     return awardsOf(p).titles.filter((t, i) => t.done && !had[i].done).map((t) => ({ p, name: t.name }));
   });
 }

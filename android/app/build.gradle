@@ -48,10 +48,16 @@ android {
     }
 }
 
-// Die Web-App aus `npm run build` wandert unverändert in die APK
+// Die App steckt ganz in index.html. Symbole, Manifest und Service Worker braucht nur die Web-App.
 def web = file('../../dist')
-android.sourceSets.main.assets.srcDirs = [web]
+def page = layout.buildDirectory.dir('page').get().asFile
+tasks.register('copyPage', Sync) {
+    from(web) { include 'index.html' }
+    into page
+}
+android.sourceSets.main.assets.srcDirs = [page]
 tasks.named('preBuild') {
+    dependsOn 'copyPage'
     doFirst {
         if (!new File(web, 'index.html').exists()) throw new GradleException('Erst `npm run build` ausführen.')
     }

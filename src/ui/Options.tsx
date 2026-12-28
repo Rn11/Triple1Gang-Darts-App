@@ -4,7 +4,8 @@ import { Page, Toggle, Seg } from './bits';
 import { GroupSection } from './Group';
 import { online } from '../sync';
 import { Pad } from './Pad';
-import { canVibrate, device, ios, modern, shareFile } from '../native';
+import { canVibrate, device, ios, shareFile } from '../native';
+import { quality } from '../perf';
 import { version } from '../../package.json';
 
 export function Options() {
@@ -40,7 +41,7 @@ export function Options() {
         {msg && <p role="status">{msg}</p>}
       </section>
       <section><h2>Über die App</h2>
-        <p class="hint">Version {version}. {device()}. {modern ? 'Alle Animationen sind aktiv.' : 'Auf diesem Gerät laufen die Animationen sparsamer.'}</p>
+        <p class="hint">Version {version}. {device()}. {['Die Effekte laufen gerade sparsam, weil sie auf diesem Gerät geruckelt haben.', 'Die Effekte laufen gerade etwas reduziert, weil sie auf diesem Gerät geruckelt haben.', 'Alle Effekte sind aktiv.'][quality.level]} Die App misst die Bildrate und passt das von selbst an.</p>
         {ios ? <p class="hint">Updates kommen von selbst, wenn du die App mit Internet neu startest.</p>
           : <a href="https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest" target="_blank" rel="noreferrer">Neueste Version ansehen</a>}
       </section>

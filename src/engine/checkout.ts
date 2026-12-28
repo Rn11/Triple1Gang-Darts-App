@@ -4,9 +4,10 @@ import type { OutMode } from './types';
 export const canFinish = (d: Dart, out: OutMode) =>
   out === 'single' || d.m === 2 || (out === 'master' && d.m === 3);
 
+const finishes = (out: OutMode) => new Set(ALL_TARGETS.filter((d) => canFinish(d, out)).map(points));
+const FINISHES: Record<OutMode, Set<number>> = { double: finishes('double'), master: finishes('master'), single: finishes('single') };
 /** Mit genau einem Dart zu beenden? */
-export const oneDartFinish = (rest: number, out: OutMode) =>
-  ALL_TARGETS.some((d) => points(d) === rest && canFinish(d, out));
+export const oneDartFinish = (rest: number, out: OutMode) => FINISHES[out].has(rest);
 
 const LIKED: Record<number, number> = { 32: 0, 40: 0, 16: 1, 36: 1, 24: 2, 20: 2, 8: 2, 12: 3, 18: 3, 28: 3, 4: 3, 50: 6 };
 const setupCost = (d: Dart) => {
@@ -26,8 +27,16 @@ export interface Route {
   cost: number;
 }
 
+const routes = new Map<string, Route[]>();
 /** Beste Wege zum Check, der kürzeste und bequemste zuerst. */
 export function checkouts(rest: number, darts: number, out: OutMode, limit = 3): Route[] {
+  const key = `${rest} ${darts} ${out} ${limit}`;
+  let found = routes.get(key);
+  if (!found) routes.set(key, (found = search(rest, darts, out, limit)));
+  return found;
+}
+
+function search(rest: number, darts: number, out: OutMode, limit: number): Route[] {
   const found: Route[] = [];
   const walk = (left: number, path: Dart[], cost: number) => {
     for (const d of ALL_TARGETS) {

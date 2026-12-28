@@ -419,3 +419,7 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   .home, .page { min-height: 100dvh; }
   .game { height: 100dvh; }
 }
+
+/* Sparsam, siehe perf.ts: Filter und weiche Übergänge kosten auf langsamen Geräten die meisten Bilder */
+.lite button:active, .lite .board.live path:active, .lite .board.live circle:active { filter: none; opacity: .7; }
+.lite .toggle input::before, .lite .mana em { transition: none; }

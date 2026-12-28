@@ -220,7 +220,12 @@ export interface MatchView {
   dropped: number;
 }
 
+/** Legs des zuletzt berechneten offenen Matches. Leg-Objekte werden nie verändert, darum kostet jeder Dart nur das laufende Leg. */
+let recent = new Map<Leg, { cfg: Config; r: LegResult }>();
+
 export function replay(m: Match): MatchView {
+  const known = recent;
+  if (!m.done) recent = new Map();
   const zero = () => Object.fromEntries(m.players.map((p) => [p, 0]));
   const v = { legs: [], setOf: [], sets: zero(), setLegs: zero(), legWins: zero(), dropped: 0 } as unknown as MatchView;
   let set = 0;
@@ -236,7 +241,9 @@ export function replay(m: Match): MatchView {
       v.setLegs = zero();
       setDone = false;
     }
-    const r = replayLeg(m.cfg, leg);
+    const had = known.get(leg);
+    const r = had?.cfg === m.cfg ? had.r : replayLeg(m.cfg, leg);
+    if (!m.done) recent.set(leg, { cfg: m.cfg, r });
     v.legs.push(r);
     v.setOf.push(set);
     v.dropped += r.dropped;

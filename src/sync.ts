@@ -1,9 +1,10 @@
 import { version } from '../package.json';
 import { FIREBASE } from './firebase';
+import { replay } from './engine/match';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
-  TABLES, changed, db, enterGroup, pending, receive, setGroup, setRefreshToken, settle, viewOf, type Pending, type Profile, type Remote, type Table,
+  TABLES, changed, db, enterGroup, pending, receive, setGroup, setRefreshToken, settle, type Pending, type Profile, type Remote, type Table,
 } from './store';
 
 // Direkt über die REST-Schnittstelle statt mit dem Firebase-SDK: Das SDK nennt keine Mindestversion für alte
@@ -108,7 +109,7 @@ function parse(doc: Doc): Remote | undefined {
     if (!doc.fields.d.stringValue) return row;
     const item = JSON.parse(doc.fields.d.stringValue);
     if (item.id !== id) return undefined;
-    if (row.table === 'matches') viewOf(item as Match);
+    if (row.table === 'matches') replay(item as Match);
     else if (row.table === 'profiles') { if (typeof (item as Profile).name !== 'string') return undefined; }
     else buildTournament(item as Tournament, () => undefined);
     return { ...row, item };

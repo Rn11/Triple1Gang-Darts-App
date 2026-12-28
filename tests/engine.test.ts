@@ -3,6 +3,7 @@ import { awards } from '../src/engine/awards';
 import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
+import { pack } from '../src/engine/pack';
 import { detect, detectTurn, schnapszahl } from '../src/engine/specials';
 import { computeStats, form } from '../src/engine/stats';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
@@ -19,6 +20,50 @@ const match = (cfg: Partial<Config> = {}, players = ['a', 'b']): Match => {
   return { id: 'm', at: 1, players, cfg: c, legs: [newLeg(c, players)] };
 };
 const play = (m: Match, s: string | Action[]) => (typeof s === 'string' ? ds(s) : s).reduce((x, a) => addAction(x, a), m);
+
+describe('Zwischenspeicher', () => {
+  const fresh = (m: Match) => replay(JSON.parse(JSON.stringify({ ...m, done: 1 })) as Match);
+  it('liefert nach jedem Dart, Zurücknehmen und Korrigieren dasselbe wie eine volle Berechnung', () => {
+    let m = match({ start: 60, legs: 2 });
+    const same = () => expect(replay(m)).toEqual(fresh(m));
+    for (const t of ['20', 'D20', 'NEU', '5', '15', 'D20', 'NEU', '20', '1', 'D3']) {
+      m = t === 'NEU' ? { ...m, legs: [...m.legs, newLeg(m.cfg, ['b', 'a'])] } : addAction(m, d(t));
+      same();
+    }
+    m = replaceDart(m, 1, 0, 0, d('19')).match;
+    same();
+    for (let i = 0; i < 6; i++) { m = undo(m); same(); }
+  });
+  it('zählt Beiträge aus mehreren Matches zusammen, auch beim zweiten Mal', () => {
+    const list = ['T20 20 5 1 2 3 T20 T20 T20', '20 20 20 0 0 0 T19 19 1'].map((x, i) => ({ ...play(match(), x), id: 'm' + i }));
+    const one = computeStats(list, 'a');
+    expect(one.darts).toBe(12);
+    expect(one.over[180]).toBe(1);
+    expect(one.bestTurn).toEqual({ value: 180, match: 'm0' });
+    expect(computeStats(list, 'a')).toEqual(one);
+  });
+});
+
+describe('Gepackte Matches', () => {
+  it('lesen, kopieren und speichern sich wie vorher', () => {
+    const bounce = { s: 0, m: 1, x: 'bounce' } as const;
+    const m = { ...play(match({ start: 60 }), [d('20'), d('BULL'), bounce, { s: 0, m: 1 }, d('T20')]), done: 5 };
+    m.legs[0].turns.push({ p: 'weg', a: [d('1')] });
+    const before = JSON.parse(JSON.stringify(m));
+    const view = replay(before);
+    const p = pack(m);
+    expect(JSON.parse(JSON.stringify(p))).toEqual(before);
+    expect({ ...p }).toEqual(before);
+    expect(structuredClone(p)).toEqual(before);
+    expect(replay(p)).toEqual(view);
+    expect(undo(p)).toEqual(undo(before));
+  });
+  it('lässt offene Matches unberührt', () => {
+    const m = match();
+    const { legs } = m;
+    expect(pack(m).legs).toBe(legs);
+  });
+});
 
 describe('X01', () => {
   it('wechselt nach 3 Darts und zieht Punkte ab', () => {

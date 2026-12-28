@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import { replay, type MatchView } from './engine/match';
-import type { Lookup, Tournament } from './engine/tournament';
+import { pack } from './engine/pack';
+import { prepareStats } from './engine/stats';
+import type { Lookup, Result, Tournament } from './engine/tournament';
 import { DEFAULT_CONFIG, type Config, type Match } from './engine/types';
 
 export interface Profile {
@@ -99,12 +101,21 @@ function write(tables: string[], fn: (store: (table: string) => IDBObjectStore) 
   }
 }
 
-const readAll = (table: string) =>
-  new Promise<unknown[]>((ok, no) => {
-    const r = idb!.transaction(table).objectStore(table).getAll();
-    r.onsuccess = () => ok(r.result);
-    r.onerror = () => no(r.error);
-  });
+/** Liest in Häppchen, damit nie alle Matches gleichzeitig ausgepackt im Speicher liegen. */
+async function readAll<T extends { id: string }>(table: string, keep: (row: T) => T = (x) => x): Promise<T[]> {
+  const all: T[] = [];
+  for (;;) {
+    const rows = await new Promise<T[]>((ok, no) => {
+      const last = all[all.length - 1];
+      const r = idb!.transaction(table).objectStore(table).getAll(last && IDBKeyRange.lowerBound(last.id, true), CHUNK);
+      r.onsuccess = () => ok(r.result as T[]);
+      r.onerror = () => no(r.error);
+    });
+    rows.forEach((x) => all.push(keep(x)));
+    if (rows.length < CHUNK) return all;
+  }
+}
+const CHUNK = 100;
 
 const withDefaults = (s?: Partial<Settings>): Settings => ({
   ...DEFAULTS,
@@ -123,16 +134,15 @@ export async function load() {
       r.onsuccess = () => ok(r.result);
       r.onerror = r.onblocked = () => no(r.error);
     });
-    const [m, p, t, kv] = await Promise.all([...TABLES, 'kv'].map(readAll));
-    db.matches = (m as Match[]).sort((a, b) => a.at - b.at);
-    db.profiles = p as Profile[];
-    db.tours = (t as Tournament[]).sort((a, b) => a.at - b.at);
-    const rows = kv as { id: string; value: unknown }[];
-    const one = <T,>(id: string) => rows.find((x) => x.id === id)?.value as T | undefined;
+    const [m, p, t, kv] = await Promise.all([readAll<Match>('matches', pack), readAll<Profile>('profiles'), readAll<Tournament>('tours'), readAll<{ id: string; value: unknown }>('kv')]);
+    db.matches = m.sort((a, b) => a.at - b.at);
+    db.profiles = p;
+    db.tours = t.sort((a, b) => a.at - b.at);
+    const one = <T,>(id: string) => kv.find((x) => x.id === id)?.value as T | undefined;
     db.settings = withDefaults(one<Settings>('settings'));
     db.group = one<Group>('group');
     db.refreshToken = one<string>('refreshToken');
-    rows.filter((x) => x.id.startsWith('out:')).forEach((x) => pending.set(x.id, x.value as Pending));
+    kv.filter((x) => x.id.startsWith('out:')).forEach((x) => pending.set(x.id, x.value as Pending));
     void navigator.storage?.persist?.().catch(() => undefined);
   } catch {
     db.persistent = false;
@@ -154,7 +164,7 @@ function apply(changes: Change[], track: (c: Change) => Pending | undefined) {
     const own = changes.filter((c) => c.table === t);
     if (!own.length) continue;
     const map = new Map(lists[t].map((x) => [x.id, x]));
-    own.forEach((c) => (c.item ? map.set(c.id, c.item) : map.delete(c.id)));
+    own.forEach((c) => (c.item ? map.set(c.id, t === 'matches' ? pack(c.item as Match) : c.item) : map.delete(c.id)));
     lists[t] = [...map.values()];
   }
   // Auch ohne Speicherzugriff vormerken, dann läuft der Abgleich wenigstens bis zum Schließen
@@ -215,6 +225,7 @@ export function receive(rows: Remote[]) {
   settle(same);
   apply(take, () => undefined);
   followMerges();
+  if (take.length) prepare();
 }
 
 /** Streicht erledigte Einträge aus der Warteschlange. */
@@ -299,13 +310,49 @@ function followMerges() {
   if (setup.players.some((id) => to.has(id))) set({ setup: { ...setup, players: [...new Set(setup.players.map((id) => to.get(id) ?? id))] } });
 }
 
-const views = new WeakMap<Match, MatchView>();
-/** Match-Objekte werden nie verändert, nur ersetzt. Darum darf das Ergebnis hängen bleiben. */
+const views = new Map<Match, MatchView>();
+const KEEP = 4;
+/** Match-Objekte werden nie verändert, nur ersetzt. Der ganze Verlauf braucht viel Speicher, darum bleiben nur die zuletzt gebrauchten. */
 export function viewOf(m: Match): MatchView {
-  let v = views.get(m);
-  if (!v) views.set(m, (v = replay(m)));
+  const v = views.get(m) ?? replay(m);
+  views.delete(m);
+  views.set(m, v);
+  if (views.size > KEEP) views.delete(views.keys().next().value!);
   return v;
 }
+
+const results = new WeakMap<Match, Partial<Result>>();
+function resultOf(m: Match): Partial<Result> {
+  let r = results.get(m);
+  if (!r) {
+    const { winner, legWins } = viewOf(m);
+    results.set(m, (r = { winner, legs: legWins }));
+  }
+  return r;
+}
+let preparing = false;
+/**
+ * Rechnet die Statistik beendeter Matches nebenbei vor, eines nach dem anderen mit Pausen.
+ * Sonst steht ein altes Tablet beim ersten Öffnen der Profile sekundenlang still.
+ */
+export function prepare() {
+  if (preparing) return;
+  preparing = true;
+  const step = () => {
+    const m = db.matches.find((x) => x.done && !results.has(x));
+    if (!m) {
+      preparing = false;
+      return;
+    }
+    const v = replay(m); // ohne viewOf, das soll sich das laufende Spiel merken
+    results.set(m, { winner: v.winner, legs: v.legWins });
+    prepareStats(m, v);
+    setTimeout(step, 30);
+  };
+  setTimeout(step, 3000); // erst soll das Menü stehen
+}
+
+export const winnerOf = (m: Match) => resultOf(m).winner;
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const profile = (id: string): Profile =>
@@ -314,10 +361,13 @@ export const activeProfiles = () => db.profiles.filter((p) => !p.gone);
 export const lastMatch = () => db.matches.filter((m) => m.done && !m.tour).sort((a, b) => b.done! - a.done!)[0];
 
 /** Ein Ergebnis gilt nur, solange die Paarung noch stimmt (z. B. nach einer Korrektur in einer früheren Runde). */
-export const resultsFor = (t: Tournament): Lookup => (game, a, b) => {
-  const m = db.matches.find((x) => x.done && x.tour?.id === t.id && x.tour.game === game && x.players.includes(a) && x.players.includes(b));
-  const v = m && viewOf(m);
-  return v?.winner ? { winner: v.winner, legs: v.legWins } : undefined;
+export const resultsFor = (t: Tournament): Lookup => {
+  const own = db.matches.filter((x) => x.done && x.tour?.id === t.id);
+  return (game, a, b) => {
+    const m = own.find((x) => x.tour!.game === game && x.players.includes(a) && x.players.includes(b));
+    const r = m && resultOf(m);
+    return r?.winner ? (r as Result) : undefined;
+  };
 };
 
 export const backup = () =>
