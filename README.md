@@ -32,6 +32,7 @@ Unter Optionen erstellt ein Gerät eine Gruppe, die anderen treten mit dem Code 
 - Den Schutz übernehmen der zufällige 12-stellige Code und `firestore.rules`. Die Werte in `src/firebase.ts` sind nicht geheim. Änderungen an den Regeln müssen in der [Firebase-Konsole](https://console.firebase.google.com/project/tripe1darts/firestore/rules) eingefügt werden.
 - Kostenlos sind 50.000 Lese- und 20.000 Schreibzugriffe am Tag. Ein Beitritt liest jeden Eintrag einmal (bei 5000 Matches rund 5000), danach kommt nur noch Neues. Nach einem App-Update wird darum nur ab dem ersten Eintrag neu geladen, den die alte Version nicht lesen konnte (`missed`).
 - Neue Regeln vor dem Release in der Konsole einfügen: Lehnt der Server einen Eintrag ab, hält das den ganzen Abgleich auf.
+- „Statistik zurücksetzen“ in den Optionen gleicht erst ab und legt dann für jedes Match einen Löscheintrag an. So bleiben die Matches auch weg, wenn ein Gerät mit alten Daten neu beitritt. Einträge nur in der Konsole zu löschen reicht nicht, die Geräte laden ihre Kopien beim Beitritt wieder hoch.
 - Beim Verlassen bleiben die Daten auf dem Gerät und in der Gruppe. Ganz löschen lässt sich eine Gruppe nur in der Konsole.
 
 Abgleich und Regeln gegen den Emulator testen (braucht Java 21 oder neuer):

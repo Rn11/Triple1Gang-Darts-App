@@ -5,7 +5,7 @@ import { isPlan } from './engine/plan';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
-  TABLES, changed, db, enterGroup, pending, receive, setGroup, setRefreshToken, settle, type Pending, type Profile, type Remote, type Table,
+  TABLES, changed, db, enterGroup, pending, receive, removeMatches, setGroup, setRefreshToken, settle, type Pending, type Profile, type Remote, type Table,
 } from './store';
 
 // Direkt über die REST-Schnittstelle statt mit dem Firebase-SDK: Das SDK nennt keine Mindestversion für alte
@@ -277,6 +277,23 @@ export async function joinGroup(input: string): Promise<string | undefined> {
     return e.status === 404 ? 'Diese Gruppe gibt es nicht. Bitte vergleiche den Code noch einmal.' : explain(e);
   }
   enter(code);
+  return undefined;
+}
+
+/**
+ * Löscht alle Matches, in einer Gruppe auf allen Geräten. Dafür wird vorher abgeglichen, sonst blieben Matches übrig, die dieses Gerät noch nicht kennt.
+ * Gibt eine Fehlermeldung zurück oder nichts, wenn es geklappt hat.
+ */
+export async function resetMatches(): Promise<string | undefined> {
+  const code = db.group?.code;
+  if (code) {
+    while (status.busy) await new Promise((ok) => setTimeout(ok, 100));
+    await sync();
+    if (!still(code)) return 'Die Gruppe hat sich gerade geändert. Es wurde nichts gelöscht.';
+    if (status.problem) return `Es wurde nichts gelöscht, weil der Abgleich mit der Gruppe nicht geklappt hat. ${status.problem}`;
+  }
+  removeMatches();
+  if (code) void sync();
   return undefined;
 }
 
