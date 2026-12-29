@@ -144,6 +144,29 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
     expect(b.db.group!.missed).toBeLessThan(Infinity);
     spy.mockRestore();
   });
+  it('setzt die Statistik für alle zurück, auch nach erneutem Beitritt', async () => {
+    const c = await device();
+    c.save('matches', match('m1', ['pa', 'x'])); // alte Kopie auf einem Gerät außerhalb der Gruppe
+    b.save('matches', match('m3', ['pb', 'y']));
+    await b.sync(); // a kennt m3 noch nicht
+    expect(await a.resetMatches()).toBeUndefined();
+    await both();
+    expect(await c.joinGroup(code)).toBeUndefined();
+    while (c.status.busy) await new Promise((ok) => setTimeout(ok, 5));
+    await both();
+    for (const d of [a, b, c]) {
+      expect(d.db.matches).toHaveLength(0);
+      expect(ids(d.db.profiles)).toEqual(['pa', 'pb']);
+      expect(d.pending.size).toBe(0);
+    }
+  });
+  it('löscht ohne Verbindung nichts', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('offline'));
+    expect(await a.resetMatches()).toMatch(/nichts gelöscht/);
+    spy.mockRestore();
+    expect(a.db.matches).toHaveLength(2);
+    expect(a.pending.size).toBe(0);
+  });
   it('weist falsche Codes ab', async () => {
     expect(await b.joinGroup('ABC')).toMatch(/12 Zeichen/);
     expect(await b.joinGroup('ABCD-EFGH-0123')).toMatch(/nicht vor/);

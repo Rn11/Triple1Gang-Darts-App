@@ -1,12 +1,44 @@
 import { useState } from 'preact/hooks';
 import { backup, restore, set, useDb } from '../store';
-import { Page, Toggle, Seg } from './bits';
+import { Page, Seg, Sheet, Toggle } from './bits';
 import { GroupSection } from './Group';
-import { online } from '../sync';
+import { online, resetMatches } from '../sync';
 import { Pad } from './Pad';
 import { canVibrate, device, ios, shareFile } from '../native';
 import { quality } from '../perf';
 import { version } from '../../package.json';
+
+function ResetSection() {
+  const { matches, group } = useDb();
+  const [ask, setAsk] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+  const count = matches.length === 1 ? 'Ein Match' : `Alle ${matches.length} Matches`;
+  const reset = async () => {
+    setErr('');
+    setBusy(true);
+    const e = await resetMatches();
+    setBusy(false);
+    if (e) return setErr(e);
+    setAsk(false);
+    setMsg(group ? 'Alle Matches sind gelöscht. Die anderen Geräte übernehmen das, sobald sie mit Internet offen sind.' : 'Alle Matches sind gelöscht.');
+  };
+  return (
+    <section><h2>Statistik zurücksetzen</h2>
+      <p class="hint">Löscht alle Matches {group ? 'für die ganze Gruppe, also auf allen Geräten' : 'auf diesem Gerät'}. Profile bleiben erhalten.</p>
+      <div class="actions"><button class="danger" disabled={!matches.length} onClick={() => { setErr(''); setMsg(''); setAsk(true); }}>Statistik zurücksetzen</button></div>
+      {msg ? <p role="status">{msg}</p> : !matches.length && <p class="hint">Es sind keine Matches gespeichert.</p>}
+      {ask && <Sheet title="Statistik zurücksetzen?" must={busy} onClose={() => setAsk(false)}>
+        <p>{count} {matches.length === 1 ? 'wird' : 'werden'} {group ? <b>auf allen Geräten der Gruppe</b> : 'auf diesem Gerät'} gelöscht, auch angefangene Spiele. Damit sind auch Rekorde, Trophäen, Titel und Turnierergebnisse weg.</p>
+        <p>Profile, Turniere und Termine bleiben. Rückgängig machen geht nur mit einer Sicherung, die du vorher erstellt hast.</p>
+        {err && <p class="error" role="alert">{err}</p>}
+        <button class="danger" disabled={busy} onClick={() => void reset()}>{busy ? 'Gleicht ab und löscht …' : 'Ja, alle Matches löschen'}</button>
+        <button class="quiet" disabled={busy} onClick={() => setAsk(false)}>Abbrechen</button>
+      </Sheet>}
+    </section>
+  );
+}
 
 export function Options() {
   const { settings: s, matches, group } = useDb();
@@ -41,6 +73,7 @@ export function Options() {
         </div>
         {msg && <p role="status">{msg}</p>}
       </section>
+      <ResetSection />
       <section><h2>Über die App</h2>
         <p class="hint">Version {version}. {device()}. {['Die Effekte laufen gerade sparsam, weil sie auf diesem Gerät geruckelt haben.', 'Die Effekte laufen gerade etwas reduziert, weil sie auf diesem Gerät geruckelt haben.', 'Alle Effekte sind aktiv.'][quality.level]} Die App misst die Bildrate und passt das von selbst an.</p>
         {ios ? <p class="hint">Updates kommen von selbst, wenn du die App mit Internet neu startest.</p>

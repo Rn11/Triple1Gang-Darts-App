@@ -210,6 +210,7 @@ function change(changes: Change[]) {
 
 export const save = <T extends Table>(table: T, item: Data[T][number]) => change([{ table, id: item.id, item }]);
 export const remove = (table: Table, id: string) => change([{ table, id }]);
+export const removeMatches = () => change(db.matches.map(({ id }) => ({ table: 'matches', id })));
 export const removeTour = (id: string) =>
   change([{ table: 'tours', id }, ...db.plans.filter((p) => 'tour' in p && p.tour === id).map((p) => ({ table: 'plans' as const, id: p.id }))]);
 /** Nach dem Zusammenführen von Profilen kann es mehrere Einträge für eine Person geben, dann bleibt einer. */
