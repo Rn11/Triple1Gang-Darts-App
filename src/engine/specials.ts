@@ -7,7 +7,7 @@ type Shown = Pick<TurnView, 'darts' | 'bust' | 'before' | 'after' | 'won'>;
 export interface SpecialTurn {
   /** Gruppe für die Statistik */
   kind: 'Chips' | 'Flips' | 'Zwiebelringe' | 'Leere Tüte' | 'Tonne' | 'Jackpot' | '180' | 'Shanghai' | 'Notruf' | 'Super-Notruf' | 'Littler' | 'Kein Littler' | 'Big Fish' | 'Little Fish' | '106' | 'Schnapszahl'
-    | 'Polizei' | 'ERROR' | 'Schnapszahl-Wurf' | 'Taktische Null' | 'Tops-Tops' | 'Triple-Double' | 'Bullseye-Finish' | 'Ansage' | 'Straße';
+    | 'Polizei' | 'ERROR' | 'Schnapszahl-Wurf' | 'Taktische Null' | 'Tops-Tops' | 'Triple-Double' | 'Double-Double' | 'Bullseye-Finish' | 'TRIPLE 1 GANG' | 'TRIPLE 5 GANG' | 'Ansage' | 'Straße';
   name: string;
   /** Zweite Zeile im Effekt */
   sub?: string;
@@ -43,6 +43,7 @@ export function detect(darts: Dart[]): SpecialTurn | undefined {
     const n = f[0].s;
     const ms = f.map((d) => d.m).join('');
     if (n === 20 && ms === '333') return { kind: '180', name: '180!' };
+    if (ms === '333' && (n === 1 || n === 5)) return { kind: `TRIPLE ${n} GANG`, name: `TRIPLE ${n} GANG!` };
     if (n === 7 && ms === '111') return { kind: 'Jackpot', name: 'Jackpot!' };
     if (n <= 20 && ms === '321') return { kind: 'Shanghai', name: n === 20 ? 'Shanghai!' : `${n}er-Shanghai` };
     if (n <= 20 && ms === '311') return { kind: 'Tonne', name: TONS[n] ?? `${n}er-Tonne` };
@@ -97,6 +98,7 @@ export function finishesOf({ darts, before, after, won }: Shown): SpecialTurn[] 
   if (gag106({ before, darts }) === 3) add('106', '106!');
   if (is(prev, 20, 2) && is(last, 20, 2)) add('Tops-Tops');
   if (prev && last.s <= 20 && is(prev, last.s, 3) && is(last, last.s, 2)) add('Triple-Double');
+  if (prev && last.m === 2 && is(prev, last.s, 2)) add('Double-Double');
   if (is(last, 25, 2)) add('Bullseye-Finish');
   return found;
 }
@@ -150,7 +152,7 @@ export function detectTurn(t: Shown): SpecialTurn | undefined {
   return n && t.bust ? { ...n, name: `${n.name.replace(/!$/, '')} (überworfen)` } : n;
 }
 /** Diese Aufnahmen stehen in der Statistik bei den Checks. */
-export const isFinish = (n: SpecialTurn) => ['Big Fish', 'Little Fish', '106', 'Tops-Tops', 'Triple-Double', 'Bullseye-Finish'].includes(n.kind);
+export const isFinish = (n: SpecialTurn) => ['Big Fish', 'Little Fish', '106', 'Tops-Tops', 'Triple-Double', 'Double-Double', 'Bullseye-Finish'].includes(n.kind);
 
 /** Wie groß ein Check gefeiert wird: 1 = klein, 2 = drei Darts oder ab 61, 3 = ab 100, 4 = ab 130, 5 = ab 160 */
 export const finishTier = ({ before, darts }: Pick<TurnView, 'before' | 'darts'>): 1 | 2 | 3 | 4 | 5 =>

@@ -9,7 +9,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { ChartColumn, ChevronRight, History, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
 import { installed, ios, setupNative } from './native';
 import { quality } from './perf';
-import { load, postpone, useDb } from './store';
+import { gang, load, postpone, useDb } from './store';
 import { startSync } from './sync';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
@@ -35,7 +35,7 @@ function Home() {
     <div class="home">
       <div class="art" aria-hidden="true"><Board /></div>
       <div class="menu">
-        <h1>TRIPLE 1 GANG<span>Darts App</span></h1>
+        <h1>TRIPLE {gang()} GANG<span>Darts App</span></h1>
         {group?.name && <p class="hint">{groupName(group)}</p>}
         {!persistent && <p class="error" role="alert">Dieses Gerät erlaubt gerade kein Speichern. Matches gehen beim Schließen verloren.</p>}
         {ios && !installed && (

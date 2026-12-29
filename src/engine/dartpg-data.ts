@@ -16,7 +16,7 @@ export interface HeroClass {
 }
 
 export const CLASSES: Record<ClassId, HeroClass> = {
-  warrior: { name: 'Warrior', sp: 1000, maxMp: 12, mpr: 2, passive: 'Fortitude', text: '1 Abpraller pro Runde darf wiederholt werden.' },
+  warrior: { name: 'Warrior', sp: 1000, maxMp: 12, mpr: 2, passive: 'Fortitude', text: '1 Bounce Out pro Runde darf wiederholt werden.' },
   paladin: { name: 'Paladin', sp: 1300, maxMp: 14, mpr: 3, passive: 'Aegis', text: 'Immun gegen alle Effekte, die die eigenen SP erhöhen würden.' },
   berserker: { name: 'Berserker', sp: 1350, maxMp: 10, mpr: 3, passive: 'Fury', text: '1x pro Runde ein Feld ansagen: Treffer zählt doppelt, jedes andere Feld 0.' },
   warden: { name: 'Warden', sp: 950, maxMp: 12, mpr: 2, passive: 'Convergence', text: 'Ein überworfener Dart darf 1x pro Runde erneut geworfen werden.' },

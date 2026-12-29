@@ -56,6 +56,10 @@ const crunch = () => [0, 0.09, 0.2, 0.27, 0.42].forEach((t) => noise(t, 0.09, 25
 const siren = (n: number) => Array.from({ length: n * 2 }, (_, i) => tone(i % 2 ? 587 : 440, i * 0.27, 0.27, 'square', 0.1));
 /** Aufsteigende Blubberblasen */
 const bubbles = (n: number, f: number) => Array.from({ length: n }, (_, i) => tone(f * (1 + Math.random()), i * 0.09, 0.1, 'sine', 0.3, f * 3));
+const gangSound = (f: number) => {
+  [0, 0.22, 0.44].forEach((t) => { noise(t, 0.1, 350, 1); tone(110, t, 0.2, 'sine', 0.8, 40); });
+  [0.75, 0.93, 1.02, 1.2].forEach((t, i) => [1, 1.26, 1.5].forEach((k) => tone(f * k * (i === 3 ? 1.33 : 1), t, i === 3 ? 1 : 0.1, 'sawtooth', 0.08)));
+};
 type Kind = SpecialTurn['kind'] | 'Check';
 const chime = (n: number) => [523, 659, 784, 1047, 1319, 1568].slice(0, n).forEach((f, i) => tone(f, i * 0.1, i === n - 1 ? 0.7 : 0.16, 'triangle', 0.25));
 const SOUNDS: Record<Kind, () => void> = {
@@ -67,6 +71,10 @@ const SOUNDS: Record<Kind, () => void> = {
   'Tops-Tops': () => { [0, 0.22].forEach((t) => { noise(t, 0.08, 500, 1); tone(150, t, 0.15, 'sine', 0.7, 60); }); [784, 784, 1047].forEach((f, i) => tone(f, 0.45 + i * 0.14, i === 2 ? 0.8 : 0.12, 'square', 0.1)); },
   'Triple-Double': () => { noise(0, 0.2, 1500, 0.6); [330, 415, 494, 659, 831].forEach((f, i) => tone(f, 0.1 + i * 0.1, i === 4 ? 0.8 : 0.16, 'square', 0.1)); },
   'Bullseye-Finish': () => { tone(1400, 0, 0.35, 'sine', 0.25, 300); noise(0.34, 0.12, 400, 1); [523, 784, 1047].forEach((f, i) => tone(f, 0.45 + i * 0.12, i === 2 ? 0.8 : 0.16, 'triangle', 0.3)); },
+  'Double-Double': () => { [0, 0.24].forEach((t) => { noise(t, 0.08, 700, 1); tone(180, t, 0.14, 'sine', 0.7, 70); }); [587, 587, 740, 880].forEach((f, i) => tone(f, 0.5 + i * 0.11, i === 3 ? 0.8 : 0.12, 'square', 0.1)); },
+  // Drei Einschläge, dann hupt die Gang
+  'TRIPLE 1 GANG': () => gangSound(196),
+  'TRIPLE 5 GANG': () => gangSound(262),
   Ansage: () => [784, 1047].forEach((f, i) => tone(f, i * 0.12, 0.25)),
   Straße: () => [523, 587, 659].forEach((f, i) => tone(f, i * 0.2, i === 2 ? 0.6 : 0.18, 'square', 0.1)),
   Chips: crunch,
@@ -113,6 +121,7 @@ const LOOK: Partial<Record<Kind, string>> = {
   Shanghai: 'shanghai', Notruf: 'notruf', 'Super-Notruf': 'notruf super', Littler: 'littler', 'Kein Littler': 'nope',
   'Big Fish': 'fish big', 'Little Fish': 'fish', '106': 'gag',
   Polizei: 'notruf', ERROR: 'glitch', 'Schnapszahl-Wurf': 'cheers', 'Taktische Null': 'tactic', Straße: 'road',
+  'TRIPLE 1 GANG': 'gang', 'TRIPLE 5 GANG': 'gang five',
 };
 const GLASS = <><path d="M9 6h18l-3 25H12Z" fill="#dfeef2" opacity=".55" /><path d="M10 14h16l-2 15H12Z" fill="#e6a93c" /><path d="M9 6h18l-3 25H12Z" fill="none" stroke="#f5efe2" stroke-width="2" /></>;
 const STAR = 'M18 3l4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1Z';
@@ -125,6 +134,9 @@ const SHAPES: Partial<Record<Kind, preact.JSX.Element>> = {
   'Taktische Null': <text x="18" y="30" text-anchor="middle" font-size="34" font-weight="700" fill="#7fd08a">0</text>,
   'Tops-Tops': tag('D20', '#c8362e'),
   'Triple-Double': tag('T+D', '#1f7a48'),
+  'Double-Double': tag('D+D', '#7d55b8'),
+  'TRIPLE 1 GANG': tag('T1', '#1f7a48'),
+  'TRIPLE 5 GANG': tag('T5', '#c8362e'),
   'Bullseye-Finish': <><circle cx="18" cy="18" r="16" fill="#e8d9b5" /><circle cx="18" cy="18" r="11" fill="#1f7a48" /><circle cx="18" cy="18" r="5.5" fill="#c8362e" /></>,
   Straße: tag('+1', '#4a4a4a'),
   Chips: <><path d="M4 22C2 10 16 2 27 6s9 18-2 23S6 32 4 22Z" fill="#eebc4a" /><path d="M9 21c1-7 8-11 15-9" stroke="#c48a22" stroke-width="2" fill="none" /></>,
@@ -227,7 +239,7 @@ export function announce(name: string, match: boolean) {
   if (db.settings.voice) say(match ? `${name} gewinnt das Match` : `Leg für ${name}`, true);
 }
 
-const BEAM: Kind[] = ['Shanghai', 'Littler', 'Bullseye-Finish'];
+const BEAM: Kind[] = ['Shanghai', 'Littler', 'Bullseye-Finish', 'TRIPLE 1 GANG', 'TRIPLE 5 GANG'];
 export function Effects() {
   const [s, set] = useState<Show>();
   const [, redraw] = useState(0);
@@ -255,6 +267,7 @@ export function Effects() {
         }}>{SHAPES[kind]}</svg>
       ))}
       {kind === 'Big Fish' && <svg class="whopper" viewBox="0 0 36 36">{SHAPES['Big Fish']}</svg>}
+      {(kind === 'TRIPLE 1 GANG' || kind === 'TRIPLE 5 GANG') && <div class="crew">{[0, 1, 2].map((i) => <svg key={i} viewBox="0 0 36 36">{SHAPES[kind]}</svg>)}</div>}
       {kind === 'Polizei' && <svg class="car" viewBox="0 0 72 36">{CAR}</svg>}
       {kind === 'Schnapszahl-Wurf' && <><svg class="glass l" viewBox="0 0 36 36">{GLASS}</svg><svg class="glass r" viewBox="0 0 36 36">{GLASS}</svg></>}
       <strong data-text={s.title}>{s.title}{s.sub && <small>{s.sub}</small>}</strong>

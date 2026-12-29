@@ -1,10 +1,13 @@
+import type { ComponentChildren } from 'preact';
 import { useMemo } from 'preact/hooks';
-import { ChevronRight, Medal, Star, TrendingUp, Trophy } from 'lucide-preact';
-import { newRecords } from '../engine/records';
+import { ChevronRight, Medal, PartyPopper, Star, TrendingUp, Trophy } from 'lucide-preact';
+import { dartLabel } from '../engine/board';
+import type { MatchView } from '../engine/match';
+import { landmarks, newRecords, type Landmark } from '../engine/records';
 import { GOOD_FROM, computeStats, type Stats } from '../engine/stats';
 import type { Match } from '../engine/types';
 import { db, profile, viewOf } from '../store';
-import { Avatar, amount, byCount, go } from './bits';
+import { Avatar, amount, byCount, go, num } from './bits';
 import { newAwards } from './Player';
 
 const times = (name: string, n: number) => (n > 1 ? `${n}x ${name}` : name);
@@ -23,14 +26,39 @@ const special = (s: Stats): string[] => {
   ];
 };
 
-/** Rekorde, neue Titel und besondere Würfe eines beendeten Matches */
-export function Highlights({ m }: { m: Match }) {
-  const { records, fresh, extras } = useMemo(() => {
+const BEST: Record<string, string> = { 'Average im Match': 'Bester', 'Average im Leg': 'Bester', Finish: 'Höchstes', Aufnahme: 'Höchste' };
+/** Wer den runden Dart geworfen hat und wohin */
+function thrower(v: MatchView, { dart, p }: Landmark) {
+  let left = dart ?? 0;
+  if (!left) return;
+  for (const leg of v.legs) for (const t of leg.turns) {
+    if (p && t.p !== p) continue;
+    if (left <= t.darts.length) return { p: t.p, dart: dartLabel(t.darts[left - 1]) };
+    left -= t.darts.length;
+  }
+  return;
+}
+function Big({ mark, v }: { mark: Landmark; v: MatchView }) {
+  const by = thrower(v, mark);
+  return (
+    <li><PartyPopper size={40} /><span><b>{num(mark.n, 0)}{mark.unit === '180er' ? '' : '.'} {mark.unit}</b>
+      {mark.p ? `von ${profile(mark.p).name}` : 'von allen zusammen'}{by && (mark.p ? `, eine ${by.dart}` : `, geworfen von ${profile(by.p).name}: ${by.dart}`)}</span></li>
+  );
+}
+
+/** Rekorde, neue Titel und besondere Würfe eines beendeten Matches. Das Größte steht noch über der Tabelle (`children`). */
+export function Highlights({ m, v, children }: { m: Match; v: MatchView; children: ComponentChildren }) {
+  const { marks, tops, records, fresh, extras } = useMemo(() => {
     const before = db.matches.filter((x) => x.done && x.id !== m.id && x.done < m.done!);
     const now = m.players.map((p) => computeStats([m], p, viewOf));
     const latest = !db.matches.some((x) => (x.done ?? 0) > m.done!);
+    const had = m.players.map((p) => computeStats(before, p, viewOf));
+    const everyone = computeStats(before, undefined, viewOf);
+    const all = newRecords(m.players, now, had, everyone);
     return {
-      records: newRecords(m.players, now, m.players.map((p) => computeStats(before, p, viewOf)), computeStats(before, undefined, viewOf)),
+      marks: landmarks(m.players, now, had, everyone),
+      tops: all.filter((r) => r.all),
+      records: all.filter((r) => !r.all),
       // Nur beim neuesten Match, sonst wären alle später verdienten Titel falsch zugeordnet
       fresh: latest ? newAwards(m) : [],
       extras: m.players.map((p, i) => ({ p, list: special(now[i]) })).filter((x) => x.list.length),
@@ -38,9 +66,14 @@ export function Highlights({ m }: { m: Match }) {
   }, [m]);
   return (
     <>
-      {records.length > 0 && <section class="records"><h2>Neue Rekorde</h2><ul class="rows">{records.map((r) => (
-        <li key={r.p + r.label} class={r.all ? 'top' : ''}>{r.all ? <Trophy size={28} class="gold" /> : <TrendingUp size={28} />}
-          <span>{r.label}: {amount(r.kind, r.value)}<small>{r.all ? 'Rekord aller Spieler' : 'Persönlicher Rekord'} von {profile(r.p).name}{r.old !== undefined && `, vorher ${amount(r.kind, r.old)}`}</small></span></li>))}</ul></section>}
+      {marks.length + tops.length > 0 && <ul class="landmarks">
+        {marks.map((x) => <Big key={x.unit + x.p} mark={x} v={v} />)}
+        {tops.map((r) => <li key={r.p + r.label}><Trophy size={40} /><span><b>{BEST[r.label] ?? 'Schnellstes'} {r.label}: {amount(r.kind, r.value)}</b>Rekord aller Spieler von {profile(r.p).name}{r.old !== undefined && `, vorher selbst ${amount(r.kind, r.old)}`}</span></li>)}
+      </ul>}
+      {children}
+      {records.length > 0 && <section><h2>Persönliche Rekorde</h2><ul class="rows">{records.map((r) => (
+        <li key={r.p + r.label}><TrendingUp size={28} />
+          <span>{r.label}: {amount(r.kind, r.value)}<small>{profile(r.p).name}{r.old !== undefined && `, vorher ${amount(r.kind, r.old)}`}</small></span></li>))}</ul></section>}
       {fresh.length > 0 && <section><h2>Neu freigeschaltet</h2><ul class="rows">{fresh.map((t) => <li key={t.p + t.name}><button onClick={() => go('player-' + t.p)}>
         {t.stage ? <Medal size={32} class={`medal s${t.stage}`} /> : t.hard ? <Star size={32} class="gold" /> : <Avatar id={t.p} />}<span>{t.name}<small>{profile(t.p).name}{t.stage ? ', Meilenstein' : ', Titel'}</small></span><ChevronRight /></button></li>)}</ul></section>}
       {extras.length > 0 && <section><h2>Besonderes</h2><ul class="rows">{extras.map(({ p, list }) => <li key={p}><Avatar id={p} /><span>{profile(p).name}<small>{list.join(', ')}</small></span></li>)}</ul></section>}

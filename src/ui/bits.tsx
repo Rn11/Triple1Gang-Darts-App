@@ -34,7 +34,10 @@ export const ICONS: Record<string, { label: string; C: (p: { size?: number | str
     ] as [string, string, never][]
   ).map(([id, label, C]) => [id, { label, C }]),
 );
-export const COLORS = ['#c8362e', '#e0702a', '#d9a521', '#2f8f57', '#2a8c99', '#3f6fc4', '#7d55b8', '#b9487f', '#7b6a58', '#d8c9a3'];
+export const COLORS = ['#c8362e', '#e0702a', '#d9a521', '#2f8f57', '#2a8c99', '#3f6fc4', '#7d55b8', '#b9487f', '#7b6a58', '#d8c9a3',
+  '#8e1f3a', '#f2938c', '#f2d64b', '#9ccb3b', '#1d4d3a', '#7fd1c7', '#8fc1ee', '#22315e', '#c9a4e6', '#8a8f98'];
+/** Auf hellen Farben ist das Symbol dunkel */
+const isLight = (c: string) => parseInt(c.slice(1, 3), 16) * 0.3 + parseInt(c.slice(3, 5), 16) * 0.59 + parseInt(c.slice(5, 7), 16) * 0.11 > 145;
 
 export function Avatar({ id, size = 40 }: { id: string; size?: number }) {
   const p = profile(id);
@@ -43,7 +46,7 @@ export function Avatar({ id, size = 40 }: { id: string; size?: number }) {
 export function Face({ p, size = 40 }: { p: { icon: string; color: string; photo?: string }; size?: number }) {
   const I = (ICONS[p.icon] ?? ICONS.target).C;
   return (
-    <span class="avatar" style={{ width: `${size}px`, height: `${size}px`, background: p.color, color: p.color === '#d8c9a3' || p.color === '#d9a521' ? '#171614' : '#fff' }}>
+    <span class="avatar" style={{ width: `${size}px`, height: `${size}px`, background: p.color, color: isLight(p.color) ? '#171614' : '#fff' }}>
       {p.photo ? <img src={p.photo} alt="" /> : <I size={size * 0.6} />}
     </span>
   );

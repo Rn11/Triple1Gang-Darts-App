@@ -96,3 +96,40 @@ export function newRecords(players: string[], now: Stats[], before: Stats[], eve
     });
   });
 }
+
+/** Runde Zahlen, die ein eigener Meilenstein sind. Die kleinste steht je Zähler dabei. */
+const COUNTERS: { unit: string; from: number; own: number; n: (s: Stats) => number; dart?: true }[] = [
+  { unit: 'geworfener Dart', from: 1000, own: 1000, n: (s) => s.darts, dart: true },
+  { unit: 'Punkt in X01', from: 100000, own: 10000, n: (s) => s.x01.points },
+  { unit: 'Triple 20', from: 100, own: 100, n: (s) => s.fields[20]?.[2] ?? 0 },
+  { unit: 'Check', from: 100, own: 100, n: (s) => s.checkout.hit },
+  { unit: '180er', from: 25, own: 25, n: (s) => s.over[180] },
+];
+/** Größte runde Zahl (1, 2,5 oder 5 mal Zehnerpotenz, ab einer Million jede volle), die zwischen `before` und `after` erreicht wurde */
+export function crossed(before: number, after: number, from: number): number | undefined {
+  const million = Math.floor(after / 1e6) * 1e6;
+  if (million > before) return million;
+  let hit: number | undefined;
+  for (let ten = 10; ten <= after; ten *= 10) for (const n of [ten, ten * 2.5, ten * 5]) if (n >= from && n > before && n <= after) hit = n;
+  return hit;
+}
+export interface Landmark {
+  /** Fehlt, wenn die ganze Runde gemeinsam gezählt wird */
+  p?: string;
+  n: number;
+  unit: string;
+  /** Der wievielte Dart dieses Matches es war, gezählt über alle oder nur über `p` */
+  dart?: number;
+}
+/** Runde Zahlen, die mit diesem Match erreicht wurden, gemeinsam und je Spieler. Parameter wie bei newRecords. */
+export function landmarks(players: string[], now: Stats[], before: Stats[], everyone: Stats): Landmark[] {
+  return COUNTERS.flatMap(({ unit, from, own, n, dart }) => {
+    const mark = (had: number, got: number, min: number, p?: string): Landmark[] => {
+      const hit = crossed(had, had + got, min);
+      return hit ? [{ p, n: hit, unit, ...(dart ? { dart: hit - had } : {}) }] : [];
+    };
+    const all = mark(n(everyone), now.reduce((a, s) => a + n(s), 0), from);
+    // Wer bisher allein spielt, bekommt dieselbe Zahl nicht zweimal
+    return [...all, ...players.flatMap((p, i) => (n(before[i]) === n(everyone) ? [] : mark(n(before[i]), n(now[i]), own, p)))];
+  });
+}

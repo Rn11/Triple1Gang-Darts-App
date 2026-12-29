@@ -307,9 +307,11 @@ export function drawNumbers(players: string[], rnd = Math.random): Record<string
   return Object.fromEntries(players.map((p) => [p, pool.splice(Math.floor(rnd() * pool.length), 1)[0]]));
 }
 
-export const newLeg = (cfg: Config, order: string[]): Leg => ({
+/** `bull` = Ergebnis des Ausbullens, falls ausgebullt wurde */
+export const newLeg = (cfg: Config, order: string[], bull?: string[]): Leg => ({
   order,
   turns: [],
+  ...(bull ? { bull } : {}),
   ...(cfg.mode === 'killer' ? { numbers: drawNumbers(order) } : {}),
 });
 

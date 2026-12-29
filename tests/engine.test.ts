@@ -5,8 +5,8 @@ import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
 import { fromRow, pack, toRow } from '../src/engine/pack';
 import { callRest, detect, detectTurn, finishTier, street, thrown111 } from '../src/engine/specials';
-import { newRecords } from '../src/engine/records';
-import { computeStats, form, loadStats, prepareStats, saveStats } from '../src/engine/stats';
+import { crossed, landmarks, newRecords } from '../src/engine/records';
+import { computeStats, form, loadStats, prepareStats, saveStats, targetOf } from '../src/engine/stats';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
 import { DEFAULT_CONFIG, type Action, type Config, type Hero, type Match } from '../src/engine/types';
 
@@ -442,7 +442,7 @@ describe('Wünsche nach Version 0.7.0', () => {
   it.each(['D1 0 1', '4 T4 0', '19 19 T3', '20 18 5', '5 5 1'])('%s ist nichts Besonderes', (t) => expect(detect(ds(t))).toBeUndefined());
 
   it('erkennt besondere Finishes nur als Check und zählt sie nebeneinander', () => {
-    expect(stats(80, 'D20 D20').checks).toEqual({ 'Tops-Tops': 1 });
+    expect(stats(80, 'D20 D20').checks).toEqual({ 'Tops-Tops': 1, 'Double-Double': 1 });
     expect(stats(80, '0 T16 D16').checks).toEqual({ 'Triple-Double': 1 });
     expect(stats(95, 'T19 D19').checks).toEqual({ 'Triple-Double': 1 });
     expect(stats(170, 'T20 T20 BULL').checks).toEqual({ 'Big Fish': 1, 'Bullseye-Finish': 1 });
@@ -506,5 +506,64 @@ describe('Wünsche nach Version 0.7.0', () => {
     const r = newRecords(['a'], [s('T20 D20', 100)], [s('D20')], s('T20 T20 BULL', 170));
     expect(r.find((x) => x.label === 'Finish')).toMatchObject({ value: 100, old: 40, all: false });
     expect(newRecords(['a'], [s('T20 T20 BULL', 170)], [s('D20')], s('D20')).find((x) => x.label === 'Finish')).toMatchObject({ all: true });
+  });
+});
+
+describe('Wünsche nach Version 0.8.0', () => {
+  it('erkennt TRIPLE 1 GANG und TRIPLE 5 GANG', () => {
+    expect(detect(ds('T1 T1 T1'))?.name).toBe('TRIPLE 1 GANG!');
+    expect(detect(ds('T5 T5 T5'))?.name).toBe('TRIPLE 5 GANG!');
+    expect(detect(ds('T5 T5 T1'))).toBeUndefined();
+    expect(detect(ds('T7 T7 T7'))).toBeUndefined();
+  });
+
+  it('nennt den Double-Double-Weg, stört aber kein Finish mit einem Dart', () => {
+    const has = (rest: number, darts: number, out: 'double' | 'master' | 'single', limit = 3) => checkouts(rest, darts, out, limit).some((r) => r.darts.length === 2 && r.darts[0].m === 2 && r.darts[1].m === 2 && r.darts[0].s === r.darts[1].s);
+    for (let n = 11; n <= 20; n++) expect(has(n * 4, 2, 'double')).toBe(true);
+    expect(checkouts(64, 3, 'double').map((r) => r.darts)).toContainEqual(ds('D16 D16'));
+    expect(checkouts(100, 3, 'double').map((r) => r.darts)).toContainEqual(ds('BULL BULL'));
+    expect(has(64, 1, 'double')).toBe(false);
+    expect(has(40, 3, 'double')).toBe(false);
+    expect(has(40, 3, 'double', 12)).toBe(true);
+    expect(checkouts(64, 3, 'double')[0].darts).toEqual(checkouts(64, 3, 'double', 1)[0].darts);
+  });
+
+  it('zählt Double-Double neben Tops-Tops als Finish', () => {
+    const checks = (start: number, s: string) => computeStats([{ ...play(match({ start }), s), done: 2 }], 'a').checks;
+    expect(checks(64, 'D16 D16')).toEqual({ 'Double-Double': 1 });
+    expect(checks(80, 'D20 D20')).toEqual({ 'Tops-Tops': 1, 'Double-Double': 1 });
+    expect(checks(60, 'D10 D20')).toEqual({});
+  });
+
+  it('rechnet die Check-out-Quote je Feld, die Summen passen zur Gesamtquote', () => {
+    const s = computeStats([{ ...play(match({ start: 40 }), '20 0 0 1 1 1 D10'), done: 2 }], 'a');
+    expect(s.aimed).toEqual({ D20: 1, D10: 3 });
+    expect(s.checkedOn).toEqual({ D10: 1 });
+    const sum = (x: Record<string, number>) => Object.values(x).reduce((a, b) => a + b, 0);
+    expect([sum(s.aimed), sum(s.checkedOn)]).toEqual([s.checkout.of, s.checkout.hit]);
+    expect(targetOf(60, 'master')).toBe('T20');
+    expect(targetOf(50, 'double')).toBe('D25');
+    expect(targetOf(20, 'single')).toBe('20');
+    expect(targetOf(20, 'single', d('D10'))).toBe('D10');
+  });
+
+  it('hält das Ausbullen fest, in alten Matches ab dem zweiten Leg', () => {
+    const cfg = { ...DEFAULT_CONFIG, start: 40, legs: 2, legOrder: 'bull' as const };
+    const m: Match = { id: 'm', at: 1, done: 2, players: ['a', 'b'], cfg, legs: [newLeg(cfg, ['b', 'a'], ['b', 'a'])] };
+    const two = play({ ...play(m, 'D20'), legs: [...play(m, 'D20').legs, newLeg(cfg, ['a', 'b'])] }, 'D20');
+    expect(computeStats([two], 'a').bull).toEqual({ of: 2, won: 1, places: 3 });
+    expect(computeStats([pack(two)], 'b').bull).toEqual({ of: 2, won: 1, places: 3 });
+    expect(computeStats([{ ...play(match({ start: 40 }), 'D20'), done: 2 }], 'a').bull.of).toBe(0);
+  });
+
+  it('findet runde Zahlen, auch die Million', () => {
+    expect(crossed(999_990, 1_000_010, 1000)).toBe(1_000_000);
+    expect(crossed(2_999_999, 3_000_000, 1000)).toBe(3_000_000);
+    expect(crossed(990, 1010, 1000)).toBe(1000);
+    expect(crossed(1000, 1010, 1000)).toBeUndefined();
+    expect(crossed(90, 110, 1000)).toBeUndefined();
+    const s = (darts: number) => ({ ...computeStats([]), darts });
+    expect(landmarks(['a', 'b'], [s(6), s(9)], [s(400), s(995)], s(9990))).toEqual([
+      { p: undefined, n: 10000, unit: 'geworfener Dart', dart: 10 }, { p: 'b', n: 1000, unit: 'geworfener Dart', dart: 5 }]);
   });
 });

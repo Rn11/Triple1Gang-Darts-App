@@ -1,4 +1,4 @@
-import { points, type Special } from './board';
+import { dartLabel, points, type Dart, type Special } from './board';
 import { oneDartFinish } from './checkout';
 import { detectTurn, finishesOf, gag106, isBlank, isFinish, littler, quasi106, tacticalZero, wrongDouble } from './specials';
 import { outFor, replay, startFor, type MatchView } from './match';
@@ -67,6 +67,11 @@ export interface Stats {
   /** X01-Matches ab diesem Average */
   good: Record<number, number>;
   checkout: Rate;
+  /** Dasselbe je Feld, „D16“: Darts auf dieses Feld und Checks damit */
+  aimed: Record<string, number>;
+  checkedOn: Record<string, number>;
+  /** Ausbullen: Teilnahmen, Siege und Summe der Plätze */
+  bull: { of: number; won: number; places: number };
   setup: Rate;
   fix: Rate;
   busts: number;
@@ -97,7 +102,7 @@ export const emptyStats = (): Stats => ({
   overBust: Object.fromEntries(OVER.map((n) => [n, 0])), blank: { scoring: 0, finish: 0 }, littler: rate(), gag106: [0, 0, 0, 0], quasi106: 0,
   finishes: Object.fromEntries(FINISHES.map((n) => [n, 0])), finish3: 0, checks: {}, tactical: 0, wrong: {},
   good: Object.fromEntries(GOOD.map((n) => [n, 0])),
-  checkout: rate(), setup: rate(), fix: rate(),
+  checkout: rate(), aimed: {}, checkedOn: {}, bull: { of: 0, won: 0, places: 0 }, setup: rate(), fix: rate(),
   busts: 0, darts: 0, misses: 0, fields: {}, specials: {}, holes: {}, named: {}, fullTurns: 0,
   mpr: { marks: 0, rounds: 0 },
 });
@@ -118,6 +123,16 @@ const mean = (sum: number, n: number) => (n ? sum / n : undefined);
 const top = (b: Best | undefined, value: number, match: string, low = false): Best =>
   !b || (low ? value < b.value : value > b.value) ? { value, match } : b;
 
+/**
+ * Das Feld, auf das bei diesem Ein-Dart-Finish gezielt wurde. Bei einem Treffer ist es bekannt, sonst gilt das übliche:
+ * erst das Double, bei Single Out die Single, sonst das Triple.
+ */
+export function targetOf(rest: number, out: OutMode, hit?: Dart): string {
+  if (hit) return hit.c ? 'Loch 8' : dartLabel(hit);
+  if (out === 'single' && (rest <= 20 || rest === 25)) return String(rest);
+  return dartLabel(oneDartFinish(rest, 'double') ? { s: rest / 2, m: 2 } : { s: rest / 3, m: 3 });
+}
+
 /** Wertet ein Match für einen Spieler aus. `mpr.rounds` zählt hier noch Darts. */
 function matchStats(m: Match, p: string, v: MatchView): Part {
   const s = emptyStats();
@@ -134,6 +149,14 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
     if (leg.winner) {
       s.legs.of++;
       if (leg.winner === p) s.legs.hit++;
+    }
+    // Ab dem zweiten Leg steht das Ergebnis auch in älteren Matches fest: Dort ist es die Wurfreihenfolge
+    const bull = leg.clean.bull ?? (li && m.cfg.legOrder === 'bull' ? leg.clean.order : []);
+    const place = bull.length > 1 ? bull.indexOf(p) + 1 : 0;
+    if (place) {
+      s.bull.of++;
+      s.bull.places += place;
+      if (place === 1) s.bull.won++;
     }
     const legSum = { points: 0, darts: 0 };
     const turns = leg.turns.filter((t) => t.p === p);
@@ -186,7 +209,12 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
         if (!oneDartFinish(t.rests[i], out) && !hole) return;
         const last = i === t.darts.length - 1;
         s.checkout.of++;
-        if (last && t.won) s.checkout.hit++;
+        const field = targetOf(t.rests[i], out, last && t.won ? d : undefined);
+        s.aimed[field] = (s.aimed[field] ?? 0) + 1;
+        if (last && t.won) {
+          s.checkout.hit++;
+          s.checkedOn[field] = (s.checkedOn[field] ?? 0) + 1;
+        }
         else if (!last && !oneDartFinish(t.rests[i + 1], out)) {
           // Finish verpasst und kein Ein-Dart-Finish mehr: Bringt der Rest der Aufnahme wieder eines?
           s.fix.of++;
