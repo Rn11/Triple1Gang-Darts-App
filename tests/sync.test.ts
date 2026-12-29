@@ -106,6 +106,27 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
     expect(await c.createGroup('Neu', 'N')).toBeUndefined();
     expect(c.db.group).toMatchObject({ name: 'Neu', tag: 'N' });
   });
+  it('trägt einen auf dem Server fehlenden Gruppennamen nach', async () => {
+    await a.renameGroup('Triple 1 Gang', 'T1G');
+    const url = `http://127.0.0.1:8080/v1/projects/demo-darts/databases/(default)/documents/groups/${code}/items/group_info`;
+    expect((await fetch(url, { method: 'DELETE', headers: { Authorization: 'Bearer owner' } })).status).toBe(200);
+    // Nach einem Neustart: Ein Gerät kennt den Namen noch, das andere nicht
+    const [knows, blank] = [await device(), await device()];
+    const group = { code, cursor: 0, app: '', missed: Infinity };
+    blank.setGroup({ ...group });
+    await blank.sync();
+    expect(blank.db.group!.name).toBeUndefined();
+    knows.setGroup({ ...group, name: 'Triple 1 Gang', tag: 'T1G' });
+    await knows.sync();
+    expect(knows.status.problem).toBeUndefined();
+    await blank.sync();
+    expect(blank.db.group).toMatchObject({ name: 'Triple 1 Gang', tag: 'T1G' });
+    // Ein alter Name überschreibt den auf dem Server nicht
+    const old = await device();
+    old.setGroup({ ...group, cursor: Date.now(), name: 'Alt', tag: 'A' });
+    await old.sync();
+    expect(old.db.group).toMatchObject({ name: 'Triple 1 Gang', tag: 'T1G' });
+  });
   it('überträgt freie Tage und Termine und löscht sie mit dem Turnier', async () => {
     a.save('tours', { id: 't', at: 1, name: 'T', format: 'league', players: ['pa', 'x', 'y'], cfg: DEFAULT_CONFIG, double: false, losers: false, rounds: 1, playoffs: 0, walkovers: {} });
     a.saveFree('pa', ['2027-01-02']);

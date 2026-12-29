@@ -16,6 +16,7 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 
 - `src/engine/`: Spielregeln ohne Oberfläche. Gespeichert werden nur die Eingaben, Stand, Sieger und Statistik werden immer daraus berechnet. Darum sind Zurücknehmen und Korrigieren jederzeit möglich, auch nach dem Matchende.
 - `src/engine/plan.ts`: freie Tage und Termine für Turniere. Ein Termin gehört zu Turnier, Spiel und Paarung und gilt nicht mehr, wenn sich die Paarung ändert.
+- `src/engine/fit.ts`: verteilt die Spielerfelder auf den Bildschirm und rechnet aus, wie groß die Zahlen werden können.
 - `src/ui/`: Oberfläche (Preact).
 - `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung.
 - `src/sync.ts`: Abgleich der Online-Gruppe.
@@ -32,6 +33,7 @@ Unter Optionen erstellt ein Gerät eine Gruppe, die anderen treten mit dem Code 
 - Den Schutz übernehmen der zufällige 12-stellige Code und `firestore.rules`. Die Werte in `src/firebase.ts` sind nicht geheim. Änderungen an den Regeln müssen in der [Firebase-Konsole](https://console.firebase.google.com/project/tripe1darts/firestore/rules) eingefügt werden.
 - Kostenlos sind 50.000 Lese- und 20.000 Schreibzugriffe am Tag. Ein Beitritt liest jeden Eintrag einmal (bei 5000 Matches rund 5000), danach kommt nur noch Neues. Nach einem App-Update wird darum nur ab dem ersten Eintrag neu geladen, den die alte Version nicht lesen konnte (`missed`).
 - Neue Regeln vor dem Release in der Konsole einfügen: Lehnt der Server einen Eintrag ab, hält das den ganzen Abgleich auf.
+- Fehlt `group_info` auf dem Server, trägt das nächste Gerät, das den Namen noch kennt, ihn nach (`healInfo`, ein Lesezugriff je Start).
 - „Statistik zurücksetzen“ in den Optionen gleicht erst ab und legt dann für jedes Match einen Löscheintrag an. So bleiben die Matches auch weg, wenn ein Gerät mit alten Daten neu beitritt. Einträge nur in der Konsole zu löschen reicht nicht, die Geräte laden ihre Kopien beim Beitritt wieder hoch.
 - Beim Verlassen bleiben die Daten auf dem Gerät und in der Gruppe. Ganz löschen lässt sich eine Gruppe nur in der Konsole.
 
@@ -48,6 +50,7 @@ Eine einzige APK für alle Geräte ab Android 5 (API 21). Die Hülle in `android
 
 - Der Build senkt die JavaScript-Syntax ab, fehlende Funktionen ergänzt `src/polyfills.ts`.
 - CSS braucht Rückfallwerte für `clamp()`, `env()` und Flexbox-`gap` (Klasse `nogap`). Kein `:has()` oder `color-mix()`, `dvh` nur in `@supports`.
+- `fr`-Zeilen in einem per Flexbox gestreckten Grid füllen in Chrome 64 die Höhe nicht, Prozenthöhen darin gelten auch nicht. Darum liegt das Eingabefeld im Querformat absolut in `.padbox`.
 - Jedes Gerät startet mit allen Effekten. `src/perf.ts` misst die Bildrate, solange ein Effekt läuft, `src/engine/quality.ts` bewertet sie: Ruckelt es zu lange oder zu oft (unter 30 Bilder pro Sekunde), sinkt die Stufe, läuft es länger flüssig (ab 50), steigt sie wieder. Das Spiel selbst darf davon nie abhängen.
 - Rechenarbeit bleibt klein: `replay` rechnet im offenen Match nur das laufende Leg neu, `computeStats` merkt sich die Beiträge je Match. Match-, Leg- und Dart-Objekte darum nie verändern, nur ersetzen.
 - Beendete Matches liegen in IndexedDB als kurzer Text (`src/engine/pack.ts`) zusammen mit ihrer fertig gerechneten Statistik, so startet die App auch mit vielen Matches schnell. `prepare` in `src/store.ts` wandelt neue im Hintergrund um, in kurzen Schritten und nie beim Tippen. Jeder Zugriff auf `legs` packt ein Match neu aus. `viewOf` behält nur die letzten 4 Spielverläufe, für Listen reicht `winnerOf`. Sicherung und Online-Gruppe bleiben ungepackt.
