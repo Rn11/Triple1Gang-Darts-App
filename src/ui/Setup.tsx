@@ -120,8 +120,8 @@ export function BullSheet({ players, title, onDone, onClose }: { players: string
   );
 }
 
-export function startMatch(cfg: Config, order: string[], tour?: Match['tour']): string {
-  const m: Match = { id: uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order)], ...(tour ? { tour } : {}) };
+export function startMatch(cfg: Config, order: string[], tour?: Match['tour'], bull?: string[]): string {
+  const m: Match = { id: uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bull)], ...(tour ? { tour } : {}) };
   save('matches', m);
   return m.id;
 }
@@ -232,10 +232,10 @@ export function Setup() {
   const put = (x: Partial<typeof settings.setup>) => set({ setup: { cfg, players, ...x } });
   const min = cfg.mode === 'killer' || cfg.mode === 'dartpg' ? 2 : 1;
   const max = cfg.mode === 'killer' ? 20 : 16;
-  const begin = (order: string[]) => {
+  const begin = (order: string[], bull?: string[]) => {
     const own = <T,>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).filter(([k]) => order.includes(k)));
     const heroes = cfg.mode === 'dartpg' ? Object.fromEntries(order.map((p) => [p, heroOf(cfg, p)])) : {};
-    swap('game-' + startMatch({ ...cfg, handicaps: own(cfg.handicaps), heroes }, order));
+    swap('game-' + startMatch({ ...cfg, handicaps: own(cfg.handicaps), heroes }, order, undefined, bull));
   };
   const start = () => {
     const f = firstOrder(players, players.length > 1 ? settings.start : 'list', settings.newcomers, lastMatch());
@@ -269,7 +269,7 @@ export function Setup() {
       </section>}
       <button class="quiet" onClick={() => put({ cfg: { ...DEFAULT_CONFIG, heroes: cfg.heroes } })}>Alles auf Standard zurücksetzen</button>
       {bull && <BullSheet title="Ausbullen" players={bull.who} onClose={() => setBull(undefined)}
-        onDone={(o) => begin([...o, ...bull.order.filter((p) => !o.includes(p))])} />}
+        onDone={(o) => begin([...o, ...bull.order.filter((p) => !o.includes(p))], o)} />}
       {hero && <Sheet title={profile(hero).name} onClose={() => setHero(undefined)}>
         <HeroPicker hero={heroOf(cfg, hero)} free={db.settings.freeSkills} onChange={(h) => put({ cfg: { ...cfg, heroes: { ...cfg.heroes, [hero]: h } } })} />
         <button class="primary" onClick={() => setHero(undefined)}>Fertig</button>

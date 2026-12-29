@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowLeft, ChevronRight, Crown, ListOrdered, Skull, Trash2, Undo2 } from 'lucide-preact';
 import { HOLES, SPECIALS, dartLabel, points, type Dart, type Special } from '../engine/board';
-import { checkouts } from '../engine/checkout';
+import { checkouts, isDoubleDouble } from '../engine/checkout';
 import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
 import { CRICKET, addAction, canUndo, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, undo, type LegResult, type MatchView } from '../engine/match';
@@ -33,7 +33,7 @@ export const standing = (m: Match) => {
 };
 
 const REDO: Record<RedoVia, string> = {
-  fortitude: 'Abpraller wiederholen', convergence: 'Überworfenen Dart wiederholen', chronoshift: 'Wiederholen (Chronoshift)',
+  fortitude: 'Bounce Out wiederholen', convergence: 'Überworfenen Dart wiederholen', chronoshift: 'Wiederholen (Chronoshift)',
   temporal: 'Wiederholen (5 MP)', second: 'Second Chance (4 MP)',
 };
 
@@ -43,6 +43,13 @@ const Flames = () => (
     {Array.from({ length: 11 }, (_, i) => <path key={i} style={{ transformOrigin: `${i * 20}px 60px` }} fill={i % 2 ? '#f08a1c' : '#d8391a'} d={`M${i * 20 - 17} 60q-4-20 9-${26 + ((i * 7) % 5) * 5}q0 12 8 14q8-9 4-24q18 18 13 ${36 + ((i * 7) % 5) * 5}Z`} />)}
   </svg>
 );
+
+/** Schriftzug über dem Feld, nur kurz und ohne eigenen Platz, damit das Feld nicht wächst */
+function Purgatory() {
+  const [on, setOn] = useState(true);
+  useEffect(() => { const t = setTimeout(() => setOn(false), 2500); return () => clearTimeout(t); }, []);
+  return on ? <div class="purgatory"><span>Fegefeuer</span></div> : null;
+}
 
 function Score({ m, v, p, compact }: { m: Match; v: MatchView; p: string; compact: boolean }) {
   const leg = v.leg;
@@ -69,8 +76,8 @@ function Score({ m, v, p, compact }: { m: Match; v: MatchView; p: string; compac
           : mode === 'dartpg' && hero ? <span class="mana"><em style={{ width: `${(100 * (leg.mana[p] ?? 0)) / CLASSES[hero.cls].maxMp}%` }} /><b>{CLASSES[hero.cls].name}</b><b>{leg.mana[p]}/{CLASSES[hero.cls].maxMp} MP</b></span>
             : last ? <><b class={last.bust ? 'bust' : ''}>{last.bust ? 'Überworfen' : mode === 'x01' ? last.scored : `${last.scored} Treffer`}</b> <span class="darts">{last.darts.map(dartLabel).join(' ')}</span></> : 'Noch kein Wurf'}
       </div>
-      {hell && <div class="purgatory">Fegefeuer</div>}
-      {mode === 'x01' && !compact && !hell && <div class="sub">Ø {pts.darts ? num(average(pts)) : '–'}</div>}
+      {hell && <Purgatory />}
+      {mode === 'x01' && !compact && <div class="sub">Ø {pts.darts ? num(average(pts)) : '–'}</div>}
     </div>
   );
 }
@@ -199,8 +206,7 @@ function Finished({ m, v }: { m: Match; v: MatchView }) {
       ? <button class="primary" onClick={() => swap('tour-' + m.tour!.id)}>Zum Turnier</button>
       : <><button class="primary" onClick={again}>Revanche</button><button onClick={() => swap('home')}>Menü</button></>}>
       <p class="hint">{describe(m)}</p>
-      <Summary m={m} v={v} />
-      <Highlights m={m} />
+      <Highlights m={m} v={v}><Summary m={m} v={v} /></Highlights>
       <div class="actions">
         <button onClick={() => setLog(true)}><ListOrdered size={20} />Würfe ansehen und korrigieren</button>
         <button onClick={() => save('matches', undo(m))}><Undo2 size={20} />Letzten Dart zurücknehmen</button>
@@ -218,7 +224,7 @@ function Ways({ rest, darts, out, onClose }: { rest: number; darts: number; out:
   return (
     <Sheet title={`Wege für ${rest}`} onClose={onClose}>
       {only ? <><p class="only">D8 D25 D20</p><p>Bei 106 gibt es nur diesen einen Weg. Alles andere ist Gerede.</p></>
-        : <><p class="hint">Mit {darts === 1 ? 'einem Dart' : `${darts} Darts`}, der bequemste zuerst.</p><ol class="ways">{list.map((r, i) => <li key={i}>{r.darts.map(dartLabel).join('  ')}</li>)}</ol></>}
+        : <><p class="hint">Mit {darts === 1 ? 'einem Dart' : `${darts} Darts`}, der bequemste zuerst.</p><ol class="ways">{list.map((r, i) => <li key={i}>{r.darts.map(dartLabel).join('  ')}{isDoubleDouble(r.darts) && <small>Double-Double</small>}</li>)}</ol></>}
     </Sheet>
   );
 }
@@ -366,7 +372,7 @@ export function Game({ id }: { id: string }) {
     else act(d);
   };
   const back1 = () => { if (canUndo(m)) keep(undo(m)); };
-  const nextLeg = (o: string[]) => { setBull(false); keep({ ...m, legs: [...m.legs, newLeg(m.cfg, o)] }); };
+  const nextLeg = (o: string[], thrown?: string[]) => { setBull(false); keep({ ...m, legs: [...m.legs, newLeg(m.cfg, o, thrown)] }); };
 
   const turn = last?.open || (leg.winner && last) ? last : undefined;
   const slots = pg?.setups.includes('one') ? 1 : pg && (turn?.darts.length ?? 0) >= 3 && !pg.finished ? 4 : Math.max(3, turn?.darts.length ?? 0);
@@ -413,7 +419,7 @@ export function Game({ id }: { id: string }) {
           : <button class="primary" onClick={() => (m.cfg.legOrder === 'bull' && order.length > 1 ? setBull(true) : nextLeg(nextOrder(m, v)))}>Nächstes Leg</button>}
         <button class="quiet" onClick={back1}><Undo2 size={20} />Falsch eingegeben, zurück</button>
       </Sheet>}
-      {bull && <BullSheet title="Ausbullen fürs nächste Leg" players={order} onClose={() => setBull(false)} onDone={nextLeg} />}
+      {bull && <BullSheet title="Ausbullen fürs nächste Leg" players={order} onClose={() => setBull(false)} onDone={(o) => nextLeg(o, o)} />}
       {special && <SpecialSheet onClose={() => setSpecial(false)} onPick={(d) => { setSpecial(false); dart(d); }} />}
       {ways && routes[0] && <Ways rest={leg.score[leg.current]} darts={left} out={out} onClose={() => setWays(false)} />}
       {hole && <HoleCheck onNo={() => { act(hole); setHole(undefined); }} onYes={() => { act({ ...hole, c: 1 }); setHole(undefined); }} />}

@@ -91,6 +91,8 @@ export interface Leg {
   turns: Turn[];
   /** Killer: zugeloste Zahlen */
   numbers?: Record<string, number>;
+  /** Ergebnis des Ausbullens vor diesem Leg, der nächste am Bull zuerst */
+  bull?: string[];
 }
 
 /** Gespeichert werden nur die Eingaben. Stand, Sieger und Statistik werden immer daraus berechnet. */

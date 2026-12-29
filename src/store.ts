@@ -342,13 +342,13 @@ export function viewOf(m: Match): MatchView {
 }
 
 /** Endstand des letzten Legs, für Matches-Liste und Reihenfolge */
-type Ended = Partial<Result> & Pick<Sum, 'order' | 'score'>;
+type Ended = Partial<Result> & Pick<Sum, 'order' | 'score' | 'gang'>;
 const results = new WeakMap<Match, Ended>();
 function resultOf(m: Match, view = viewOf): Ended {
   let r = results.get(m);
   if (!r) {
     const v = view(m);
-    results.set(m, (r = { winner: v.winner, legs: v.legWins, order: v.leg.clean.order, score: v.leg.score }));
+    results.set(m, (r = { winner: v.winner, legs: v.legWins, order: v.leg.clean.order, score: v.leg.score, gang: gangsIn(v) }));
     if (m.done) prepareStats(m, () => v); // gleich mit, sonst wird der Verlauf für jeden Spieler neu durchgerechnet
   }
   return r;
@@ -359,7 +359,7 @@ function open(row: Match | Row): Match {
   const m = fromRow(row);
   // Nach einem Update wird neu gerechnet, die neue Version könnte anders zählen
   if ('sum' in row && row.sum.app === version) {
-    results.set(m, { winner: row.sum.winner, legs: row.sum.legs, order: row.sum.order, score: row.sum.score });
+    results.set(m, { winner: row.sum.winner, legs: row.sum.legs, order: row.sum.order, score: row.sum.score, gang: row.sum.gang });
     loadStats(m, row.sum.stats);
     stored.add(m);
   }
@@ -385,6 +385,7 @@ let preparing = false;
 function prepare() {
   if (preparing) return;
   preparing = true;
+  const shown = gang();
   const step = () => {
     const now = performance.now();
     if (now < restUntil) {
@@ -398,20 +399,41 @@ function prepare() {
       if (!m.done || stored.has(m)) continue;
       let v: MatchView | undefined;
       const view = () => (v = v ?? replay(m)); // ohne viewOf, das soll sich das laufende Spiel merken
-      const { winner, legs = {}, order, score } = resultOf(m, view);
+      const { winner, legs = {}, order, score, gang } = resultOf(m, view);
       prepareStats(m, view);
       const small = (db.matches[at] = pack(m)); // gleicher Inhalt, darum ohne changed()
-      results.set(small, { winner, legs, order, score });
+      results.set(small, { winner, legs, order, score, gang });
       keepStats(m, small);
       stored.add(small);
-      rows.push(toRow(small, { app: version, winner, legs, order, score, stats: saveStats(small) }));
+      rows.push(toRow(small, { app: version, winner, legs, order, score, gang, stats: saveStats(small) }));
       if (performance.now() > now + 8) break; // ein Bild dauert 16 ms, so bleibt alles flüssig
     }
     if (rows.length) storePacked(rows);
     preparing = at < db.matches.length;
     if (preparing) setTimeout(step, 30);
+    else if (gang() !== shown) changed(); // das Menü zeigt sonst noch den alten Namen
   };
   setTimeout(step, 1000);
+}
+
+/** Alle TRIPLE 1 und TRIPLE 5 GANGs eines Matches der Reihe nach, meistens keine */
+const gangsIn = (v: MatchView) =>
+  v.legs.map((l) => l.turns.map(({ darts: [a, b, c] }) => (c && [a, b, c].every((d) => !d.x && d.m === 3 && d.s === a.s) && (a.s === 1 || a.s === 5) ? a.s : '')).join('')).join('') || undefined;
+/**
+ * Heißt die Runde TRIPLE 1 oder TRIPLE 5 GANG? Es gewinnt, was sie öfter geworfen hat, bei Gleichstand der letzte Wurf.
+ * Nimmt nur schon ausgewertete Matches, das Menü soll nie rechnen müssen. Den Rest holt `prepare` nach.
+ */
+export function gang(): '1' | '5' {
+  let ones = 0;
+  let fives = 0;
+  let last: { done: number; n: string } | undefined;
+  for (const m of db.matches) {
+    const thrown = m.done && results.get(m)?.gang;
+    if (!thrown) continue;
+    for (const n of thrown) if (n === '5') fives++; else ones++;
+    if (!last || m.done! >= last.done) last = { done: m.done!, n: thrown[thrown.length - 1] };
+  }
+  return fives > ones || (fives === ones && last?.n === '5') ? '5' : '1';
 }
 
 export const winnerOf = (m: Match) => resultOf(m).winner;

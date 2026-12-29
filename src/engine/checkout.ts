@@ -36,6 +36,9 @@ export function checkouts(rest: number, darts: number, out: OutMode, limit = 3):
   return found;
 }
 
+/** Zweimal dasselbe Double, etwa D16 D16 bei 64 */
+export const isDoubleDouble = ([a, b, ...more]: Dart[]) => !more.length && !!b && a.m === 2 && b.m === 2 && a.s === b.s;
+
 function search(rest: number, darts: number, out: OutMode, limit: number): Route[] {
   const found: Route[] = [];
   const walk = (left: number, path: Dart[], cost: number) => {
@@ -53,5 +56,12 @@ function search(rest: number, darts: number, out: OutMode, limit: number): Route
     }
   };
   if (rest > 0 && rest <= 60 * darts) walk(rest, [], 0);
-  return found.sort((a, b) => a.cost - b.cost).slice(0, limit);
+  found.sort((a, b) => a.cost - b.cost);
+  const best = found.slice(0, limit);
+  // Der Weg über zweimal dasselbe Double ist nie der bequemste, soll aber immer dabei sein. In der kurzen Liste nur, wenn ein Dart allein nicht reicht.
+  if (limit > 2 && out !== 'single' && (limit > 3 || !oneDartFinish(rest, out)) && !best.some((r) => isDoubleDouble(r.darts))) {
+    const twice = found.find((r) => isDoubleDouble(r.darts));
+    if (twice) best.splice(limit - 1, 1, twice);
+  }
+  return best;
 }

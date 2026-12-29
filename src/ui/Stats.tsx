@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'preact/hooks';
 import { BookOpen, ChartLine } from 'lucide-preact';
-import { SPECIALS, type Special } from '../engine/board';
-import { average, computeStats, form, FINISHES, GOOD, GOOD_FROM, OVER, type Best, type Stats } from '../engine/stats';
+import { SPECIALS, dartLabel, type Special } from '../engine/board';
+import { average, computeStats, form, FINISHES, GOOD, GOOD_FROM, OVER, type Best, type Rate, type Stats } from '../engine/stats';
 import type { Match } from '../engine/types';
 import { profile, useDb, viewOf, winnerOf } from '../store';
-import { Avatar, Page, byCount, day, go, num, pct, swap } from './bits';
+import { Avatar, Page, Seg, byCount, day, go, num, pct, swap } from './bits';
 import { Board } from './Board';
 import { Filters, useFilters } from './Filters';
 import { describe } from './Game';
@@ -23,26 +23,83 @@ export function MatchList({ list }: { list: Match[] }) {
   );
 }
 
+/** Verteilung aller Darts auf die Felder, auf Wunsch nach Single, Double und Triple getrennt */
+function Spread({ s }: { s: Stats }) {
+  const [split, setSplit] = useState(false);
+  const [byShare, setByShare] = useState(true);
+  const rows = Object.entries(s.fields).flatMap(([k, c]) => {
+    const n = Number(k);
+    if (!split) return [{ n, m: 0, name: n === 25 ? 'Bull' : k, hits: c[0] + c[1] + c[2] }];
+    return ([3, 2, 1] as const).map((m) => ({ n, m, name: dartLabel({ s: n, m }), hits: c[m - 1] })).filter((r) => r.hits);
+  });
+  if (s.misses) rows.push({ n: 0, m: 0, name: 'Kein Treffer', hits: s.misses });
+  rows.sort((a, b) => (byShare && b.hits - a.hits) || b.n - a.n || b.m - a.m);
+  const most = Math.max(...rows.map((r) => r.hits));
+  return (
+    <>
+      <Seg label="Felder" value={split ? 1 : 0} options={[[0, 'Je Zahl'], [1, 'Single, Double, Triple getrennt']]} onChange={(x) => setSplit(!!x)} />
+      <Seg label="Sortieren" value={byShare ? 1 : 0} options={[[1, 'Nach Verteilung'], [0, 'Nach Zahl']]} onChange={(x) => setByShare(!!x)} />
+      <table class="data bars"><tbody>{rows.map((r) => (
+        <tr key={r.name}><th scope="row">{r.name}</th><td class="bar"><i style={{ width: `${(100 * r.hits) / most}%` }} /></td><td>{num(r.hits, 0)}</td><td>{pct({ hit: r.hits, of: s.darts })}</td></tr>))}</tbody></table>
+      <p class="hint">Anteil an allen {num(s.darts, 0)} geworfenen Darts, zusammen 100 %.</p>
+    </>
+  );
+}
+
+/** Ab so vielen Darts auf ein Feld sagt die Quote etwas aus */
+const MIN_AIMED = 10;
+/** Check-out-Quote je Feld */
+function CheckFields({ s }: { s: Stats }) {
+  const [byRate, setByRate] = useState(false);
+  const rows = Object.entries(s.aimed).map(([name, of]) => ({ name, of, hit: s.checkedOn[name] ?? 0 }));
+  const often = (a: Rate, b: Rate) => b.hit - a.hit || a.of - b.of;
+  const better = (a: Rate, b: Rate) => +(b.of >= MIN_AIMED) - +(a.of >= MIN_AIMED) || b.hit / b.of - a.hit / a.of || b.of - a.of;
+  const [fav] = [...rows].sort(often);
+  const [best] = [...rows].sort(better);
+  rows.sort(byRate ? better : often);
+  return (
+    <section><h2>Check-out-Felder</h2>
+      <div class="tiles">
+        {fav.hit > 0 && <Tile label="Meiste Checks" value={fav.name} sub={`${fav.hit} Checks, ${pct(fav)}`} />}
+        {best.of >= MIN_AIMED && best.hit > 0 && <Tile label="Beste Quote" value={best.name} sub={`${pct(best)}, ${best.hit} von ${best.of} Darts`} />}
+      </div>
+      <Seg label="Sortieren" value={byRate ? 1 : 0} options={[[0, 'Nach Checks'], [1, 'Nach Quote']]} onChange={(x) => setByRate(!!x)} />
+      <table class="data bars"><thead><tr><th>Feld</th><th /><th>Checks</th><th>Darts</th><th>Quote</th></tr></thead><tbody>{rows.map((r) => (
+        <tr key={r.name}><th scope="row">{r.name}</th><td class="bar blue"><i style={{ width: `${(100 * r.hit) / r.of}%` }} /></td><td>{r.hit}</td><td>{r.of}</td><td>{pct(r)}</td></tr>))}</tbody></table>
+      <p class="hint">Darts: So oft stand dieses Feld zum Check bereit. Bei einem Fehlwurf nimmt die App das übliche Feld an, bei 32 Rest also die D16. Felder unter {MIN_AIMED} Darts stehen bei der Quote hinten.</p>
+    </section>
+  );
+}
+
+/** Wie oft was geworfen wurde, mit Anteil an allen Darts */
+function Totals({ s }: { s: Stats }) {
+  const at = (n: number, m: number) => s.fields[n]?.[m - 1] ?? 0;
+  const all = (m: number) => Object.values(s.fields).reduce((a, c) => a + c[m - 1], 0);
+  const rows: [string, number][] = [
+    ...[20, 19, 18, 17].map((n): [string, number] => ['T' + n, at(n, 3)]), ['T20 und T19 zusammen', at(20, 3) + at(19, 3)],
+    ['Alle Triples', all(3)], ['Alle Doubles', all(2)], ['D25 (Bullseye)', at(25, 2)], ['25', at(25, 1)], ['Kein Treffer', s.misses],
+  ];
+  return (
+    <section><h2>Totale</h2>
+      <table class="data"><thead><tr><th>Wurf</th><th>Anzahl</th><th>Anteil an allen Darts</th></tr></thead>
+        <tbody>{rows.map(([name, n]) => <tr key={name}><th scope="row">{name}</th><td>{num(n, 0)}</td><td>{pct({ hit: n, of: s.darts })}</td></tr>)}</tbody></table>
+    </section>
+  );
+}
+
 const COLS = ['Feld', 'Treffer', 'Single', 'Double', 'Triple'] as const;
-/** Trefferzahlen und Anteile aller Felder, sortierbar über die Spaltenköpfe */
+/** Single, Double und Triple innerhalb jeder Zahl, sortierbar über die Spaltenköpfe */
 function FieldTable({ s }: { s: Stats }) {
-  const [by, setBy] = useState<{ col: number; share: boolean }>({ col: 1, share: false });
+  const [by, setBy] = useState(1);
   const rows = Object.entries(s.fields).map(([n, c]) => {
     const sum = c[0] + c[1] + c[2];
     return { n: Number(n), c: [Number(n), sum, ...c], sum };
   });
-  // Bei Double und Triple zählt der Anteil an den Treffern im selben Feld, bei Treffer der an allen Darts
-  const share = (r: (typeof rows)[number], col: number) => (col === 1 ? r.sum / s.darts : r.c[col] / r.sum);
-  const key = (r: (typeof rows)[number]) => (by.share && by.col ? share(r, by.col) : r.c[by.col]);
-  rows.sort((a, b) => key(b) - key(a) || b.sum - a.sum || b.n - a.n);
+  rows.sort((a, b) => b.c[by] - a.c[by] || b.sum - a.sum || b.n - a.n);
   return (
     <>
-      <div class="seg" role="radiogroup" aria-label="Sortieren nach">
-        <button role="radio" aria-checked={!by.share} onClick={() => setBy({ ...by, share: false })}>Nach Anzahl</button>
-        <button role="radio" aria-checked={by.share} onClick={() => setBy({ col: by.col || 1, share: true })}>Nach Anteil</button>
-      </div>
       <div class="scroll"><table class="data fields"><thead><tr>{COLS.map((name, i) => (
-        <th key={name} aria-sort={by.col === i ? 'descending' : undefined}><button onClick={() => setBy({ col: i, share: i ? by.share : false })}>{name}{by.col === i && ' ▾'}</button></th>))}</tr></thead>
+        <th key={name} aria-sort={by === i ? 'descending' : undefined}><button onClick={() => setBy(i)}>{name}{by === i && ' ▾'}</button></th>))}</tr></thead>
         <tbody>{rows.map((r) => <tr key={r.n}><th scope="row">{r.n === 25 ? 'Bull' : r.n}</th>
           {[1, 2, 3, 4].map((i) => <td key={i}>{r.n === 25 && i === 4 ? '–' : <>{r.c[i]}<small>{pct({ hit: r.c[i], of: i === 1 ? s.darts : r.sum })}</small></>}</td>)}</tr>)}</tbody>
       </table></div>
@@ -84,13 +141,14 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Matches gewonnen" value={pct(s.matches)} sub={`${s.matches.hit} Siege, ${s.matches.of - s.matches.hit} Niederlagen`} />
             <Tile label="Sätze gewonnen" value={pct(s.sets)} sub={`${s.sets.hit} von ${s.sets.of}`} />
             <Tile label="Legs gewonnen" value={pct(s.legs)} sub={`${s.legs.hit} von ${s.legs.of}`} />
+            {s.bull.of > 0 && <Tile label="Ausbullen gewonnen" value={String(s.bull.won)} sub={`von ${s.bull.of} (${q(s.bull.won, s.bull.of)}), im Schnitt Platz ${num(s.bull.places / s.bull.of)}`} />}
           </> : <><Tile label="Matches" value={String(list.length)} /><Tile label="Sätze" value={String(s.sets.hit)} /><Tile label="Legs" value={String(s.legs.hit)} /></>}
-          <Tile label="Darts geworfen" value={num(s.darts, 0)} sub={`${q(s.misses, s.darts)} ohne Punkte`} />
+          <Tile label="Darts geworfen" value={num(s.darts, 0)} sub={`${num(s.misses, 0)} ohne Punkte (${q(s.misses, s.darts)})`} />
           <Tile label="Triple 0 (drei Fehlwürfe)" value={String(blanks)} sub={x ? `davon ${s.blank.finish} beim Checken` : `${q(blanks, s.fullTurns)} der Aufnahmen`} />
         </div></section>
         {x && <>
           <section><h2>Averages (X01)</h2><div class="tiles">
-            <Tile label="3-Dart-Average" value={num(average(s.x01), 2)} />
+            <Tile label="3-Dart-Average" value={num(average(s.x01), 2)} sub={`${num(s.x01.points, 0)} Punkte in ${num(s.x01.turns, 0)} Aufnahmen`} />
             <Tile label="First 3" value={num(average(s.first3), 2)} />
             <Tile label="First 9" value={num(average(s.first9), 2)} />
             <Tile label="Bestes Match" value={num(s.bestMatch?.value, 2)} sub={`im Schnitt ${num(s.avgMatch, 2)}`} best={s.bestMatch} />
@@ -115,29 +173,35 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Überworfen" value={q(s.busts, s.x01.turns)} sub={`${s.busts} Aufnahmen`} />
           </div><p class="hint">Gelegt: Aufnahme ab höchstens 170 Rest, nach der ein Finish mit einem Dart steht. Triple 0 beim Checken: Der Spieler stand schon auf einem Finish mit einem Dart. Korrigiert: Finish verfehlt, aber in derselben Aufnahme wieder eines gestellt oder gecheckt. Falsches Double: Ein Double stand zum Check bereit, getroffen wurde ein anderes.</p>
             {wrong.length > 2 && <details><summary>Alle falschen Doubles</summary><table class="data"><tbody>{wrong.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td></tr>)}</tbody></table></details>}</section>
+          {s.checkout.of > 0 && <CheckFields s={s} />}
           {s.checkout.hit > 0 && <section><h2>Finishes</h2><table class="data bars"><tbody>
             {FINISHES.map((n) => <tr key={n}><th scope="row">{n}+</th><td class="bar blue"><i style={{ width: `${(100 * s.finishes[n]) / s.checkout.hit}%` }} /></td><td>{s.finishes[n]}</td><td>{q(s.finishes[n], s.checkout.hit)}</td></tr>)}
           </tbody></table>
             {checks.length > 0 && <table class="data"><tbody>{checks.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.checkout.hit)} der Checks</td></tr>)}</tbody></table>}</section>}
         </>}
         {s.mpr.rounds > 0 && <section><h2>Cricket</h2><div class="tiles"><Tile label="Marks pro Runde" value={num(s.mpr.marks / s.mpr.rounds, 2)} /></div></section>}
-        <section><h2>Felder</h2><div class="split">
+        <Totals s={s} />
+        <section><h2>Verteilung</h2><div class="split">
           <Board heat={(n, m) => Math.sqrt((s.fields[n]?.[m - 1] ?? 0) / most)} label="Trefferkarte: je heller, desto mehr Treffer" />
           <table class="data"><thead><tr><th>Main Scoring</th><th>Treffer</th><th>Triple</th><th>Ø Punkte</th></tr></thead><tbody>
             {[20, 19, 18].map((n) => { const c = s.fields[n] ?? [0, 0, 0]; const sum = c[0] + c[1] + c[2];
-              return <tr key={n}><th scope="row">{n}</th><td>{sum}</td><td>{q(c[2], sum)}</td><td>{num(sum ? (n * (c[0] + 2 * c[1] + 3 * c[2])) / sum : undefined)}</td></tr>; })}
+              return <tr key={n}><th scope="row">{n}</th><td>{sum}</td><td>{c[2]} ({q(c[2], sum)})</td><td>{num(sum ? (n * (c[0] + 2 * c[1] + 3 * c[2])) / sum : undefined)}</td></tr>; })}
           </tbody></table></div>
-          {s.darts > s.misses && <FieldTable s={s} />}</section>
-        <section><h2>Spezielle Würfe</h2>
-          {!Object.keys(s.named).length && !Object.keys(s.specials).length && !s.littler.of && !gag && !s.quasi106 && !s.tactical ? <p class="hint">Noch keine Chips, Tonnen oder Abpraller.</p>
+          {s.darts > 0 && <Spread s={s} />}
+          {s.darts > s.misses && <details><summary>Single, Double und Triple innerhalb jeder Zahl</summary><FieldTable s={s} /></details>}</section>
+        <section><h2>Besondere Aufnahmen</h2>
+          {!Object.keys(s.named).length && !s.littler.of && !gag && !s.quasi106 && !s.tactical ? <p class="hint">Noch keine Chips, Tonnen oder Shanghais.</p>
             : <table class="data"><tbody>
               {s.littler.of > 0 && <tr><th scope="row">Littler (Tops verfehlt, sofort D10)</th><td>{s.littler.hit}</td><td>von {s.littler.of} Versuchen</td></tr>}
               {gag > 0 && <tr><th scope="row">106 über D8, D25, D20<small>nur D8: {s.gag106[1]}, D8 + D25: {s.gag106[2]}</small></th><td>{s.gag106[3]}</td><td>von {gag} {gag === 1 ? 'Versuch' : 'Versuchen'}</td></tr>}
               {s.quasi106 > 0 && <tr><th scope="row">Quasi 106 (über zwei Aufnahmen)</th><td>{s.quasi106}</td><td /></tr>}
               {s.tactical > 0 && <tr><th scope="row">Taktische Null</th><td>{s.tactical}</td><td>{q(s.tactical, s.x01.turns)} der Aufnahmen</td></tr>}
               {Object.entries(s.named).sort(byCount).map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.fullTurns)} der Aufnahmen</td></tr>)}
-              {(Object.entries(s.specials) as [Special, number][]).sort(byCount).map(([n, c]) => <tr key={n}><th scope="row">{SPECIALS[n]}{n === 'oops' && ' (Huch, Ups, Scheiße)'}{n === 'hole' && ` (${Object.entries(s.holes).map(([h, k]) => (k > 1 ? `${h} ${k}x` : h)).join(', ')})`}</th><td>{c}</td><td>{q(c, s.darts)} der Darts</td></tr>)}
             </tbody></table>}</section>
+        <section><h2>Spezialwürfe</h2>
+          <table class="data"><tbody>{(Object.keys(SPECIALS) as Special[]).filter((n) => n !== 'curse').map((n) => ({ n, c: s.specials[n] ?? 0 })).sort((a, b) => b.c - a.c).map(({ n, c }) => (
+            <tr key={n}><th scope="row">{SPECIALS[n]}{n === 'oops' && <small>Huch, Ups, Scheiße</small>}{n === 'hole' && c > 0 && <small>{Object.entries(s.holes).map(([h, k]) => (k > 1 ? `${h} ${k}x` : h)).join(', ')}</small>}</th><td>{c}</td><td>{q(c, s.darts)} der Darts</td></tr>))}</tbody></table>
+          <p class="hint">Alles, was im Spiel über die Taste „Spezial“ eingetragen wurde.</p></section>
         <section><h2>Letzte Matches</h2><MatchList list={[...list].sort((a, b) => b.done! - a.done!).slice(0, 10)} /><button onClick={() => go('matches')}>Alle Matches</button></section>
       </>}
     </Page>

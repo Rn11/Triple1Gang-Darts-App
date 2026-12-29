@@ -76,6 +76,8 @@ export interface Sum {
   order: string[];
   score: Record<string, number>;
   stats: string;
+  /** Alle TRIPLE 1 und TRIPLE 5 GANGs der Reihe nach, „115“ */
+  gang?: string;
 }
 /** Ein beendetes Match in IndexedDB. Offene und ältere stehen dort mit `legs` als Liste. */
 export type Row = Head & { legs: string; sum: Sum };

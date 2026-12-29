@@ -188,6 +188,7 @@ table.cricket { border-collapse: collapse; width: 100%; height: 100%; table-layo
 .route { min-height: 38px; width: 100%; justify-content: flex-start; background: none; border: 0; padding: 0; font-weight: 400; display: flex; grid-gap: 14px; gap: 14px; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 15px; }
 .route em { display: flex; align-items: center; margin-left: auto; font-style: normal; font-weight: 600; color: var(--ink); background: var(--bg); flex: none; }
 .ways { display: grid; grid-gap: 4px; gap: 4px; }
+.ways small { display: inline; margin-left: 14px; font: 400 15px Barlow, sans-serif; }
 .ways li { font: 700 26px/1.4 var(--num); white-space: pre; border-bottom: 1px solid var(--line); }
 .only { font: 700 56px/1 var(--num); color: var(--hot); text-align: center; }
 .route b { font: 700 24px/1 var(--num); color: var(--hot); white-space: pre; }
@@ -321,8 +322,11 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .fields th button { min-height: 44px; padding: 0 2px; background: none; border: 0; font-weight: 400; }
 .fields th[aria-sort] button { color: var(--hot); font-weight: 600; }
 .data.fields td small { display: block; font-size: 13px; line-height: 1.1; }
-.records .top { background: #33290f; box-shadow: -10px 0 #33290f, 10px 0 #33290f; }
-.records .rows svg { flex: none; }
+.rows li > svg { flex: none; }
+.landmarks { list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); grid-gap: 10px; gap: 10px; }
+.landmarks li { display: flex; align-items: center; padding: 14px 16px; background: #33290f; border: 2px solid var(--hot); border-radius: var(--r); animation: rise .4s ease-out both; }
+.landmarks svg { flex: none; margin-right: 16px; color: var(--hot); }
+.landmarks b { display: block; font: 700 28px/1.1 var(--num); color: var(--hot); }
 .rows .date { border: 0; padding: 16px 0 0; }
 .nextup { display: flex; flex-wrap: wrap; margin: -4px -12px; font-weight: 600; counter-reset: n; }
 .nextup li { display: flex; align-items: center; margin: 4px 12px; counter-increment: n; }
@@ -377,6 +381,7 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .duel b { text-align: right; font: 700 20px/1 var(--num); }
 .data .best { color: var(--hot); font-weight: 600; }
 .data td small { display: inline; }
+.data td small.below { display: block; }
 
 /* Effekte */
 .fx { position: fixed; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; z-index: 20; display: grid; place-items: center; overflow: hidden; }
@@ -410,6 +415,13 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .fx > .glass.l { margin-left: -50vmin; animation: clink-l 1s cubic-bezier(.5, 0, .9, .6) both; }
 .fx > .glass.r { margin-left: -2vmin; animation: clink-r 1s cubic-bezier(.5, 0, .9, .6) both; }
 .fx > .car { position: absolute; bottom: 6vh; left: 100%; width: 74vmin; animation: swim-car 2.4s linear .2s both; }
+.fx.gang { background: rgba(6, 26, 15, .8); }
+.fx.gang.five { background: rgba(42, 8, 5, .8); }
+.fx.gang strong { background: var(--green); border: 4px solid #f5efe2; font-size: 12vw; font-size: clamp(42px, 12vw, 112px); align-self: start; margin-top: 16vh; animation: pop .35s cubic-bezier(.2, 1.6, .4, 1) .66s both, shake .16s linear 1.1s 6; }
+.fx.gang.five strong { background: var(--red); }
+.fx > .crew { position: absolute; left: 4vw; right: 4vw; bottom: 10vh; display: flex; justify-content: center; }
+.crew svg { width: 30vmin; margin: 0 1vmin; animation: slam .24s ease-in both; }
+.crew svg:nth-child(2) { animation-delay: .22s; } .crew svg:nth-child(3) { animation-delay: .44s; }
 .fx.notruf strong { background: #1f5fd0; }
 .fx.notruf::before, .fx.notruf::after { content: ''; position: absolute; top: 0; bottom: 0; width: 60%; animation: blink .8s linear 3; }
 .fx.notruf::before { left: 0; background: linear-gradient(90deg, rgba(40, 110, 255, .75), rgba(40, 110, 255, 0)); }
@@ -448,6 +460,7 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 @keyframes wobble { 0%, 100% { transform: rotate(-4deg); } 25% { transform: rotate(9deg) scale(1.1); } 75% { transform: rotate(-15deg) scale(.92); } }
 @keyframes stamp { from { transform: rotate(8deg) scale(4); opacity: 0; } }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes rise { from { transform: translateY(14px); opacity: 0; } }
 @keyframes pop { from { transform: rotate(-4deg) scale(.2); opacity: 0; } }
 @keyframes fall { from { transform: translateY(-80px); } to { transform: translateY(105vh) rotate(var(--spin)); } }
 @media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } .fx .bit, .fx > .whopper, .fx > .car, .fx > .wave, .fx > .lane { display: none; } }
@@ -527,9 +540,11 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .flames path { transform-origin: 50% 100%; animation: flicker .9s ease-in-out infinite; }
 .flames path:nth-child(3n) { animation-duration: .7s; animation-delay: -.3s; }
 .flames path:nth-child(3n + 1) { animation-duration: 1.15s; animation-delay: -.6s; }
-.purgatory { font: 700 18px/1.3 var(--num); color: var(--hot); letter-spacing: .06em; text-align: center; text-shadow: 0 1px 3px #000; }
+.score.hell > .purgatory { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; justify-items: center; align-items: start; padding-top: 54px; overflow: hidden; pointer-events: none; animation: ember 2.5s ease-in-out both; }
+.score.compact > .purgatory { align-items: center; padding-top: 0; }
+.purgatory span { font: 700 34px/1 var(--num); color: var(--hot); background: rgba(46, 12, 6, .88); padding: 6px 16px 8px; border-radius: var(--r); letter-spacing: .06em; }
+@keyframes ember { 0%, 100% { opacity: 0; } 12%, 75% { opacity: 1; } }
 .score.hell .sub { text-shadow: 0 1px 3px #000; }
-.compact .purgatory { text-align: left; grid-column: 1; }
 
 /* Sparsam, siehe perf.ts: Filter und weiche Übergänge kosten auf langsamen Geräten die meisten Bilder */
 .lite button:active, .lite .board.live path:active, .lite .board.live circle:active { filter: none; opacity: .7; }

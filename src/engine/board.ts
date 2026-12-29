@@ -4,7 +4,7 @@ export const RING = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14
 export type Mult = 1 | 2 | 3;
 
 export const SPECIALS = {
-  bounce: 'Abpraller',
+  bounce: 'Bounce Out',
   robin: 'Robin Hood',
   oops: 'Ausruf',
   /** Nur noch in alten Matches, zählt als Ausruf */

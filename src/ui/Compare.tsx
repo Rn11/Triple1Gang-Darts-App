@@ -11,13 +11,15 @@ interface Row {
   /** Vergleichswert, undefined = noch keine Daten */
   v: (s: Stats) => number | undefined;
   show: (s: Stats) => string;
+  /** Absolute Zahl zur Quote, nur in der Tabelle */
+  total?: (s: Stats) => string;
   low?: boolean;
   /** Ende der Balkenskala, sonst der höchste Wert der Auswahl */
   max?: number;
 }
 const share = (hit: number, of: number) => (of ? hit / of : undefined);
 const rate = (label: string, r: (s: Stats) => { hit: number; of: number }, low = false): Row =>
-  ({ label, v: (s) => share(r(s).hit, r(s).of), show: (s) => pct(r(s)), max: 1, low });
+  ({ label, v: (s) => share(r(s).hit, r(s).of), show: (s) => pct(r(s)), total: (s) => (r(s).of ? `${num(r(s).hit, 0)} von ${num(r(s).of, 0)}` : ''), max: 1, low });
 const value = (label: string, v: Row['v'], digits: number, low = false): Row => ({ label, v, show: (s) => num(v(s), digits), low });
 const x01 = (s: Stats) => (s.x01.turns ? s : undefined);
 
@@ -35,12 +37,14 @@ const MORE: Row[] = [
   value('Höchstes Finish', (s) => s.highestCheckout?.value, 0),
   value('Kürzestes Leg (Darts)', (s) => s.shortestLeg?.value, 0, true),
   ...OVER.map((n): Row => ({ label: n === 180 ? '180' : `${n}+`, v: (s) => share(s.over[n], s.x01.turns), show: (s) => `${s.over[n]} (${pct({ hit: s.over[n], of: s.x01.turns })})` })),
+  ...[20, 19].map((n) => rate(`T${n}`, (s) => ({ hit: s.fields[n]?.[2] ?? 0, of: s.darts }))),
   { label: 'Finishes ab 100', v: (s) => share(s.finishes[100], s.checkout.hit), show: (s) => String(s.finishes[100]) },
   { label: `Gute Matches (ab ${GOOD_FROM})`, v: (s) => share(s.good[GOOD_FROM], s.matches.of), show: (s) => String(s.good[GOOD_FROM]) },
   rate('Gelegt', (s) => s.setup),
   rate('Korrigiert', (s) => s.fix),
   rate('Überworfen', (s) => ({ hit: s.busts, of: s.x01.turns }), true),
   { label: 'Triple 0', v: (s) => share(s.blank.scoring + s.blank.finish, s.fullTurns), show: (s) => String(s.blank.scoring + s.blank.finish), low: true },
+  rate('Ausbullen gewonnen', (s) => ({ hit: s.bull.won, of: s.bull.of })),
   { label: 'Spezielle Aufnahmen', v: (s) => share(Object.values(s.named).reduce((a, b) => a + b, 0), s.fullTurns), show: (s) => String(Object.values(s.named).reduce((a, b) => a + b, 0)) },
 ];
 
@@ -105,7 +109,7 @@ export function Compare() {
           <tbody>
             <tr><th scope="row">Matches</th>{stats.map((s, i) => <td key={i}>{s.matches.of}</td>)}</tr>
             {rows([...MAIN, ...MORE]).map((r) => { const b = best(r); return (
-              <tr key={r.label}><th scope="row">{r.label}</th>{stats.map((s, i) => <td key={i} class={b !== undefined && r.v(s) === b ? 'best' : ''}>{r.show(s)}</td>)}</tr>); })}
+              <tr key={r.label}><th scope="row">{r.label}</th>{stats.map((s, i) => <td key={i} class={b !== undefined && r.v(s) === b ? 'best' : ''}>{r.show(s)}{r.total && <small class="below">{r.total(s)}</small>}</td>)}</tr>); })}
           </tbody></table></div>
           <p class="hint">Gelb markiert ist jeweils der beste Wert. Bei Anzahlen zählt der Anteil an den Aufnahmen, damit Vielspieler keinen Vorteil haben.</p></section>
       </>}
