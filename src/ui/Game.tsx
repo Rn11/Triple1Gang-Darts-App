@@ -37,6 +37,11 @@ const REDO: Record<RedoVia, string> = {
   temporal: 'Wiederholen (5 MP)', second: 'Second Chance (4 MP)',
 };
 
+/** Eingekreistes X als Grafik: Die Schriften von Android 5 kennen das Zeichen dafür nicht */
+const Closed = () => (
+  <svg class="closed" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.5" /><path d="M8 7.5L16 16.5M16 7.5L8 16.5" /></svg>
+);
+
 /** Fegefeuer: Wer auf 2 Rest steht, brennt. */
 const Flames = () => (
   <svg class="flames" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true">
@@ -92,7 +97,7 @@ function CricketTable({ m, v, order }: { m: Match; v: MatchView; order: string[]
       <tbody>{CRICKET.map((n) => {
         const shut = order.every((p) => (leg.marks[p][n] ?? 0) >= 3);
         return <tr key={n} class={shut ? 'shut' : ''}><th scope="row">{n === 25 ? 'Bull' : n}</th>
-          {order.map((p) => { const k = leg.marks[p][n] ?? 0; return <td key={p} class={k >= 3 ? 'full' : ''} aria-label={`${k} von 3`}>{['', '/', 'X', 'Ⓧ'][k]}</td>; })}</tr>;
+          {order.map((p) => { const k = leg.marks[p][n] ?? 0; return <td key={p} class={k >= 3 ? 'full' : ''} aria-label={`${k} von 3`}>{k < 3 ? ['', '/', 'X'][k] : <Closed />}</td>; })}</tr>;
       })}</tbody>
     </table>
   );
