@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { ChartColumn, ChevronRight, Lock, Medal, Pencil, Star, Trophy } from 'lucide-preact';
 import { STAGES, awards, type Awards } from '../engine/awards';
-import { average, computeStats, form } from '../engine/stats';
+import { average, computeStats, form, inAllModes } from '../engine/stats';
 import { FORMAT_NAMES } from '../engine/tournament';
 import type { Match } from '../engine/types';
 import { db, profile, resultsFor, save, useDb, viewOf, winnerOf } from '../store';
@@ -42,7 +42,8 @@ export function newAwards(m: Match): { p: string; name: string; stage?: number; 
 /** Die wichtigsten Zahlen auf einen Blick, alles Weitere steht in der Statistik. */
 function Overview({ id, matches }: { id: string; matches: Match[] }) {
   const list = useMemo(() => matches.filter((m) => m.done && m.players.includes(id)).sort((a, b) => b.done! - a.done!), [matches, id]);
-  const s = useMemo(() => computeStats(list, id, viewOf), [list, id]);
+  const rated = useMemo(() => list.filter(inAllModes), [list]);
+  const s = useMemo(() => computeStats(rated, id, viewOf), [rated, id]);
   const points = useMemo(() => form(list, [id], 20, viewOf), [list, id]);
   if (!list.length) return <p class="hint">Noch kein beendetes Match.</p>;
   const x = s.x01.turns > 0;
@@ -54,7 +55,7 @@ function Overview({ id, matches }: { id: string; matches: Match[] }) {
   ].filter(([, n]) => n > 0).sort(byCount).slice(0, 5);
   return (
     <>
-      <section><h2>Auf einen Blick</h2><div class="tiles">
+      {rated.length > 0 && <section><h2>Auf einen Blick</h2><div class="tiles">
         <Tile label="Matches gewonnen" value={pct(s.matches)} sub={`${s.matches.hit} von ${s.matches.of}`} />
         {x && <>
           <Tile label="3-Dart-Average" value={num(average(s.x01), 2)} sub={`bestes Match ${num(s.bestMatch?.value, 2)}`} />
@@ -63,7 +64,7 @@ function Overview({ id, matches }: { id: string; matches: Match[] }) {
           <Tile label="180er" value={String(s.over[180])} sub={`${s.over[140]} Aufnahmen ab 140`} />
         </>}
         {s.mpr.rounds > 0 && <Tile label="Marks pro Runde (Cricket)" value={num(s.mpr.marks / s.mpr.rounds, 2)} />}
-      </div></section>
+      </div>{rated.length < list.length && <p class="hint">Ohne DartPG, das steht in der Statistik für sich.</p>}</section>}
       {points.length > 1 && <section><h2>Average im Verlauf (X01)</h2><LineChart points={points} series={[{ id, color: 'var(--s1)' }]} /></section>}
       {known.length > 0 && <section><h2>Häufigste Spezialwürfe</h2><table class="data"><tbody>{known.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td></tr>)}</tbody></table></section>}
       <section><h2>Letzte Matches</h2><MatchList list={list.slice(0, 5)} /></section>

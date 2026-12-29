@@ -130,6 +130,8 @@ dialog::backdrop { background: rgba(0, 0, 0, .66); }
 .holes button { font: 700 24px var(--num); padding: 4px; min-height: 52px; }
 .namerow { display: flex; grid-gap: 16px; gap: 16px; align-items: end; }
 .namerow label { flex: 1; display: grid; grid-gap: 4px; gap: 4px; }
+.namerow p { flex: 1; align-self: center; }
+.stacked { display: grid; grid-gap: 4px; gap: 4px; }
 .swatches, .icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); grid-gap: 8px; gap: 8px; }
 .swatches { grid-template-columns: repeat(5, 1fr); }
 .swatches button { min-height: 44px; }

@@ -5,6 +5,7 @@ import { outFor, replay, startFor, type MatchView } from './match';
 import type { Match, Mode, OutMode } from './types';
 
 export interface Filter {
+  /** Leer = alle Modi außer DartPG */
   mode?: Mode;
   out?: OutMode;
   tour?: 'only' | 'none';
@@ -107,8 +108,10 @@ export const emptyStats = (): Stats => ({
   mpr: { marks: 0, rounds: 0 },
 });
 
+/** DartPG zählt nur für sich: Fähigkeiten verändern Punkte und Würfe, zusammen mit den anderen Modi wären die Zahlen verfälscht. */
+export const inAllModes = (m: Match) => m.cfg.mode !== 'dartpg';
 export const matchesFilter = (m: Match, f: Filter) =>
-  (!f.mode || m.cfg.mode === f.mode) &&
+  (f.mode ? m.cfg.mode === f.mode : inAllModes(m)) &&
   (!f.out || (m.cfg.mode === 'x01' && m.cfg.out === f.out)) &&
   (!f.tour || (f.tour === 'only') === !!m.tour) &&
   (!f.from || m.at >= f.from) &&
