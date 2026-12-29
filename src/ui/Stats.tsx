@@ -46,6 +46,7 @@ function Spread({ s }: { s: Stats }) {
   );
 }
 
+const checkCount = (n: number) => `${n} ${n === 1 ? 'Check' : 'Checks'}`;
 /** Ab so vielen Darts auf ein Feld sagt die Quote etwas aus */
 const MIN_AIMED = 10;
 /** Check-out-Quote je Feld */
@@ -60,7 +61,7 @@ function CheckFields({ s }: { s: Stats }) {
   return (
     <section><h2>Check-out-Felder</h2>
       <div class="tiles">
-        {fav.hit > 0 && <Tile label="Meiste Checks" value={fav.name} sub={`${fav.hit} Checks, ${pct(fav)}`} />}
+        {fav.hit > 0 && <Tile label="Meiste Checks" value={fav.name} sub={`${checkCount(fav.hit)}, ${pct(fav)}`} />}
         {best.of >= MIN_AIMED && best.hit > 0 && <Tile label="Beste Quote" value={best.name} sub={`${pct(best)}, ${best.hit} von ${best.of} Darts`} />}
       </div>
       <Seg label="Sortieren" value={byRate ? 1 : 0} options={[[0, 'Nach Checks'], [1, 'Nach Quote']]} onChange={(x) => setByRate(!!x)} />
@@ -166,7 +167,7 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Check-out-Quote" value={pct(s.checkout)} sub={`${s.checkout.hit} von ${s.checkout.of} Darts`} />
             <Tile label="Höchstes Finish" value={num(s.highestCheckout?.value, 0)} best={s.highestCheckout} />
             <Tile label="Kürzestes Leg" value={s.shortestLeg ? `${s.shortestLeg.value} Darts` : '–'} sub={([['301', s.short301], ['501', s.short501], ['701', s.short701]] as const).filter((x) => x[1]).map(([k, b]) => `${k}: ${b!.value}`).join(', ')} best={s.shortestLeg} />
-            <Tile label="Mit dem dritten Dart" value={String(s.finish3)} sub={`von ${s.checkout.hit} Checks`} />
+            <Tile label="Mit dem dritten Dart" value={String(s.finish3)} sub={`von ${checkCount(s.checkout.hit)}`} />
             <Tile label="Falsches Double" value={String(wrongs)} sub={wrong.slice(0, 2).map(([n, c]) => `${n} ${c}x`).join(', ')} />
             <Tile label="Gelegt" value={pct(s.setup)} sub={`${s.setup.hit} von ${s.setup.of}`} />
             <Tile label="Korrigiert" value={pct(s.fix)} sub={`${s.fix.hit} von ${s.fix.of}`} />
