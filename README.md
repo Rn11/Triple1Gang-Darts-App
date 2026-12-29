@@ -76,6 +76,8 @@ Der Signaturschlüssel entsteht beim ersten Mal im Benutzerordner unter `.triple
 - **iPhone und iPad:** https://rn11.github.io/Triple1Gang-Darts-App/ in Safari öffnen, „Teilen“ und „Zum Home-Bildschirm“ wählen, danach immer über das neue Symbol starten. Updates kommen beim Start von selbst. Browser und Home-Bildschirm-App haben getrennte Daten.
 - **Windows:** Die Datei `...-windows.html` aus dem [neuesten Release](https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest) laden und im Browser öffnen. Vor dem Wechsel auf eine neue Datei unter Optionen eine Sicherung erstellen. Danach die alte nicht mehr öffnen, sie kann die Daten der neuen nicht lesen.
 
-## Fremde Grafiken
+## Grafiken und Töne
 
 Oktopus, Custard und Karotte in `src/ui/emoji.tsx` stammen aus [Twemoji](https://github.com/discord/twemoji), Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Die Partytröte `src/ui/party-horn.mp3` ist keine Aufnahme, sondern wird von `scripts/party-horn.mjs` berechnet. Sie darf frei verwendet und weitergegeben werden ([CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.de)).
