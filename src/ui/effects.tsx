@@ -61,7 +61,7 @@ export async function partyHorn() {
     const s = c.createBufferSource();
     const g = c.createGain();
     s.buffer = await c.decodeAudioData(Uint8Array.from(raw, (x) => x.charCodeAt(0)).buffer);
-    g.gain.value = 0.6; // die Datei ist voll ausgesteuert, die anderen Töne sind leiser
+    g.gain.value = 0.6; // die Datei ist laut, die anderen Töne sind leiser
     s.connect(g).connect(c.destination);
     s.start();
   } catch { /* ohne Ton geht es auch */ }
