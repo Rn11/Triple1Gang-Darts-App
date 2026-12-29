@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ArrowLeft, ChevronRight, Crown, ListOrdered, Skull, Trash2, Undo2 } from 'lucide-preact';
 import { HOLES, SPECIALS, dartLabel, points, type Dart, type Special } from '../engine/board';
 import { checkouts, isDoubleDouble } from '../engine/checkout';
 import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
-import { CRICKET, addAction, canUndo, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, undo, type LegResult, type MatchView } from '../engine/match';
+import { fit } from '../engine/fit';
+import { CRICKET, addAction, bullFor, canUndo, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, startFor, undo, type LegResult, type MatchView } from '../engine/match';
 import { callRest, detectTurn, isBlank, littler, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia } from '../engine/types';
@@ -56,7 +57,49 @@ function Purgatory() {
   return on ? <div class="purgatory"><span>Fegefeuer</span></div> : null;
 }
 
-function Score({ m, v, p, compact }: { m: Match; v: MatchView; p: string; compact: boolean }) {
+const bigOf = (mode: Match['cfg']['mode'], n: number) => (mode === 'atc' ? (n > 21 ? '✓' : n === 21 ? 'Bull' : n) : n);
+
+/** Größe eines Elements. Nach jedem Rendern verglichen, weil im Hochformat auch das Eingabefeld seine Höhe ändern kann. */
+function useSize() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<[number, number]>([0, 0]);
+  const measure = () => {
+    const e = ref.current;
+    if (!e) return;
+    const s = getComputedStyle(e);
+    const w = e.offsetWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    const h = e.offsetHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+    setSize((x) => (Math.abs(x[0] - w) < 1 && Math.abs(x[1] - h) < 1 ? x : [w, h]));
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    addEventListener('resize', measure);
+    return () => removeEventListener('resize', measure);
+  }, []);
+  return [ref, size] as const;
+}
+
+/** Spielerfelder, so groß wie der Platz es zulässt */
+function Scores({ m, v, order }: { m: Match; v: MatchView; order: string[] }) {
+  const [ref, [w, h]] = useSize();
+  const { mode } = m.cfg;
+  if (mode === 'cricket') {
+    const col = (w - 60) / order.length;
+    const mark = Math.max(15, Math.min((h * 0.74) / 7 * 0.74, col * 0.5, 80));
+    const name = Math.max(15, Math.min(col * 0.13, h * 0.05, 34));
+    return <div ref={ref} class="scores cricket" style={{ fontSize: `${name}px` }}><CricketTable m={m} v={v} order={order} mark={mark} points={Math.max(26, Math.min(h * 0.13, col * 0.32, 130))} /></div>;
+  }
+  // Mindestens so breit wie der Startwert, damit die Größe im Leg nicht springt
+  const digits = Math.max(...order.map((p) => Math.max(String(bigOf(mode, v.leg.score[p])).length, mode === 'x01' || mode === 'dartpg' ? String(startFor(m.cfg, p)).length : 1)));
+  const f = fit(w || 360, h || 300, order.length, digits, mode === 'x01' ? 2 : 1);
+  return (
+    <div ref={ref} class={`scores ${mode}`} style={{ gridTemplateColumns: `repeat(${f.cols}, minmax(0, 1fr))`, fontSize: `${m.cfg.sets > 1 ? Math.max(15, f.name * 0.86) : f.name}px` }}>
+      {order.map((p) => <Score key={p} m={m} v={v} p={p} compact={f.row} roomy={f.roomy} rest={f.rest} />)}
+    </div>
+  );
+}
+
+function Score({ m, v, p, compact, roomy, rest }: { m: Match; v: MatchView; p: string; compact: boolean; roomy: boolean; rest: number }) {
   const leg = v.leg;
   const active = leg.current === p && !leg.winner;
   const ref = useRef<HTMLDivElement>(null);
@@ -67,34 +110,33 @@ function Score({ m, v, p, compact }: { m: Match; v: MatchView; p: string; compac
   const mode = m.cfg.mode;
   const dead = mode === 'killer' && leg.score[p] <= 0;
   const hero = m.cfg.heroes[p];
-  const big = mode === 'atc' ? (leg.score[p] > 21 ? '✓' : leg.score[p] === 21 ? 'Bull' : leg.score[p]) : leg.score[p];
   const hell = mode === 'x01' && leg.score[p] === 2;
   return (
     <div ref={ref} class={`score${active ? ' on' : ''}${hell ? ' hell' : ''}${dead ? ' dead' : ''}${compact ? ' compact' : ''}`} aria-current={active ? 'true' : undefined}>
       {hell && <Flames />}
-      <div class="who"><Avatar id={p} size={compact ? 32 : 36} /><b>{profile(p).name}</b>
-        {mode === 'killer' && leg.killer[p] && !dead && <Skull size={20} aria-label="Killer" />}
+      <div class="who"><Avatar id={p} /><b>{profile(p).name}</b>
+        {mode === 'killer' && leg.killer[p] && !dead && <Skull size="1em" aria-label="Killer" />}
         <span class="won">{m.cfg.sets > 1 && <i title="Sätze">{v.sets[p]}</i>}{(m.cfg.legs > 1 || m.cfg.sets > 1) && <i class="l" title="Legs">{v.setLegs[p]}</i>}</span></div>
-      <output class="rest">{big}</output>
+      <output class="rest" style={{ fontSize: `${rest}px` }}>{bigOf(mode, leg.score[p])}</output>
       <div class="sub">
         {mode === 'killer' ? <>Zahl {leg.numbers[p]}, {dead ? 'ausgeschieden' : `noch ${leg.score[p]} Leben`}</>
           : mode === 'dartpg' && hero ? <span class="mana"><em style={{ width: `${(100 * (leg.mana[p] ?? 0)) / CLASSES[hero.cls].maxMp}%` }} /><b>{CLASSES[hero.cls].name}</b><b>{leg.mana[p]}/{CLASSES[hero.cls].maxMp} MP</b></span>
             : last ? <><b class={last.bust ? 'bust' : ''}>{last.bust ? 'Überworfen' : mode === 'x01' ? last.scored : `${last.scored} Treffer`}</b> <span class="darts">{last.darts.map(dartLabel).join(' ')}</span></> : 'Noch kein Wurf'}
       </div>
       {hell && <Purgatory />}
-      {mode === 'x01' && !compact && <div class="sub">Ø {pts.darts ? num(average(pts)) : '–'}</div>}
+      {mode === 'x01' && roomy && <div class="sub">Ø {pts.darts ? num(average(pts)) : '–'}</div>}
     </div>
   );
 }
 
-function CricketTable({ m, v, order }: { m: Match; v: MatchView; order: string[] }) {
+function CricketTable({ m, v, order, mark, points }: { m: Match; v: MatchView; order: string[]; mark: number; points: number }) {
   const { leg } = v;
   return (
     <table class="cricket">
       <thead><tr><td />{order.map((p) => <th key={p} scope="col" class={leg.current === p && !leg.winner ? 'on' : ''}>
-        <span><Avatar id={p} size={24} />{profile(p).name}</span><b>{leg.score[p]}</b>
+        <span><Avatar id={p} />{profile(p).name}</span><b style={{ fontSize: `${points}px` }}>{leg.score[p]}</b>
         {(m.cfg.legs > 1 || m.cfg.sets > 1) && <small>{m.cfg.sets > 1 && `Sätze ${v.sets[p]}, `}Legs {v.setLegs[p]}</small>}</th>)}</tr></thead>
-      <tbody>{CRICKET.map((n) => {
+      <tbody style={{ fontSize: `${mark}px` }}>{CRICKET.map((n) => {
         const shut = order.every((p) => (leg.marks[p][n] ?? 0) >= 3);
         return <tr key={n} class={shut ? 'shut' : ''}><th scope="row">{n === 25 ? 'Bull' : n}</th>
           {order.map((p) => { const k = leg.marks[p][n] ?? 0; return <td key={p} class={k >= 3 ? 'full' : ''} aria-label={`${k} von 3`}>{k < 3 ? ['', '/', 'X'][k] : <Closed />}</td>; })}</tr>;
@@ -304,7 +346,7 @@ export function Game({ id }: { id: string }) {
   const [log, setLog] = useState(false);
   const [special, setSpecial] = useState(false);
   const [hole, setHole] = useState<Dart>();
-  const [bull, setBull] = useState(false);
+  const [bull, setBull] = useState<string[]>();
   const [quit, setQuit] = useState(false);
   /** Der Effekt des Siegwurfs läuft noch, das Ergebnisfenster wartet so lange */
   const [hold, setHold] = useState(0);
@@ -377,7 +419,7 @@ export function Game({ id }: { id: string }) {
     else act(d);
   };
   const back1 = () => { if (canUndo(m)) keep(undo(m)); };
-  const nextLeg = (o: string[], thrown?: string[]) => { setBull(false); keep({ ...m, legs: [...m.legs, newLeg(m.cfg, o, thrown)] }); };
+  const nextLeg = (o: string[], thrown?: string[]) => { setBull(undefined); keep({ ...m, legs: [...m.legs, newLeg(m.cfg, o, thrown)] }); };
 
   const turn = last?.open || (leg.winner && last) ? last : undefined;
   const slots = pg?.setups.includes('one') ? 1 : pg && (turn?.darts.length ?? 0) >= 3 && !pg.finished ? 4 : Math.max(3, turn?.darts.length ?? 0);
@@ -396,16 +438,13 @@ export function Game({ id }: { id: string }) {
         <h1>{mode === 'x01' ? `${m.cfg.start} ${OUT_NAMES[m.cfg.out]}` : MODE_NAMES[mode]}<small>{m.cfg.sets > 1 && `Satz ${setNo}, `}Leg {legNo}</small></h1>
         <button class="icon" aria-label="Alle Würfe ansehen und korrigieren" onClick={() => setLog(true)}><ListOrdered /></button>
       </header>
-      <div class={`scores n${Math.min(order.length, 3)} ${mode}${order.length === 2 && mode !== 'cricket' ? ' duo' : ''}`}>
-        {mode === 'cricket' ? <CricketTable m={m} v={v} order={order} />
-          : order.map((p) => <Score key={p} m={m} v={v} p={p} compact={order.length > 2} />)}
-      </div>
+      <Scores m={m} v={v} order={order} />
       <div class="input">
         <div class="turn" aria-live="polite">
           {Array.from({ length: slots }, (_, i) => {
             const d = turn?.darts[i];
             const val = pg && d ? pg.values[i] : undefined;
-            return <span key={i} class={d ? 'thrown' : ''}>{d ? dartLabel(d) : ''}{val !== undefined && d && val !== points(d) && <small>{val}</small>}</span>;
+            return <span key={i} class={(d ? 'thrown' : '') + (d && dartLabel(d).length > 3 ? ' long' : '')}>{d ? dartLabel(d) : ''}{val !== undefined && d && val !== points(d) && <small>{val}</small>}</span>;
           })}
           <output>{turn?.bust ? <em class="bust">Überworfen</em> : turn?.scored ?? 0}</output>
         </div>
@@ -413,18 +452,19 @@ export function Game({ id }: { id: string }) {
           <b>{routes[0].darts.map(dartLabel).join('  ')}</b>{routes.slice(1).map((r, i) => <span key={i}>{r.darts.map(dartLabel).join(' ')}</span>)}<em>Wege<ChevronRight size={18} /></em></button>
           : (mode === 'x01' || mode === 'dartpg') && <p class="route">{last && !last.open && last.notes.length ? last.notes.join('. ') : `${profile(leg.current).name} wirft`}</p>}
         {pg && <Skills leg={leg} act={act} />}
-        <Pad layout={db.settings.pad} under={db.settings.under} onDart={dart} onSpecial={() => setSpecial(true)} onUndo={back1}
-          blanks={left} onBlank={() => act(...Array.from({ length: left }, () => ({ s: 0, m: 1 as const })))} disabled={!!leg.winner || !!pg?.finished} mark={mark} />
+        <div class="padbox"><Pad layout={db.settings.pad} under={db.settings.under} onDart={dart} onSpecial={() => setSpecial(true)} onUndo={back1}
+          blanks={left} onBlank={() => act(...Array.from({ length: left }, () => ({ s: 0, m: 1 as const })))} disabled={!!leg.winner || !!pg?.finished} mark={mark} /></div>
       </div>
 
       {leg.winner && !hold && !log && !bull && <Sheet title={v.winner ? `${profile(leg.winner).name} gewinnt das Match` : `Leg für ${profile(leg.winner).name}`} onClose={() => undefined} must>
         {mode === 'x01' && last && <p>{last.before} gecheckt mit {last.darts.map(dartLabel).join(' ')}. Leg mit {leg.turns.filter((t) => t.p === leg.winner).reduce((n, t) => n + t.darts.length, 0)} Darts gewonnen.</p>}
         {v.winner ? <Summary m={m} v={v} /> : <p>Stand: {order.map((p) => `${profile(p).name} ${m.cfg.sets > 1 ? v.sets[p] + ':' : ''}${v.setLegs[p]}`).join(', ')}</p>}
         {v.winner ? <button class="primary" onClick={() => save('matches', { ...m, done: Date.now() })}>Match beenden</button>
-          : <button class="primary" onClick={() => (m.cfg.legOrder === 'bull' && order.length > 1 ? setBull(true) : nextLeg(nextOrder(m, v)))}>Nächstes Leg</button>}
+          : <button class="primary" onClick={() => { const who = bullFor(m, v); if (who.length > 1) setBull(who); else nextLeg(nextOrder(m, v)); }}>Nächstes Leg</button>}
         <button class="quiet" onClick={back1}><Undo2 size={20} />Falsch eingegeben, zurück</button>
       </Sheet>}
-      {bull && <BullSheet title="Ausbullen fürs nächste Leg" players={order} onClose={() => setBull(false)} onDone={(o) => nextLeg(o, o)} />}
+      {bull && <BullSheet title={bull.length < order.length ? 'Gleicher Rest, ausbullen' : 'Ausbullen fürs nächste Leg'} players={bull} onClose={() => setBull(undefined)}
+        onDone={(o) => nextLeg([...o, ...nextOrder(m, v).filter((p) => !o.includes(p))], o)} />}
       {special && <SpecialSheet onClose={() => setSpecial(false)} onPick={(d) => { setSpecial(false); dart(d); }} />}
       {ways && routes[0] && <Ways rest={leg.score[leg.current]} darts={left} out={out} onClose={() => setWays(false)} />}
       {hole && <HoleCheck onNo={() => { act(hole); setHole(undefined); }} onYes={() => { act({ ...hole, c: 1 }); setHole(undefined); }} />}

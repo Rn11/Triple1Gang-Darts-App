@@ -136,6 +136,31 @@ function readInfo(doc?: Doc): { name?: string; tag?: string } {
   }
 }
 
+/** Gruppe, deren Name seit dem Start schon geprüft ist */
+let named = '';
+/** Fehlt der Name auf dem Server, trägt ihn ein Gerät nach, das ihn noch kennt. Kostet einen Lesezugriff je Start. */
+async function healInfo(code: string) {
+  if (named === code) return;
+  let info: ReturnType<typeof readInfo> | undefined;
+  try {
+    info = readInfo((await firestore(`/groups/${code}/items/${INFO}`)) as Doc);
+  } catch (e) {
+    if (!(e instanceof HttpError) || e.status !== 404) throw e;
+  }
+  if (!still(code)) return;
+  const { name, tag = '' } = db.group!;
+  if (info?.name) setGroup({ ...db.group!, ...info });
+  else if (!info && name) {
+    try {
+      await firestore(':commit', { writes: [{ ...infoWrite(code, name, tag), currentDocument: { exists: false } }] });
+    } catch (e) {
+      if (!(e instanceof HttpError) || (e.status !== 409 && e.status !== 400)) throw e;
+      return; // Ein anderes Gerät war schneller, beim nächsten Abgleich kommt dessen Name
+    }
+  }
+  named = code;
+}
+
 /** false = Gruppe wurde währenddessen verlassen oder gewechselt */
 const still = (code: string) => db.group?.code === code;
 
@@ -212,6 +237,7 @@ export async function sync(): Promise<void> {
   try {
     await pull(code);
     if (still(code)) await push(code);
+    if (still(code)) await healInfo(code);
     if (still(code)) setGroup({ ...db.group!, at: Date.now() });
     status.problem = undefined;
   } catch (e) {

@@ -88,15 +88,15 @@ export function Pad({ layout, under, onDart, onSpecial, onUndo, blanks = 0, onBl
   const rest = (
     <>
       {layout !== 'board' && <>
+        <button class={`key ${m === 2 ? 'bull2' : 'bull1'}`} disabled={disabled || m === 3} aria-label={m === 2 ? 'Double 25' : m === 3 ? '25, kein Triple möglich' : '25'} onClick={bull}>
+          {m === 3 ? <Lock size=".8em" /> : m === 2 && <small>D</small>}25</button>
         {mod(2, 'Double')}
         {mod(3, 'Triple')}
-        <button class={`key ${m === 2 ? 'bull2' : 'bull1'}`} disabled={disabled || m === 3} aria-label={m === 2 ? 'Double 25' : m === 3 ? '25, kein Triple möglich' : '25'} onClick={bull}>
-          {m === 3 ? <Lock size={22} /> : m === 2 && <small>D</small>}25</button>
       </>}
-      <button class="key miss" disabled={disabled} onClick={miss} aria-label={zeros ? `${blanks} Fehlwürfe` : '0, kein Treffer'}>{!zeros ? <b>0</b> : blanks === 3 ? <b>Triple 0</b> : <b>{blanks}x 0</b>}</button>
+      <button class="key miss" disabled={disabled} onClick={miss} aria-label={zeros ? `${blanks} Fehlwürfe` : '0, kein Treffer'}>{!zeros ? <b class="nil">0</b> : blanks === 3 ? <b>Triple 0</b> : <b>{blanks}x 0</b>}</button>
       {layout === 'board' && onBlank && <button class="key miss" disabled={disabled || blanks < 2} onClick={() => { buzz(); onBlank(); }}>{blanks === 2 ? '2x 0' : 'Triple 0'}</button>}
-      {onSpecial && <button class="key spec" disabled={disabled} onClick={onSpecial}><Sparkles size={18} />Spezial</button>}
-      {onUndo && <button class="key undo" aria-label="Letzte Eingabe zurücknehmen" onClick={onUndo}><Delete size={30} /></button>}
+      {onSpecial && <button class="key spec" disabled={disabled} onClick={onSpecial}><Sparkles size="1.2em" />Spezial</button>}
+      {onUndo && <button class="key undo" aria-label="Letzte Eingabe zurücknehmen" onClick={onUndo}><Delete size="1.1em" /></button>}
     </>
   );
   return (

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { awards } from '../src/engine/awards';
 import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
-import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
+import { fit } from '../src/engine/fit';
+import { addAction, bullFor, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
 import { fromRow, pack, toRow } from '../src/engine/pack';
 import { callRest, detect, detectTurn, finishTier, street, thrown111 } from '../src/engine/specials';
 import { crossed, landmarks, newRecords } from '../src/engine/records';
@@ -164,6 +165,20 @@ describe('Sätze und Reihenfolge', () => {
   it('höchster Rest beginnt', () => {
     const m = play(match({ start: 60, legs: 2, legOrder: 'rest' }, ['a', 'b', 'c']), '20 0 0 1 0 0 2 0 0 D20');
     expect(nextOrder(m, replay(m))).toEqual(['b', 'c', 'a']);
+  });
+  it('bei gleichem schlechtesten Rest bullen nur die Betroffenen aus', () => {
+    const order = ['a', 'b', 'c', 'd'];
+    const tie = play(match({ start: 60, legs: 2, legOrder: 'rest' }, order), '20 0 0 5 0 0 1 0 0 1 0 0 D20');
+    const who = (m: Match) => bullFor(m, replay(m));
+    expect(who(tie)).toEqual(['c', 'd']);
+    expect(who({ ...tie, cfg: { ...tie.cfg, legOrder: 'rotate' } })).toEqual([]);
+    expect(who({ ...tie, cfg: { ...tie.cfg, legOrder: 'bull' } })).toEqual(order);
+    expect(who(play(match({ start: 60, legs: 2, legOrder: 'rest' }, order), '20 0 0 1 0 0 5 0 0 5 0 0 D20'))).toEqual([]);
+    expect(who(play(match({ start: 40, legs: 2, legOrder: 'rest' }), 'D20'))).toEqual([]);
+    expect(firstOrder(order, 'last', false, tie)).toEqual({ order: ['c', 'd', 'b', 'a'], bull: ['c', 'd'] });
+    expect(firstOrder(['a', 'b', 'c'], 'last', false, tie).bull).toEqual([]);
+    expect(firstOrder([...order, 'x'], 'last', false, tie).bull).toEqual([]);
+    expect(firstOrder(order, 'list', true, tie).bull).toEqual([]);
   });
   it('Neueinsteiger beginnen und bullen aus', () => {
     const last = play(match({ start: 40 }), 'D20');
@@ -574,4 +589,17 @@ describe('Wünsche nach Version 0.8.0', () => {
     expect(landmarks(['a', 'b'], [s(6), s(9)], [s(400), s(995)], s(9990))).toEqual([
       { p: undefined, n: 10000, unit: 'geworfener Dart', dart: 10 }, { p: 'b', n: 1000, unit: 'geworfener Dart', dart: 5 }]);
   });
+});
+
+describe('Größe der Spielerfelder', () => {
+  it('passt immer in die Fläche', () => {
+    for (const [w, h] of [[650, 720], [510, 540], [784, 470], [340, 190], [350, 290]]) for (let n = 1; n <= 16; n++) {
+      const f = fit(w, h, n, 3, 2);
+      const rows = Math.ceil(n / f.cols);
+      if (f.rest === 44) continue; // scrollt
+      expect(f.rest * 0.8 * rows).toBeLessThan(h);
+      expect(f.rest * 1.4 * f.cols).toBeLessThan(w);
+    }
+  });
+  it('nutzt ein Tablet mit zwei Spielern aus', () => expect(fit(650, 720, 2, 3, 2).rest).toBeGreaterThan(200));
 });

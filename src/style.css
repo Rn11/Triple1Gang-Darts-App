@@ -142,42 +142,41 @@ dialog::backdrop { background: rgba(0, 0, 0, .66); }
 .game { height: 100vh; display: flex; flex-direction: column; max-width: 1500px; margin: 0 auto; }
 .game .bar { flex: none; }
 .game .bar h1 { font-size: 22px; }
-.scores { flex: 1; min-height: 116px; overflow: auto; display: grid; grid-gap: 6px; gap: 6px; padding: 0 8px 8px; align-content: start; }
-.scores.duo { grid-template-columns: 1fr 1fr; align-content: stretch; }
-.scores.n1 { align-content: stretch; }
-.score { background: var(--raise); border-radius: var(--r); padding: 8px 10px; display: flex; flex-direction: column; border: 2px solid transparent; }
+.scores { flex: 1; min-height: 116px; overflow: auto; display: grid; grid-gap: 6px; gap: 6px; padding: 0 8px 8px; align-content: stretch; grid-auto-rows: minmax(56px, 1fr); }
+/* Schriftgrößen im Spielerfeld kommen aus src/engine/fit.ts, alles andere hängt mit em daran */
+.score { background: var(--raise); border-radius: var(--r); padding: 8px 10px; display: flex; flex-direction: column; border: 2px solid transparent; overflow: hidden; }
 .score.on { background: var(--sisal); color: var(--black); }
 .score.on small, .score.on .sub { color: #5a5141; }
 .score.on .bust { color: #a3211a; }
 .score.dead { opacity: .5; }
-.who { display: flex; align-items: center; grid-gap: 8px; gap: 8px; }
+.who { display: flex; align-items: center; grid-gap: 8px; gap: 8px; line-height: 1.3; }
+.scores .avatar { width: 1.3em !important; height: 1.3em !important; }
+.scores .avatar svg { width: 60%; height: 60%; }
 .score .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .won { display: flex; grid-gap: 4px; gap: 4px; }
-.won i { font: 700 20px/28px var(--num); min-width: 28px; text-align: center; background: var(--red); color: #fff; border-radius: 4px; }
+.won i { font: 700 1em/1.3 var(--num); min-width: 1.3em; text-align: center; background: var(--red); color: #fff; border-radius: 4px; }
 .won i.l { background: var(--green); }
-.rest { flex: 1; display: grid; place-content: center; font: 700 22vw/.95 var(--num); font-size: clamp(64px, 22vw, 112px); font-variant-numeric: tabular-nums; }
-.sub { color: var(--muted); font-size: 15px; text-align: center; }
-.sub > b { font: 700 22px/1.2 var(--num); color: var(--ink); margin-right: 6px; }
+.rest { flex: 1; display: grid; place-content: center; font: 700 64px/.8 var(--num); font-variant-numeric: tabular-nums; }
+.sub { color: var(--muted); font-size: .8em; line-height: 1.3; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub > b { font: 700 1.3em/1 var(--num); color: var(--ink); margin-right: 6px; }
 .score.on .sub > b:not(.bust) { color: var(--black); }
 .sub > .darts { word-spacing: 3px; }
 .presets input::placeholder { font: 600 14px Barlow; color: var(--muted); }
-.score.compact { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 6px 10px; }
+.score.compact { display: grid; grid-template-columns: 1fr auto; align-content: center; align-items: center; padding: 4px 12px; }
 .score.compact .who { grid-column: 1; }
-.score.compact .rest { grid-area: 1 / 2 / 3 / 3; font-size: 46px; padding-left: 10px; }
+.score.compact .rest { grid-area: 1 / 2 / 4 / 3; padding-left: 10px; }
 .score.compact .sub { text-align: left; grid-column: 1; }
-.scores.dartpg .rest { font-size: 15vw; font-size: clamp(48px, 15vw, 90px); }
-.scores.dartpg .score { padding: 6px 8px; }
-.mana { position: relative; display: flex; justify-content: space-between; overflow: hidden; border-radius: 4px; background: #11100f; color: #fff; padding: 1px 8px; font-size: 14px; grid-gap: 6px; gap: 6px; }
+.mana { position: relative; display: flex; justify-content: space-between; overflow: hidden; border-radius: 4px; background: #11100f; color: #fff; padding: 1px 8px; font-size: .75em; grid-gap: 6px; gap: 6px; }
 .mana em { position: absolute; top: 0; bottom: 0; left: 0; background: #2d62a8; transition: width .25s; }
 .mana b { position: relative; font-weight: 600; white-space: nowrap; }
-.scores.cricket { grid-template-columns: 1fr !important; }
-table.cricket { border-collapse: collapse; width: 100%; height: 100%; table-layout: fixed; text-align: center; font: 600 3vh/1.1 var(--num); font-size: clamp(18px, 3vh, 34px); }
+table.cricket { border-collapse: collapse; width: 100%; height: 100%; table-layout: fixed; text-align: center; font: 600 1em/1.1 var(--num); }
 .cricket th, .cricket td { border-bottom: 1px solid var(--line); padding: 1px 4px; }
-.cricket thead td { width: 48px; }
+.cricket thead td { width: 60px; }
 .cricket thead th { padding: 6px 4px; border-radius: var(--r) var(--r) 0 0; }
-.cricket thead span:not(.avatar) { display: block; font: 600 15px/1.4 Barlow; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cricket thead span:not(.avatar) { display: block; font: 600 1em/1.4 Barlow; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cricket thead .avatar { vertical-align: middle; margin-right: 6px; }
-.cricket thead b { font: 700 6vh/1 var(--num); font-size: clamp(36px, 6vh, 72px); }
+.cricket thead b { font: 700 36px/.95 var(--num); }
+.cricket thead small { font-size: .75em; }
 .cricket thead .on { background: var(--sisal); color: var(--black); }
 .cricket thead .on small { color: #5a5141; }
 .cricket .full { color: var(--hot); }
@@ -187,8 +186,9 @@ table.cricket { border-collapse: collapse; width: 100%; height: 100%; table-layo
 .turn { display: flex; grid-gap: 6px; gap: 6px; align-items: stretch; }
 .turn span { flex: 1; min-height: 46px; border-bottom: 3px solid var(--line); display: flex; align-items: center; justify-content: center; grid-gap: 6px; gap: 6px; font: 700 24px/1 var(--num); text-align: center; }
 .turn .thrown { border-color: var(--red); }
+.turn .long { font-size: 20px !important; }
 .turn output { min-width: 72px; display: grid; place-content: center; font: 700 34px/1 var(--num); }
-.turn output .bust { font-size: 18px; }
+.turn output .bust { font-size: .55em; }
 .route { min-height: 38px; width: 100%; justify-content: flex-start; background: none; border: 0; padding: 0; font-weight: 400; display: flex; grid-gap: 14px; gap: 14px; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 15px; }
 .route em { display: flex; align-items: center; margin-left: auto; font-style: normal; font-weight: 600; color: var(--ink); background: var(--bg); flex: none; }
 .ways { display: grid; grid-gap: 4px; gap: 4px; }
@@ -208,7 +208,7 @@ table.cricket { border-collapse: collapse; width: 100%; height: 100%; table-layo
 .pad.ring.under { grid-template-rows: repeat(6, minmax(42px, 7.2vh)); }
 .pad.rows { grid-template-columns: repeat(20, 1fr); grid-auto-rows: minmax(48px, 7.4vh); }
 .key { min-height: 0; padding: 0; grid-gap: 2px; gap: 2px; font: 700 28px/1 var(--num); border-color: transparent; }
-.key small { color: inherit; font: inherit; font-size: 20px; }
+.key small { color: inherit; font: inherit; font-size: .7em; }
 .key.light { background: var(--sisal); color: var(--black); }
 .key.dim { opacity: .35; }
 .mult2 .key.dark, .mult2 .key.light { box-shadow: inset 0 0 0 3px var(--red); }
@@ -240,28 +240,34 @@ svg.board { display: block; }
 .board.live path:active, .board.live circle:active { filter: brightness(1.6); }
 .padview { max-width: 480px; pointer-events: none; }
 .sheet .pad.ring { grid-template-rows: repeat(5, 52px); }
-@media (min-width: 900px), (orientation: landscape) and (max-height: 560px) {
-  .game { display: grid; grid-template: auto 1fr / minmax(0, 1fr) minmax(400px, 46%); }
+/* Querformat: Spieler links, Eingabe rechts, beides über die volle Höhe. Schriften in vh und vmin statt clamp(), damit alte WebViews dasselbe Bild zeigen. */
+@media (orientation: landscape) {
+  .game { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 48%); max-width: none; }
   .game .bar { grid-column: 1 / -1; }
-  .scores { min-height: 0; padding-bottom: 16px; }
-  .input { align-self: end; padding-bottom: 16px; min-height: 0; max-height: 100%; overflow: auto; }
-  .rest { font-size: 13vw; font-size: clamp(64px, 13vw, 220px); }
-  .scores.dartpg .rest { font-size: 10vw; font-size: clamp(60px, 10vw, 160px); }
-  .score.compact .rest { font-size: 5vw; font-size: clamp(46px, 5vw, 80px); }
-  .pad.ring { grid-template-rows: repeat(5, 11vh); grid-template-rows: repeat(5, clamp(38px, 11vh, 104px)); }
-  .pad.ring.under { grid-template-rows: repeat(6, 9.2vh); grid-template-rows: repeat(6, clamp(32px, 9.2vh, 88px)); }
-  .score .who { font-size: 20px; }
-  .score:not(.compact) .sub { font-size: 20px; }
-  .score:not(.compact) .sub > b { font-size: 34px; }
-  .route { font-size: 18px; }
-  .turn span { min-height: 8vh; min-height: clamp(38px, 8vh, 72px); font-size: 30px; }
+  .scores { min-height: 0; }
+  .input { min-height: 0; overflow: auto; }
+  .turn span { min-height: 13vh; font-size: 9vh; }
+  .turn output { min-width: 2.2em; font-size: 10vh; }
+  .route { flex: none; font-size: 3.4vh; }
+  .route b { font-size: 6vh; }
+  /* Chrome 64 verteilt fr-Zeilen nur bei fester Höhe, darum absolut statt per Flexbox gestreckt */
+  .padbox { position: relative; flex: 1 0 200px; }
+  .input .pad { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
+  .input .pad.ring { grid-template-rows: repeat(5, minmax(32px, 1fr)); }
+  .input .pad.ring.under { grid-template-rows: repeat(6, minmax(28px, 1fr)); }
+  .input .pad.rows { grid-auto-rows: minmax(28px, 1fr); }
+  .input .pad.board { grid-template-rows: minmax(0, 1fr) 48px; }
+  .input .pad.board .key { grid-row: 2; }
+  .input .pad .board { position: absolute; top: 0; left: 0; height: calc(100% - 54px); max-height: none; }
+  .input .key { font-size: 6.6vmin; }
+  .input .key.mod { font-size: 5vmin; }
+  .input .key.miss, .input .key.spec { font-size: 2.5vmin; }
+  .input .key.miss b { font-size: 1.8em; }
+  .input .key.miss .nil { font-size: 2.6em; }
 }
-@media (orientation: landscape) and (max-height: 560px) {
-  .game { grid-template-columns: minmax(0, 1fr) minmax(0, 56%); }
-  .rest { font-size: 72px; }
-  .score:not(.compact) .sub { font-size: 15px; }
-  .score:not(.compact) .sub > b { font-size: 22px; }
-  .score .who { font-size: 16px; }
+@media (orientation: landscape) and (min-height: 540px) {
+  .input .pad.board { grid-template-rows: minmax(0, 1fr) 68px; }
+  .input .pad .board { height: calc(100% - 74px); }
 }
 .log li { display: grid; grid-template-columns: 28px 1fr auto; grid-gap: 8px; gap: 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .slots { display: flex; flex-wrap: wrap; grid-gap: 4px; gap: 4px; align-items: center; }
@@ -485,41 +491,51 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .nogap .page section > * + *, .nogap .sheet > * + *, .nogap .stack > * + * { margin-top: 14px; }
 .nogap .input > * + *, .nogap .bracket > div > * + *, .nogap .bracket > div > div > * + * { margin-top: 8px; }
 
-/* Tablet: Cricket-Tabelle füllt den Platz, im Querformat größeres Eingabefeld */
-@media (min-width: 600px) and (min-height: 560px) {
-  .scores.cricket { align-content: stretch; }
-  table.cricket { font-size: 30px; }
-}
-@media (min-width: 900px) and (min-height: 561px) {
-  .game:not(.dartpg) .pad.ring { grid-template-rows: repeat(5, 13.4vh); }
-  .game:not(.dartpg) .pad.ring.under { grid-template-rows: repeat(6, 11vh); }
+@media (orientation: landscape) and (max-height: 480px) { .input .key.miss, .input .key.spec { font-size: 13px; } .route { font-size: 15px; } }
+
+/* Tablet im Hochformat */
+@media (min-width: 600px) and (orientation: portrait) {
+  .game .pad.ring { grid-template-rows: repeat(5, 9vh); }
+  .game .pad.ring.under { grid-template-rows: repeat(6, 7.6vh); }
+  .input .key { font-size: 7vmin; }
+  .input .key.mod { font-size: 5vmin; }
+  .input .key.miss, .input .key.spec { font-size: 3vmin; }
+  .input .key.miss b { font-size: 2em; }
+  .input .key.miss .nil { font-size: 2.6em; }
+  .turn span { min-height: 7.5vh; font-size: 7vmin; }
+  .turn output { font-size: 9vmin; min-width: 2em; }
+  .route { font-size: 24px; min-height: 48px; }
+  .route b { font-size: 6vmin; }
+  .castrow { font-size: 18px; }
+  .input .pad.board { grid-template-rows: auto 64px; }
 }
 
-/* Tablet im Hochformat: mehr Platz, größere Schrift */
-@media (min-width: 600px) and (max-width: 899px) and (min-height: 700px) {
-  .game .pad.ring { grid-template-rows: repeat(5, 9.5vh); }
-  .game .pad.ring.under { grid-template-rows: repeat(6, 8vh); }
-  .sheet .pad.ring { grid-template-rows: repeat(5, 60px); }
-  .key { font-size: 38px; }
-  .key.mod { font-size: 30px; }
-  .key.miss, .key.spec { font-size: 21px; }
-  .turn span { min-height: 64px; font-size: 34px; }
-  .turn output { font-size: 48px; min-width: 110px; }
-  .route { font-size: 20px; min-height: 36px; }
-  .route b { font-size: 34px; }
-  .duo .rest { font-size: 22vw; }
-  .score .who { font-size: 21px; }
-  .score:not(.compact) .sub { font-size: 20px; }
-  .score:not(.compact) .sub > b { font-size: 34px; }
-  .score.compact .rest { font-size: 64px; }
-  .mana, .castrow { font-size: 18px; }
+/* In den flachen Reihen darf die 0 die Zeile nicht aufblähen */
+.input .pad.rows .nil, .input .pad.board .nil, .input .pad.under .nil { font-size: 1.7em; }
+
+/* Tablet und PC: alles außerhalb des Spielfelds größer, damit es auch mit etwas Abstand lesbar ist */
+@media (min-width: 600px) and (min-height: 560px) {
+  body { font-size: 20px; }
+  small, .hint, h3, .route small, .skills p, .slots em, .log .note { font-size: 18px; }
+  .bar h1, .game .bar h1 { font-size: 30px; }
+  h2, .sheet h2 { font-size: 32px; }
+  .page { max-width: 1100px; }
+  .hint { max-width: 75ch; }
+  .primary, .home nav button { font-size: 23px; }
+  button, .file { min-height: 56px; }
+  .icon { min-height: 48px; width: 48px; }
+  input:not([type=checkbox]):not([type=file]), select { font-size: 20px; min-height: 56px; }
+  .presets button, .presets input, .holes button, .slots button { font-size: 26px; }
+  .presets input::placeholder { font-size: 18px; }
+  .stepper button { width: 60px; font-size: 30px; }
+  .stepper output { font-size: 34px; min-width: 76px; }
+  .home nav { max-width: 560px; }
+  dialog { max-width: 760px; }
+  .turn .long { font-size: 26px !important; }
+  .data thead, .filters label, .tile i { font-size: 17px; }
+  .castrow small { font-size: 16px; }
+  .log .sum { font-size: 28px; }
 }
-@media (min-width: 900px) {
-  .key { font-size: 32px; }
-  .key.miss, .key.spec { font-size: 18px; }
-  .route b { font-size: 30px; }
-}
-@media (min-width: 600px) and (max-width: 899px) { .scores.n3:not(.cricket) { grid-template-columns: 1fr 1fr; } }
 @media (max-height: 700px) and (max-width: 599px) { .dartpg .pad.ring { grid-template-rows: repeat(5, 44px); } .dartpg .pad.ring.under { grid-template-rows: repeat(6, 37px); } .dartpg .scores { min-height: 104px; } .dartpg .turn span { min-height: 34px; } }
 
 /* iPhone und iPad: seitliche Aussparung im Querformat, sichtbare Höhe ohne Safari-Leisten */
@@ -544,8 +560,8 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .flames path { transform-origin: 50% 100%; animation: flicker .9s ease-in-out infinite; }
 .flames path:nth-child(3n) { animation-duration: .7s; animation-delay: -.3s; }
 .flames path:nth-child(3n + 1) { animation-duration: 1.15s; animation-delay: -.6s; }
-.score.hell > .purgatory { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; justify-items: center; align-items: start; padding-top: 54px; overflow: hidden; pointer-events: none; animation: ember 2.5s ease-in-out both; }
-.score.compact > .purgatory { align-items: center; padding-top: 0; }
+.score.hell > .purgatory { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; justify-items: center; align-items: end; padding-bottom: .5em; overflow: hidden; pointer-events: none; animation: ember 2.5s ease-in-out both; }
+.score.compact > .purgatory { align-items: center; padding-bottom: 0; }
 .purgatory span { font: 700 34px/1 var(--num); color: var(--hot); background: rgba(46, 12, 6, .88); padding: 6px 16px 8px; border-radius: var(--r); letter-spacing: .06em; }
 @keyframes ember { 0%, 100% { opacity: 0; } 12%, 75% { opacity: 1; } }
 .score.hell .sub { text-shadow: 0 1px 3px #000; }

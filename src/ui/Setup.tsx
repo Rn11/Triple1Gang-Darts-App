@@ -53,6 +53,7 @@ export function ConfigEditor({ cfg, players, onChange }: { cfg: Config; players:
             <option value="rest">der mit dem schlechtesten Stand</option>
             <option value="bull">nach Ausbullen</option>
           </select></label>}
+        {(cfg.legs > 1 || cfg.sets > 1) && cfg.legOrder === 'rest' && (cfg.mode === 'x01' || cfg.mode === 'dartpg') && <p class="hint">Teilen sich mehrere den schlechtesten Rest, bullen sie aus.</p>}
       </section>
       {players.length > 0 && <section>
         <Toggle label="Handicap" hint="Eigene Vorgabe pro Spieler" value={handi} onChange={(v) => { setHandi(v); if (!v) put({ handicaps: {} }); }} />
