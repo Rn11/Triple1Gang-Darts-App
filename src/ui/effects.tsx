@@ -4,6 +4,7 @@ import { finishTier, type SpecialTurn } from '../engine/specials';
 import type { TurnView } from '../engine/types';
 import { quality, watch } from '../perf';
 import { db } from '../store';
+import hornMp3 from './party-horn.mp3?inline';
 
 let ctx: AudioContext | undefined;
 let quiet: ReturnType<typeof setTimeout> | undefined;
@@ -50,6 +51,21 @@ const noise = (at: number, len: number, freq: number, vol = 0.5) => {
   s.connect(f).connect(g).connect(c.destination);
   s.start(c.currentTime + at);
 };
+
+/** Partytröte für Meilensteine. Erst beim Abspielen entpackt, damit sie sonst keinen Speicher belegt. */
+export async function partyHorn() {
+  const c = db.settings.sound ? audio() : undefined;
+  if (!c) return;
+  try {
+    const raw = atob(hornMp3.slice(hornMp3.indexOf(',') + 1));
+    const s = c.createBufferSource();
+    const g = c.createGain();
+    s.buffer = await c.decodeAudioData(Uint8Array.from(raw, (x) => x.charCodeAt(0)).buffer);
+    g.gain.value = 0.6; // die Datei ist voll ausgesteuert, die anderen Töne sind leiser
+    s.connect(g).connect(c.destination);
+    s.start();
+  } catch { /* ohne Ton geht es auch */ }
+}
 
 const crunch = () => [0, 0.09, 0.2, 0.27, 0.42].forEach((t) => noise(t, 0.09, 2500 + Math.random() * 2500, 0.9));
 /** Martinshorn: a und d im Wechsel */

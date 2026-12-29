@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useMemo } from 'preact/hooks';
+import { useEffect, useMemo } from 'preact/hooks';
 import { ChevronRight, Medal, PartyPopper, Star, TrendingUp, Trophy } from 'lucide-preact';
 import { dartLabel } from '../engine/board';
 import type { MatchView } from '../engine/match';
@@ -8,6 +8,7 @@ import { GOOD_FROM, computeStats, type Stats } from '../engine/stats';
 import type { Match } from '../engine/types';
 import { db, profile, viewOf } from '../store';
 import { Avatar, amount, byCount, go, num } from './bits';
+import { partyHorn } from './effects';
 import { newAwards } from './Player';
 
 const times = (name: string, n: number) => (n > 1 ? `${n}x ${name}` : name);
@@ -64,6 +65,10 @@ export function Highlights({ m, v, children }: { m: Match; v: MatchView; childre
       extras: m.players.map((p, i) => ({ p, list: special(now[i]) })).filter((x) => x.list.length),
     };
   }, [m]);
+  useEffect(() => {
+    // Nur direkt nach dem Match, nicht beim späteren Ansehen
+    if (Date.now() - m.done! < 5000 && (marks.length || fresh.some((x) => x.stage))) void partyHorn();
+  }, []);
   return (
     <>
       {marks.length + tops.length > 0 && <ul class="landmarks">
