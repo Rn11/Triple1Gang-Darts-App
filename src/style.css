@@ -125,6 +125,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .66); }
 .sheet { padding: 16px 16px calc(20px + 0px); padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); }
 .sheet header { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .sheet h2 { font-size: 28px; }
+.wurst { display: block; width: 100%; max-width: 260px; margin: 0 auto; }
 .holes { display: grid; grid-template-columns: repeat(5, 1fr); grid-gap: 6px; gap: 6px; }
 .holes button { font: 700 24px var(--num); padding: 4px; min-height: 52px; }
 .namerow { display: flex; grid-gap: 16px; gap: 16px; align-items: end; }
