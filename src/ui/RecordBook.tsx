@@ -1,14 +1,16 @@
 import { useMemo } from 'preact/hooks';
+import { awards } from '../engine/awards';
 import { RECORDS, ranking } from '../engine/records';
-import { activeProfiles, profile, useDb } from '../store';
+import { inAllModes } from '../engine/stats';
+import { activeProfiles, profile, resultsFor, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, amount, go } from './bits';
-import { awardsOf } from './Player';
 
-/** Rekordbuch: je Eintrag die besten drei aller Profile */
+/** Rekordbuch: je Eintrag die besten drei aller Profile, ohne DartPG */
 export function RecordBook() {
   const { matches, profiles, tours } = useDb();
   const groups = useMemo(() => {
-    const careers = Object.fromEntries(activeProfiles().map((p) => [p.id, awardsOf(p.id).career]));
+    const list = matches.filter(inAllModes);
+    const careers = Object.fromEntries(activeProfiles().map((p) => [p.id, awards(p.id, list, tours, resultsFor, viewOf, winnerOf).career]));
     return RECORDS.map(([title, defs]) => ({ title, list: defs.map((def) => ({ def, rank: ranking(def, careers) })).filter((x) => x.rank.length) })).filter((g) => g.list.length);
   }, [matches, profiles, tours]);
   return (
@@ -23,7 +25,7 @@ export function RecordBook() {
             {others.length > 0 && <small>Dahinter: {others.map((r) => `${profile(r.p).name} ${amount(def.kind, r.value)}`).join(', ')}</small>}</span><b>{amount(def.kind, first.value)}</b></>;
           return <li key={def.label}><button onClick={() => go(first.match ? 'game-' + first.match : 'player-' + first.p)}>{body}</button></li>;
         })}</ul></section>))}
-      {groups.length > 0 && <p class="hint">Antippen öffnet das Match, in dem der Rekord fiel, oder das Profil.</p>}
+      {groups.length > 0 && <p class="hint">Antippen öffnet das Match, in dem der Rekord fiel, oder das Profil. DartPG zählt hier nicht mit, nur Turniersiege.</p>}
     </Page>
   );
 }

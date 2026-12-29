@@ -19,7 +19,9 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
     id: uid(), name: '', icon: Object.keys(ICONS)[db.profiles.length % 10], color: COLORS[(db.profiles.length * 3) % 10],
   });
   const [err, setErr] = useState('');
-  const [sure, setSure] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const [typed, setTyped] = useState('');
+  const titles = old ? awardsOf(old.id).titles.filter((t) => t.done) : [];
   const submit = () => {
     const name = p.name.trim();
     if (!name) return setErr('Bitte einen Namen eingeben.');
@@ -27,21 +29,34 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
     save('profiles', { ...p, name });
     onClose(p.id);
   };
+  // Erst nach dem Abtippen des Namens, ein Profil soll nicht aus Versehen verschwinden
+  const same = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   const del = () => {
-    if (!sure) return setSure(true);
+    if (!old || same(typed) !== same(old.name)) return;
     // In einer Gruppe kann ein anderes Gerät Matches mit diesem Profil haben, die hier noch fehlen
-    if (db.group || db.matches.some((m) => m.players.includes(p.id)) || db.tours.some((t) => t.players.includes(p.id))) save('profiles', { ...p, gone: true });
-    else remove('profiles', p.id);
+    if (db.group || db.matches.some((m) => m.players.includes(old.id)) || db.tours.some((t) => t.players.includes(old.id))) save('profiles', { ...old, gone: true });
+    else remove('profiles', old.id);
     onClose();
   };
+  if (old && ask) return (
+    <Sheet key="delete" title="Profil löschen?" onClose={() => setAsk(false)}>
+      <div class="namerow"><Face p={old} size={64} /><p>{old.name} verschwindet {db.group ? <b>auf allen Geräten der Gruppe</b> : 'von diesem Gerät'}, samt Statistik, Titeln und Trophäen. Gespielte Matches bleiben erhalten. Das lässt sich in der App nicht rückgängig machen.</p></div>
+      <label class="stacked">Zum Löschen den Namen „{old.name}“ eintippen<input value={typed} autoComplete="off" autoCapitalize="none" spellcheck={false} onInput={(e) => setTyped(e.currentTarget.value)} /></label>
+      <button class="danger" disabled={same(typed) !== same(old.name)} onClick={del}>Endgültig löschen</button>
+      <button class="quiet" onClick={() => setAsk(false)}>Abbrechen</button>
+    </Sheet>
+  );
   return (
-    <Sheet title={old ? 'Profil bearbeiten' : 'Neuer Spieler'} onClose={() => onClose()}>
+    <Sheet key="edit" title={old ? 'Profil bearbeiten' : 'Neuer Spieler'} onClose={() => onClose()}>
       {/* Kein <form>: eingebettete Vorschauen (Sandbox ohne allow-forms) blockieren das Absenden */}
       <div class="stack">
         <div class="namerow"><Face p={p} size={64} />
           <label>Name<input value={p.name} maxLength={24} autoFocus={!old} onKeyDown={(e) => { if (e.key === 'Enter' && !e.isComposing) submit(); }} aria-invalid={!!err} onInput={(e) => { setErr(''); setP({ ...p, name: e.currentTarget.value }); }} /></label>
         </div>
         {err && <p class="error" role="alert">{err}</p>}
+        {old && (titles.length ? <label class="stacked">Titel<select value={titles.some((t) => t.id === p.title) ? p.title : ''} onChange={(e) => setP({ ...p, title: e.currentTarget.value || undefined })}>
+          <option value="">Kein Titel</option>{titles.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+          : <p class="hint">Noch kein Titel freigeschaltet. Im Profil steht, wie du welche bekommst.</p>)}
         <div class="swatches" role="radiogroup" aria-label="Farbe">
           {COLORS.map((c, i) => <button key={c} role="radio" aria-label={`Farbe ${i + 1}`} aria-checked={c === p.color} style={{ background: c }} onClick={() => setP({ ...p, color: c })} />)}
         </div>
@@ -54,7 +69,7 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
           try { const photo = await shrink(f); setP((x) => ({ ...x, photo })); } catch { setErr('Dieses Bild lässt sich nicht öffnen.'); }
         }} /></label>
         <button class="primary" onClick={submit}>Speichern</button>
-        {old && <button class="quiet danger" onClick={del}>{sure ? 'Wirklich löschen? Gespielte Matches bleiben erhalten.' : 'Profil löschen'}</button>}
+        {old && <button class="quiet danger" onClick={() => { setTyped(''); setAsk(true); }}>Profil löschen</button>}
       </div>
     </Sheet>
   );

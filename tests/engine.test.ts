@@ -6,7 +6,7 @@ import { addAction, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, re
 import { fromRow, pack, toRow } from '../src/engine/pack';
 import { callRest, detect, detectTurn, finishTier, street, thrown111 } from '../src/engine/specials';
 import { crossed, landmarks, newRecords } from '../src/engine/records';
-import { computeStats, form, loadStats, prepareStats, saveStats, targetOf } from '../src/engine/stats';
+import { computeStats, form, loadStats, matchesFilter, prepareStats, saveStats, targetOf } from '../src/engine/stats';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
 import { DEFAULT_CONFIG, type Action, type Config, type Hero, type Match } from '../src/engine/types';
 
@@ -554,6 +554,14 @@ describe('Wünsche nach Version 0.8.0', () => {
     expect(computeStats([two], 'a').bull).toEqual({ of: 2, won: 1, places: 3 });
     expect(computeStats([pack(two)], 'b').bull).toEqual({ of: 2, won: 1, places: 3 });
     expect(computeStats([{ ...play(match({ start: 40 }), 'D20'), done: 2 }], 'a').bull.of).toBe(0);
+  });
+
+  it('nimmt DartPG nicht in „alle Spielmodi“ auf', () => {
+    const list = (['x01', 'dartpg', 'cricket'] as const).map((mode) => match({ mode }));
+    const modes = (f: Parameters<typeof matchesFilter>[1]) => list.filter((m) => matchesFilter(m, f)).map((m) => m.cfg.mode);
+    expect(modes({})).toEqual(['x01', 'cricket']);
+    expect(modes({ tour: 'none' })).toEqual(['x01', 'cricket']);
+    expect(modes({ mode: 'dartpg' })).toEqual(['dartpg']);
   });
 
   it('findet runde Zahlen, auch die Million', () => {

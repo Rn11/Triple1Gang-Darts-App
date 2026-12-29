@@ -23,7 +23,7 @@ export function useFilters() {
 export function Filters({ f, setF, span, setSpan, from, setFrom, to, setTo }: Omit<ReturnType<typeof useFilters>, 'match'>) {
   return (
     <div class="filters">
-      <label>Modus<select value={f.mode ?? ''} onChange={(e) => setF({ ...f, mode: (e.currentTarget.value || undefined) as Mode, out: undefined })}><option value="">Alle</option>{Object.entries(MODE_NAMES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
+      <label>Modus<select value={f.mode ?? ''} onChange={(e) => setF({ ...f, mode: (e.currentTarget.value || undefined) as Mode, out: undefined })}><option value="">Alle außer DartPG</option>{Object.entries(MODE_NAMES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>
       {f.mode === 'x01' && <label>Check-out<select value={f.out ?? ''} onChange={(e) => setF({ ...f, out: (e.currentTarget.value || undefined) as OutMode })}><option value="">Alle</option>{Object.entries(OUT_NAMES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></label>}
       <label>Art<select value={f.tour ?? ''} onChange={(e) => setF({ ...f, tour: (e.currentTarget.value || undefined) as Filter['tour'] })}><option value="">Alle Spiele</option><option value="only">Nur Turniere</option><option value="none">Ohne Turniere</option></select></label>
       <label>Zeitraum<select value={span} onChange={(e) => setSpan(e.currentTarget.value)}><option value="all">Insgesamt</option><option value="7">7 Tage</option><option value="30">30 Tage</option><option value="365">1 Jahr</option><option value="own">Eigener</option></select></label>
