@@ -1,20 +1,35 @@
 import { useState } from 'preact/hooks';
-import { backup, restore, set, useDb } from '../store';
-import { Page, Toggle, go } from './bits';
+import { backup, nameOf, readBackup, restore, set, useDb } from '../store';
+import { Page, Sheet, Toggle, go } from './bits';
 import { LayoutOptions } from './Layout';
 import { GroupSection } from './Group';
+import { PlacesSection } from './Places';
 import { online } from '../sync';
 import { ResetSection } from './Reset';
 import { canVibrate, device, ios, shareFile } from '../native';
 import { quality } from '../perf';
 import { version } from '../../package.json';
 
+const NO_BACKUP = 'Diese Datei ist keine Sicherung dieser App. Es wurde nichts verändert.';
+/** Für den Dateinamen, damit Sicherungen mehrerer Gruppen unterscheidbar sind */
+const slug = (t: string) => t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 export function Options() {
-  const { settings: s, matches, group } = useDb();
+  const { settings: s, matches, group, places } = useDb();
   const [msg, setMsg] = useState('');
+  const [file, setFile] = useState<ReturnType<typeof readBackup>>(); // wartet auf die Rückfrage
+  const several = places.length > 1;
   const load = async (f?: File) => {
     if (!f) return;
-    try { setMsg(`Sicherung geladen: ${restore(await f.text())} Matches.`); } catch { setMsg('Diese Datei ist keine Sicherung dieser App. Es wurde nichts verändert.'); }
+    try {
+      const d = readBackup(await f.text());
+      if (several) setFile(d);
+      else take(d);
+    } catch { setMsg(NO_BACKUP); }
+  };
+  const take = (d: ReturnType<typeof readBackup>) => {
+    setFile(undefined);
+    try { setMsg(`Sicherung geladen: ${restore(d)} Matches.`); } catch { setMsg(NO_BACKUP); }
   };
   return (
     <Page title="Optionen">
@@ -32,14 +47,20 @@ export function Options() {
       <section><h2>DartPG</h2>
         <Toggle label="Special Darts frei wählen" hint="Jede Klasse darf alle Special Darts nehmen" value={s.freeSkills} onChange={(freeSkills) => set({ freeSkills })} />
       </section>
+      <PlacesSection />
       {online && <GroupSection />}
       <section><h2>Datensicherung</h2>
-        <p class="hint">Profile, Turniere und {matches.length} Matches liegen {group ? 'auf diesem Gerät und in deiner Gruppe' : 'nur auf diesem Gerät'}. Eine Sicherung hebt sie zusätzlich als Datei auf.</p>
+        <p class="hint">Profile, Turniere und {matches.length} Matches liegen {group ? 'auf diesem Gerät und in deiner Gruppe' : 'nur auf diesem Gerät'}. Eine Sicherung hebt sie zusätzlich als Datei auf.{several && ` Sie enthält nur die offene Gruppe „${nameOf()}“, die anderen sicherst du nach einem Wechsel.`}</p>
         <div class="actions">
-          <button onClick={async () => setMsg(await shareFile('triple1gang-sicherung.json', backup()))}>Sicherung erstellen</button>
+          <button onClick={async () => setMsg(await shareFile(['triple1gang-sicherung', several && slug(nameOf())].filter(Boolean).join('-') + '.json', backup()))}>Sicherung erstellen</button>
           <label class="file">Sicherung laden<input type="file" accept=".json,application/json" onChange={(e) => { void load(e.currentTarget.files?.[0]); e.currentTarget.value = ''; }} /></label>
         </div>
         {msg && <p role="status">{msg}</p>}
+        {file && <Sheet title={`In „${nameOf()}“ laden?`} onClose={() => setFile(undefined)}>
+          <p>Die Sicherung{file.from ? <> stammt aus <b>„{file.from}“</b> und</> : ''} enthält {file.profiles.length} Profile und {file.matches.length} Matches. Alles davon kommt in die offene Gruppe <b>„{nameOf()}“</b>{group && ' und damit auf alle ihre Geräte'}.</p>
+          <button class="primary" onClick={() => take(file)}>In „{nameOf()}“ laden</button>
+          <button class="quiet" onClick={() => setFile(undefined)}>Abbrechen</button>
+        </Sheet>}
       </section>
       <ResetSection />
       <section><h2>Über die App</h2>

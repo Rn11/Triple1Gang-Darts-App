@@ -16,6 +16,7 @@ import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
 import { Effects } from './ui/effects';
 import { groupName } from './ui/Group';
+import { PlaceButton } from './ui/Places';
 import { Game, standing } from './ui/Game';
 import { Drill, Trainings } from './ui/Training';
 import { Preview } from './ui/Preview';
@@ -32,15 +33,17 @@ import { Statistics } from './ui/Stats';
 import { NewTournament, TournamentPage, Tournaments } from './ui/Tournaments';
 
 function Home() {
-  const { matches, persistent, group } = useDb();
+  const { matches, persistent, group, places } = useDb();
+  const several = places.length > 1;
   const open = openMatches(matches);
   const wishes = group && isAdmin() ? activeProfiles().filter((p) => p.wish).length : 0;
   return (
-    <div class="home">
+    <div class={several ? 'home multi' : 'home'}>
       <div class="art" aria-hidden="true"><Board /></div>
       <div class="menu">
         <h1>TRIPLE {gang()} GANG<span>Darts App</span></h1>
-        {group && (group.name || isAdmin()) && <p class="hint">{[groupName(group), isAdmin() && 'Admin-Mode an'].filter(Boolean).join(', ')}</p>}
+        {several && <PlaceButton />}
+        {group && ((group.name && !several) || isAdmin()) && <p class="hint">{[!several && groupName(group), isAdmin() && 'Admin-Mode an'].filter(Boolean).join(', ')}</p>}
         {!persistent && <p class="error" role="alert">Dieses Gerät erlaubt gerade kein Speichern. Matches gehen beim Schließen verloren.</p>}
         {ios && !installed && (
           <details class="install" open={!matches.length}>

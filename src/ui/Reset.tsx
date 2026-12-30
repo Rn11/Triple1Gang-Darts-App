@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { isAdmin, useDb } from '../store';
+import { isAdmin, nameOf, useDb } from '../store';
 import { resetMatches } from '../sync';
 import { Sheet } from './bits';
 
@@ -37,7 +37,7 @@ const STEPS: [title: string, text: string, yes: string][] = [
 ];
 
 export function ResetSection() {
-  const { matches, group } = useDb();
+  const { matches, group, places } = useDb();
   const [step, setStep] = useState<number>(); // offene Rückfrage
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -55,7 +55,7 @@ export function ResetSection() {
   };
   return (
     <section><h2>Statistik zurücksetzen</h2>
-      <p class="hint">Löscht alle Matches {group ? 'für die ganze Gruppe, also auf allen Geräten' : 'auf diesem Gerät'}. Profile und Trainings bleiben erhalten.</p>
+      <p class="hint">Löscht alle Matches {group ? 'für die ganze Gruppe, also auf allen Geräten' : 'auf diesem Gerät'}. Profile und Trainings bleiben erhalten.{places.length > 1 && ` Betroffen ist nur die offene Gruppe „${nameOf()}“.`}</p>
       {!isAdmin() ? <p class="hint">In einer Gruppe geht das nur im Admin-Mode. Den schaltest du weiter oben bei eurer Gruppe ein.</p> : <div class="actions"><button class="danger" disabled={!matches.length} onClick={() => { setErr(''); setMsg(''); setStep(0); }}>Statistik zurücksetzen</button></div>}
       {msg ? <p role="status">{msg}</p> : !matches.length && <p class="hint">Es sind keine Matches gespeichert.</p>}
       {step !== undefined && <Sheet title={STEPS[step][0]} must={busy} onClose={() => setStep(undefined)}>
@@ -63,7 +63,7 @@ export function ResetSection() {
           {STEPS[step][0] === 'Zörri-Wurst' && <Wurst />}
           {STEPS[step][1] && <p>{STEPS[step][1]}</p>}
           {(!step || last) && <>
-            <p>{count} {matches.length === 1 ? 'wird' : 'werden'} {group ? <b>auf allen Geräten der Gruppe</b> : 'auf diesem Gerät'} gelöscht, auch angefangene Spiele. Damit sind auch Rekorde, Trophäen, Titel und Turnierergebnisse weg.</p>
+            <p>{count} {matches.length === 1 ? 'wird' : 'werden'} {places.length > 1 && `aus „${nameOf()}“ `}{group ? <b>auf allen Geräten der Gruppe</b> : 'auf diesem Gerät'} gelöscht, auch angefangene Spiele. Damit sind auch Rekorde, Trophäen, Titel und Turnierergebnisse weg.</p>
             <p>Profile, Trainings, Turniere und Termine bleiben. Rückgängig machen geht nur mit einer Sicherung, die du vorher erstellt hast.</p>
           </>}
         </div>

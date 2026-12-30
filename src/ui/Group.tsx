@@ -1,7 +1,8 @@
 import { useState } from 'preact/hooks';
-import { activeProfiles, db, isAdmin, ownProfile, pending, setDevice, useDb, type Group } from '../store';
-import { REPORT, createGroup, joinGroup, lockAdmin, quitGroup, renameGroup, setPin, showCode, status, sync, unlockAdmin } from '../sync';
-import { stamp } from './bits';
+import { activeProfiles, db, isAdmin, nameOf, ownProfile, pending, setDevice, useDb, type Group } from '../store';
+import { REPORT, createGroup, joinApart, joinGroup, lockAdmin, quitGroup, renameGroup, setPin, showCode, status, sync, unlockAdmin } from '../sync';
+import { Sheet, stamp } from './bits';
+import { restart } from './Places';
 
 export const groupName = (g: Group) => (g.tag ? `[${g.tag}] ` : '') + (g.name ?? '');
 
@@ -98,12 +99,14 @@ function NameFields({ name, tag, onName, onTag }: { name: string; tag: string; o
 }
 
 export function GroupSection() {
-  const { group } = useDb();
+  const { group, places, place, persistent, profiles, matches, tours, trainings } = useDb();
+  const here = places.find((p) => p.id === place);
   const [code, setCode] = useState('');
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const [sure, setSure] = useState(false);
-  const [name, setName] = useState('');
+  const [ask, setAsk] = useState(false);
+  const [name, setName] = useState((!group && here?.name) || '');
   const [tag, setTag] = useState('');
   const [edit, setEdit] = useState(false);
   const [pin, setPinText] = useState('');
@@ -116,11 +119,19 @@ export function GroupSection() {
     setBusy(false);
     setSure(false);
   };
-  const join = () => void run(() => joinGroup(code));
+  const filled = !!(profiles.length || matches.length || tours.length || trainings.length);
+  // Ohne Rückfrage nur, wenn es nichts zu vermischen gibt
+  const join = () => (filled && persistent ? setAsk(true) : void run(() => joinGroup(code)));
+  const joinWith = (f: typeof joinGroup) => void run(async () => {
+    const e = await f(code);
+    if (e) setAsk(false);
+    else if (f === joinApart) restart();
+    return e;
+  });
 
   if (!group) return (
     <section><h2>Online-Gruppe</h2>
-      <p class="hint">Gleicht Profile, Turniere, Termine und Matches zwischen euren Geräten ab, ohne Konto. Einer erstellt die Gruppe, die anderen geben den Code ein. Dabei kommt alles von diesem Gerät mit in die Gruppe, auch Namen und Bilder. Gespielt wird weiter ohne Internet.</p>
+      <p class="hint">Gleicht Profile, Turniere, Termine und Matches zwischen euren Geräten ab, ohne Konto. Einer erstellt die Gruppe, die anderen geben den Code ein. Beim Erstellen kommt alles {places.length > 1 ? `aus „${nameOf()}“` : 'von diesem Gerät'} mit in die Online-Gruppe, auch Namen und Bilder. Gespielt wird weiter ohne Internet.</p>
       <div class="actions">
         {fields}
         <PinField label="Admin-PIN" value={pin} onChange={setPinText} />
@@ -134,6 +145,14 @@ export function GroupSection() {
       </div>
       {busy && <p role="status">Verbinde …</p>}
       {err && <p class="error" role="alert">{err}</p>}
+      {ask && <Sheet title="Was soll mit deinen Daten passieren?" must={busy} onClose={() => setAsk(false)}>
+        <p>Hier liegen schon {profiles.length === 1 ? 'ein Profil' : `${profiles.length} Profile`} und {matches.length === 1 ? 'ein Match' : `${matches.length} Matches`}.</p>
+        <button class="primary" disabled={busy} onClick={() => joinWith(joinApart)}>Getrennt lassen</button>
+        <p class="hint">Die neue Gruppe kommt zusätzlich auf dieses Gerät. Nichts wird vermischt, und du kannst jederzeit wechseln.</p>
+        <button disabled={busy} onClick={() => joinWith(joinGroup)}>Mit in die Gruppe nehmen</button>
+        <p class="hint">Alle in der Gruppe sehen dann diese Profile und Matches. Das lässt sich nicht zurücknehmen.</p>
+        {busy && <p role="status">Verbinde …</p>}
+      </Sheet>}
     </section>
   );
 
