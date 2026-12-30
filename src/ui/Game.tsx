@@ -1,17 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { ArrowLeft, ChevronRight, Crown, ListOrdered, Skull, Trash2, Undo2 } from 'lucide-preact';
-import { HOLES, SPECIALS, dartLabel, points, type Dart, type Special } from '../engine/board';
+import { HOLES, PICKABLE, SPECIALS, dartLabel, points, type Dart } from '../engine/board';
 import { checkouts, isDoubleDouble } from '../engine/checkout';
 import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
 import { TEXT_LINE, TURN_LINE, fit } from '../engine/fit';
 import { CRICKET, addAction, bullFor, canUndo, firstOrder, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, startFor, undo, type LegResult, type MatchView } from '../engine/match';
-import { callRest, detectTurn, isBlank, littler, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
+import { blankCheck, callRest, detectInLeg, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
-import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia } from '../engine/types';
+import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia, type TurnView } from '../engine/types';
 import { TEST, db, findMatch, longBreak, profile, removeMatch, saveMatch, useDb, viewOf } from '../store';
 import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
-import { announce, blankFx, checkFx, checkGlow, dartFx, play, scoreFx, scoreGlow, specialFx, type Fx } from './effects';
+import { allergyFx, announce, blankFx, casinoFx, checkFx, checkGlow, dartFx, fabiFx, misdialedFx, play, scoreFx, scoreGlow, specialFx, waitFx, type Fx } from './effects';
 import { TestSetup } from './TestSetup';
 import { Highlights } from './Highlights';
 import { Pad } from './Pad';
@@ -184,7 +184,7 @@ export function SpecialSheet({ onPick, onClose }: { onPick: (d: Dart) => void; o
   return (
     <Sheet title="Spezialwurf" onClose={onClose}>
       <p class="hint">Zählt 0 Punkte und landet in der Statistik.</p>
-      <div class="pick">{(Object.keys(SPECIALS) as Special[]).filter((x) => x !== 'curse').map((x) => <button key={x} onClick={() => (x === 'hole' ? setHole(true) : onPick({ s: 0, m: 1, x }))}><span>{SPECIALS[x]}{x === 'oops' && <small>Huch, Ups, Scheiße</small>}</span></button>)}</div>
+      <div class="pick">{PICKABLE.map((x) => <button key={x} onClick={() => (x === 'hole' ? setHole(true) : onPick({ s: 0, m: 1, x }))}><span>{SPECIALS[x]}</span></button>)}</div>
     </Sheet>
   );
 }
@@ -316,6 +316,26 @@ function Ways({ rest, darts, out, onClose }: { rest: number; darts: number; out:
   );
 }
 
+/** Verpasste Single zum Legen: meistens still, ab der zweiten in einer Aufnahme öfter und groß. Wer Lars heißt, bekommt sie immer, eine 0 besonders. */
+function allergy(t: TurnView, out: OutMode, lars: boolean): Fx | undefined {
+  const again = t.darts.filter((d, i) => laySingle(d, t.rests[i], out) === 'miss').length > 1;
+  if (!lars && Math.random() > (again ? 0.5 : 0.12)) return;
+  return allergyFx(again || (lars && !points(t.darts[t.darts.length - 1])));
+}
+
+/** Wer dran ist, wirft lange nicht: nach 3 Minuten ein Hinweis, bei Björn (Kartoffel) schon nach einer. Jede Eingabe stellt die Uhr zurück. */
+function Nudge({ m, p }: { m: Match; p: string }) {
+  useEffect(() => {
+    const later = (minutes: number, potato: boolean) => setTimeout(() => {
+      if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) play([waitFx(potato)]);
+    }, minutes * 60000);
+    const timers = [later(3, false)];
+    if (/kartoffel|björn/i.test(profile(p).name)) timers.push(later(1, true));
+    return () => timers.forEach(clearTimeout);
+  }, [m, p]);
+  return null;
+}
+
 function useWakeLock() {
   useEffect(() => {
     let lock: WakeLockSentinel | undefined;
@@ -426,7 +446,16 @@ export function Game({ id }: { id: string }) {
     if (!t || !isDart(a)) return;
     const x01 = mode === 'x01';
     const mine = nl.turns.filter((x) => x.p === p);
-    const lit = x01 ? t.darts.slice(thrown).map((_, i) => littler(mine, mine.length - 1, thrown + i, outFor(m.cfg, p))).find(Boolean) : undefined;
+    const out = outFor(m.cfg, p);
+    const { name } = profile(p);
+    const lit = x01 ? t.darts.slice(thrown).map((_, i) => littler(t, thrown + i, out)).find(Boolean) : undefined;
+    const story = x01 ? detectInLeg(mine, mine.length - 1, out) : [];
+    const told = (kind: string) => story.find((s) => s.kind === kind);
+    const laid = told('Gut gelegt');
+    const math = told('Mathe-Mann');
+    const fabi = /fabi|hellchoseme/i.test(name);
+    const isFabi = !!told('Fabi') && (fabi || Math.random() < 0.3);
+    const allergic = x01 && t.darts.slice(thrown).some((d, i) => laySingle(d, t.rests[thrown + i], out) === 'miss') ? allergy(t, out, /lars/i.test(name)) : undefined;
     const named = detectTurn(t);
     const check = x01 && t.won;
     const glow = check ? checkGlow(t) : x01 && !t.open && !t.bust ? scoreGlow(t.scored) : undefined;
@@ -434,10 +463,16 @@ export function Game({ id }: { id: string }) {
     if (lit === 'hit') fx.push(specialFx({ kind: 'Littler', name: 'Gelittlert!' }, glow));
     else if (lit) fx.push(specialFx({ kind: 'Kein Littler', name: 'HIER WIRD NICHT GELITTLERT!!1' }));
     else if (check && quasi106(mine, mine.length - 1)) fx.push(specialFx({ kind: '106', name: 'Quasi 106!' }, glow));
-    else if (named) fx.push(specialFx(named, glow, check ? `${t.before} gecheckt` : named.sub));
+    else if (told('Casino')) fx.push(casinoFx(glow, check ? `${t.before} gecheckt` : named?.name));
+    else if (isFabi) fx.push(fabiFx(fabi, glow));
+    else if (named) fx.push(specialFx(named, glow, check ? `${t.before} gecheckt` : named.sub), ...(laid ? [specialFx(laid)] : []));
     else if (check) fx.push(checkFx(t));
+    else if (math) fx.push(specialFx(math));
+    else if (laid) fx.push(specialFx(laid, glow));
+    else if (allergic) fx.push(allergic);
     else if (a.x) fx.push(dartFx(a.x));
-    else if (isBlank(t)) fx.push(blankFx());
+    else if (isBlank(t)) { if (!x01 || !blankCheck(t, out)) fx.push(blankFx()); }
+    else if (misdialed(t.darts) && Math.random() < 0.3) fx.push(misdialedFx());
     else if (glow) fx.push(scoreFx(t.scored, glow));
     // Kommt oft vor, darum nur ab und zu
     else if (x01 && tacticalZero(t) && Math.random() < 0.25) fx.push(specialFx({ kind: 'Taktische Null', name: 'Taktische Null' }));
@@ -449,7 +484,7 @@ export function Game({ id }: { id: string }) {
       const call = moved || (!t.open && t.before === rest) ? callRest(rest) : undefined;
       const made = thrown111(t);
       if (made) fx.push(specialFx(made));
-      if (call && call.name !== made?.name) fx.push(specialFx(call));
+      if (call && call.name !== made?.name && !(isFabi && rest === 257)) fx.push(specialFx(call));
       const row = !t.open && t.after !== t.before ? street(nl.score, p) : undefined;
       if (row) fx.push(specialFx(row));
     }
@@ -484,6 +519,7 @@ export function Game({ id }: { id: string }) {
         <button class="icon" aria-label="Alle Würfe ansehen und korrigieren" onClick={() => setLog(true)}><ListOrdered /></button>
       </header>
       <Scores m={m} v={v} order={order} cur={cur} />
+      {order.length > 1 && !leg.winner && <Nudge m={m} p={leg.current} />}
       <div class={`input${slim ? ' slim' : ''}`}>
         {!slim && <div aria-live="polite"><TurnRow cur={cur} /></div>}
         {routes[0] ? <button class="route" aria-label={`${routes[0].darts.map(dartLabel).join(' ')}, andere Wege zeigen`} onClick={() => setWays(true)}>

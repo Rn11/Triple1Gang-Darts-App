@@ -105,8 +105,8 @@ export function Player({ id }: { id: string }) {
           {got.map((t) => <button key={t.id} role="radio" aria-checked={p.title === t.id} class={t.hard ? 'hard' : ''} onClick={() => wear(t.id)}>{t.hard && <Star size={22} aria-label="Besonders schwer" />}<span>{t.name}<small>{t.text}</small></span></button>)}
           <button role="radio" aria-checked={!title} onClick={() => wear()}><span>Keinen Titel zeigen</span></button>
         </div>}
-        <ul class="rows locked">{a.titles.filter((t) => !t.done).map((t) => (
-          <li key={t.id} class={t.hard ? 'hard' : ''}>{t.hard ? <Star size={20} aria-label="Besonders schwer" /> : <Lock size={20} />}<span>{t.name}<small>{t.hard && 'Besonders schwer. '}{t.text}</small></span>{t.goal > 1 && <b>{t.have}/{t.goal}</b>}</li>))}</ul>
+        {[false, true].map((hard) => { const list = a.titles.filter((t) => !t.done && t.hard === hard); return list.length > 0 && <>{hard && <h3>Besonders schwer</h3>}<ul class="rows locked">{list.map((t) => (
+          <li key={t.id} class={t.hard ? 'hard' : ''}>{t.hard ? <Star size={20} aria-label="Besonders schwer" /> : <Lock size={20} />}<span>{t.name}<small>{t.text}</small></span>{t.goal > 1 && <b>{num(t.have, 0)}/{num(t.goal, 0)}</b>}</li>))}</ul></>; })}
       </section>
       {edit && <ProfileEditor id={id} onClose={() => setEdit(false)} />}
     </Page>

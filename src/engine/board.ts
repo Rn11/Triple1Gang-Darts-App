@@ -6,14 +6,16 @@ export type Mult = 1 | 2 | 3;
 export const SPECIALS = {
   bounce: 'Bounce Out',
   robin: 'Robin Hood',
+  /** Beide nur noch in Matches bis 0.11.0 */
   oops: 'Ausruf',
-  /** Nur noch in alten Matches, zählt als Ausruf */
   curse: 'Ausruf',
   wood: 'Holz',
   hole: 'Loch einer Zahl',
   trick: 'Trickshot',
 } as const;
 export type Special = keyof typeof SPECIALS;
+/** Diese stehen unter „Spezial“ zur Wahl */
+export const PICKABLE = ['bounce', 'robin', 'wood', 'hole', 'trick'] as const;
 /** Nur in diese Zahlen auf dem Zahlenring passt ein Dart, die anderen haben kein Loch. */
 export const HOLES = [6, 8, 9, 10, 16, 18, 19, 20];
 
@@ -34,6 +36,12 @@ export const points = (d: Dart) => (d.x ? 0 : d.s * d.m);
 export function neighbours(n: number): [number, number] {
   const i = RING.indexOf(n);
   return [RING[(i + 19) % 20], RING[(i + 1) % 20]];
+}
+
+/** Abstand zweier Zahlen auf der Scheibe in Feldern, höchstens 10 */
+export function ringSteps(a: number, b: number): number {
+  const n = Math.abs(RING.indexOf(a) - RING.indexOf(b));
+  return Math.min(n, 20 - n);
 }
 
 /** Schwarze Einzelfelder haben rote Doppel/Triple, weiße haben grüne. Bull: 25 grün, 50 rot. */

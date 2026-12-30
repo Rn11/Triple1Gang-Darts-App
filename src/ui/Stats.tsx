@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { BookOpen, ChartLine } from 'lucide-preact';
-import { SPECIALS, dartLabel, type Special } from '../engine/board';
-import { average, computeStats, form, FINISHES, GOOD, GOOD_FROM, OVER, type Best, type Rate, type Stats } from '../engine/stats';
+import { PICKABLE, SPECIALS, dartLabel } from '../engine/board';
+import { average, computeStats, form, FINISHES, GOOD, GOOD_FROM, OVER, wrongs, type Best, type Rate, type Stats } from '../engine/stats';
 import type { Match } from '../engine/types';
 import { profile, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, Seg, byCount, day, go, num, pct, swap } from './bits';
@@ -122,7 +122,7 @@ export function Statistics({ player }: { player?: string }) {
   const overBust = OVER.some((n) => s.overBust[n] > 0);
   const q = (n: number, of: number) => pct({ hit: n, of });
   const wrong = Object.entries(s.wrong).sort(byCount);
-  const wrongs = wrong.reduce((a, [, c]) => a + c, 0);
+  const wrongTile = (label: string, ring: 'D' | 'T') => <Tile label={label} value={String(wrongs(s, ring))} sub={wrong.filter(([n]) => n[0] === ring).slice(0, 2).map(([n, c]) => `${n} ${c}x`).join(', ')} />;
   const checks = Object.entries(s.checks).sort(byCount);
   const rated = Math.max(1, list.reduce((n, m) => n + (m.cfg.mode !== 'x01' ? 0 : player ? 1 : m.players.length), 0));
   return (
@@ -168,12 +168,14 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Höchstes Finish" value={num(s.highestCheckout?.value, 0)} best={s.highestCheckout} />
             <Tile label="Kürzestes Leg" value={s.shortestLeg ? `${s.shortestLeg.value} Darts` : '–'} sub={([['301', s.short301], ['501', s.short501], ['701', s.short701]] as const).filter((x) => x[1]).map(([k, b]) => `${k}: ${b!.value}`).join(', ')} best={s.shortestLeg} />
             <Tile label="Mit dem dritten Dart" value={String(s.finish3)} sub={`von ${checkCount(s.checkout.hit)}`} />
-            <Tile label="Falsches Double" value={String(wrongs)} sub={wrong.slice(0, 2).map(([n, c]) => `${n} ${c}x`).join(', ')} />
+            {wrongTile('Falsches Double', 'D')}
+            {wrongs(s, 'T') > 0 && wrongTile('Falsches Triple', 'T')}
+            {s.lay.of > 0 && <Tile label="Single zum Legen" value={pct(s.lay)} sub={`${s.lay.hit} von ${s.lay.of} Darts`} />}
             <Tile label="Gelegt" value={pct(s.setup)} sub={`${s.setup.hit} von ${s.setup.of}`} />
             <Tile label="Korrigiert" value={pct(s.fix)} sub={`${s.fix.hit} von ${s.fix.of}`} />
             <Tile label="Überworfen" value={q(s.busts, s.x01.turns)} sub={`${s.busts} Aufnahmen`} />
-          </div><p class="hint">Gelegt: Aufnahme ab höchstens 170 Rest, nach der ein Finish mit einem Dart steht. Triple 0 beim Checken: Der Spieler stand schon auf einem Finish mit einem Dart. Korrigiert: Finish verfehlt, aber in derselben Aufnahme wieder eines gestellt oder gecheckt. Falsches Double: Ein Double stand zum Check bereit, getroffen wurde ein anderes.</p>
-            {wrong.length > 2 && <details><summary>Alle falschen Doubles</summary><table class="data"><tbody>{wrong.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td></tr>)}</tbody></table></details>}</section>
+          </div><p class="hint">Gelegt: Aufnahme ab höchstens 170 Rest, nach der ein Finish mit einem Dart steht. Triple 0 beim Checken: Der Spieler stand schon auf einem Finish mit einem Dart. Korrigiert: Finish verfehlt, aber in derselben Aufnahme wieder eines gestellt oder gecheckt. Falsches Double: Ein Double stand zum Check bereit, getroffen wurde ein anderes. Auch beim ersten Dart eines Double-Double zählt das Nachbarfeld, etwa D1 statt D20 bei 80 Rest.{wrongs(s, 'T') > 0 && ' Falsches Triple: bei Master Out das Nachbarfeld, etwa T1 statt T20 bei 60 Rest.'} Single zum Legen: Eine Single hätte ein Finish gestellt, etwa die 9 bei 25 Rest.</p>
+            {wrong.length > 2 && <details><summary>Alle falschen Doubles und Triples</summary><table class="data"><tbody>{wrong.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td></tr>)}</tbody></table></details>}</section>
           {s.checkout.of > 0 && <CheckFields s={s} />}
           {s.checkout.hit > 0 && <section><h2>Finishes</h2><table class="data bars"><tbody>
             {FINISHES.map((n) => <tr key={n}><th scope="row">{n}+</th><td class="bar blue"><i style={{ width: `${(100 * s.finishes[n]) / s.checkout.hit}%` }} /></td><td>{s.finishes[n]}</td><td>{q(s.finishes[n], s.checkout.hit)}</td></tr>)}
@@ -200,8 +202,8 @@ export function Statistics({ player }: { player?: string }) {
               {Object.entries(s.named).sort(byCount).map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.fullTurns)} der Aufnahmen</td></tr>)}
             </tbody></table>}</section>
         <section><h2>Spezialwürfe</h2>
-          <table class="data"><tbody>{(Object.keys(SPECIALS) as Special[]).filter((n) => n !== 'curse').map((n) => ({ n, c: s.specials[n] ?? 0 })).sort((a, b) => b.c - a.c).map(({ n, c }) => (
-            <tr key={n}><th scope="row">{SPECIALS[n]}{n === 'oops' && <small>Huch, Ups, Scheiße</small>}{n === 'hole' && c > 0 && <small>{Object.entries(s.holes).map(([h, k]) => (k > 1 ? `${h} ${k}x` : h)).join(', ')}</small>}</th><td>{c}</td><td>{q(c, s.darts)} der Darts</td></tr>))}</tbody></table>
+          <table class="data"><tbody>{PICKABLE.map((n) => ({ n, c: s.specials[n] ?? 0 })).sort((a, b) => b.c - a.c).map(({ n, c }) => (
+            <tr key={n}><th scope="row">{SPECIALS[n]}{n === 'hole' && c > 0 && <small>{Object.entries(s.holes).map(([h, k]) => (k > 1 ? `${h} ${k}x` : h)).join(', ')}</small>}</th><td>{c}</td><td>{q(c, s.darts)} der Darts</td></tr>))}</tbody></table>
           <p class="hint">Alles, was im Spiel über die Taste „Spezial“ eingetragen wurde.</p></section>
         <section><h2>Letzte Matches</h2><MatchList list={[...list].sort((a, b) => b.done! - a.done!).slice(0, 10)} /><button onClick={() => go('matches')}>Alle Matches</button></section>
       </>}
