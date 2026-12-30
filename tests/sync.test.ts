@@ -35,7 +35,7 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
     b.save('profiles', face('pb', 'max'));
     b.save('matches', match('m2', ['pb', 'y']));
     expect(a.pending.size).toBe(0);
-    expect(await a.createGroup()).toBeUndefined();
+    expect(await a.createGroup('', '', '1234')).toBeUndefined();
     code = a.db.group!.code;
     expect(await b.joinGroup(b.showCode(code).toLowerCase())).toBeUndefined();
     await both();
@@ -188,6 +188,77 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
     expect(a.db.matches).toHaveLength(2);
     expect(a.pending.size).toBe(0);
   });
+  it('lässt Gäste die Statistik nicht zurücksetzen, nach der PIN schon', async () => {
+    expect(b.isAdmin()).toBe(false);
+    expect(await b.resetMatches()).toMatch(/Admin-Mode/);
+    expect(b.db.matches).toHaveLength(2);
+    expect(await b.unlockAdmin('9999')).toMatch(/stimmt nicht/);
+    expect(await b.setPin('5678')).toMatch(/aktuelle Admin-PIN/);
+    expect(b.isAdmin()).toBe(false);
+    expect(await b.unlockAdmin('1234')).toBeUndefined();
+    expect(b.isAdmin()).toBe(true);
+    b.lockAdmin();
+    expect(b.isAdmin()).toBe(false);
+    b.leaveGroup();
+    expect(b.isAdmin()).toBe(true);
+  });
+  it('schaltet mit einer neuen PIN den Admin-Mode auf anderen Geräten aus', async () => {
+    await b.unlockAdmin('1234');
+    expect(await b.setPin('123')).toMatch(/4 bis 12/);
+    expect(await b.setPin('5678')).toBeUndefined();
+    expect(b.isAdmin()).toBe(true);
+    await both();
+    expect(a.isAdmin()).toBe(false);
+    expect(await a.unlockAdmin('5678')).toBeUndefined();
+    expect(a.isAdmin()).toBe(true);
+  });
+  it('lässt in einer Gruppe ohne Admin nur ein Gerät die erste PIN festlegen', async () => {
+    const [c, d] = [await device(), await device()];
+    await c.createGroup('Alt');
+    await d.joinGroup(c.db.group!.code);
+    for (const x of [c, d]) while (x.status.busy) await new Promise((ok) => setTimeout(ok, 5));
+    expect(c.isAdmin()).toBe(false);
+    const got = await Promise.all([c.setPin('1111'), d.setPin('2222')]);
+    expect(got.filter((x) => !x)).toHaveLength(1);
+    for (const x of [c, d]) { while (x.status.busy) await new Promise((ok) => setTimeout(ok, 5)); await x.sync(); }
+    expect([c, d].filter((x) => x.isAdmin())).toHaveLength(1);
+    // Vergessene PIN: in der Konsole geleerter Eintrag
+    const { code: id } = c.db.group!;
+    const name = `projects/demo-darts/databases/(default)/documents/groups/${id}/items/group_admin`;
+    const r = await fetch('http://127.0.0.1:8080/v1/projects/demo-darts/databases/(default)/documents:commit', {
+      method: 'POST', headers: { Authorization: 'Bearer owner' },
+      body: JSON.stringify({ writes: [{ update: { name, fields: { d: { stringValue: '' }, m: { integerValue: '1' } } }, updateTransforms: [{ fieldPath: 'u', setToServerValue: 'REQUEST_TIME' }] }] }),
+    });
+    expect(r.status).toBe(200);
+    for (const x of [c, d]) await x.sync();
+    expect([c, d].filter((x) => x.isAdmin() || x.db.group!.admin)).toHaveLength(0);
+    expect(await d.setPin('3333')).toBeUndefined();
+    expect(d.isAdmin()).toBe(true);
+  });
+  it('zeigt die Geräte der Gruppe und nimmt sie beim Verlassen heraus', async () => {
+    await both();
+    expect(a.db.device.id).not.toBe(b.db.device.id);
+    for (const d of [a, b]) expect(Object.keys(d.db.group!.devices!).sort()).toEqual([a.db.device.id, b.db.device.id].sort());
+    expect(b.db.group!.devices![a.db.device.id]).toMatchObject({ admin: true, own: 'pa' });
+    expect(b.db.group!.devices![b.db.device.id]).toMatchObject({ admin: false, own: 'pb' });
+    expect(a.db.group!.missed).toBe(Infinity);
+    b.quitGroup();
+    await vi.waitFor(async () => {
+      await a.sync();
+      expect(Object.keys(a.db.group!.devices!)).toEqual([a.db.device.id]);
+    });
+  });
+  it('überträgt Löschanträge und findet das eigene Profil auch nach dem Zusammenführen', async () => {
+    b.save('profiles', { ...b.db.profiles.find((p) => p.id === 'pb')!, wish: 5 });
+    await both();
+    expect(a.profile('pb').wish).toBe(5);
+    a.mergeProfiles(a.doubles()[0]);
+    await both();
+    expect(b.ownProfile()?.id).toBe('pa');
+    a.save('profiles', { ...a.profile('pa'), gone: true });
+    await both();
+    expect(b.ownProfile()).toBeUndefined();
+  });
   it('weist falsche Codes ab', async () => {
     expect(await b.joinGroup('ABC')).toMatch(/12 Zeichen/);
     expect(await b.joinGroup('ABCD-EFGH-0123')).toMatch(/nicht vor/);
@@ -211,7 +282,7 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
       expect(await call(`${path}:runQuery`, query({ collectionId: 'items' }, 50))).toBe(200);
       expect(await call(':commit', write(good))).toBe(200);
       expect(await call(':commit', write(good, 'plans_q'))).toBe(200);
-      expect(await call(':commit', write(good, 'group_info'))).toBe(200);
+      for (const id of ['group_info', 'group_admin', 'devices_q', 'trainings_q']) expect(await call(':commit', write(good, id))).toBe(200);
       expect(await call(':commit', write(good, 'group_other'))).toBe(403);
       const denied: [string, unknown?, boolean?, string?][] = [
         [path, undefined, false],

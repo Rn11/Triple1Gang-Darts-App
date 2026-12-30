@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { useDb } from '../store';
+import { isAdmin, useDb } from '../store';
 import { resetMatches } from '../sync';
 import { Sheet } from './bits';
 
@@ -56,7 +56,7 @@ export function ResetSection() {
   return (
     <section><h2>Statistik zurücksetzen</h2>
       <p class="hint">Löscht alle Matches {group ? 'für die ganze Gruppe, also auf allen Geräten' : 'auf diesem Gerät'}. Profile bleiben erhalten.</p>
-      <div class="actions"><button class="danger" disabled={!matches.length} onClick={() => { setErr(''); setMsg(''); setStep(0); }}>Statistik zurücksetzen</button></div>
+      {!isAdmin() ? <p class="hint">In einer Gruppe geht das nur im Admin-Mode. Den schaltest du weiter oben bei eurer Gruppe ein.</p> : <div class="actions"><button class="danger" disabled={!matches.length} onClick={() => { setErr(''); setMsg(''); setStep(0); }}>Statistik zurücksetzen</button></div>}
       {msg ? <p role="status">{msg}</p> : !matches.length && <p class="hint">Es sind keine Matches gespeichert.</p>}
       {step !== undefined && <Sheet title={STEPS[step][0]} must={busy} onClose={() => setStep(undefined)}>
         <div class="stack" aria-live="polite">
