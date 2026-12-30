@@ -1,6 +1,6 @@
 import { dartLabel, points, type Dart, type Special } from './board';
 import { oneDartFinish } from './checkout';
-import { detectTurn, finishesOf, gag106, isBlank, isFinish, littler, quasi106, tacticalZero, wrongDouble } from './specials';
+import { blankCheck, detectInLeg, detectTurn, finishesOf, gag106, isBlank, isFinish, laySingle, littler, quasi106, tacticalZero, wrongField } from './specials';
 import { outFor, replay, startFor, type MatchView } from './match';
 import type { Match, Mode, OutMode } from './types';
 
@@ -63,8 +63,10 @@ export interface Stats {
   checks: Record<string, number>;
   /** Aufnahmen mit Taktischer Null */
   tactical: number;
-  /** Falsche Doubles: „D6 statt D10“ */
+  /** Falsche Doubles und Triples: „D6 statt D10“, „T1 statt T20“ */
   wrong: Record<string, number>;
+  /** Darts, bei denen eine Single ein Finish stellen sollte */
+  lay: Rate;
   /** X01-Matches ab diesem Average */
   good: Record<number, number>;
   checkout: Rate;
@@ -101,7 +103,7 @@ export const emptyStats = (): Stats => ({
   first3: { points: 0, darts: 0 }, first9: { points: 0, darts: 0 },
   over: Object.fromEntries(OVER.map((n) => [n, 0])),
   overBust: Object.fromEntries(OVER.map((n) => [n, 0])), blank: { scoring: 0, finish: 0 }, littler: rate(), gag106: [0, 0, 0, 0], quasi106: 0,
-  finishes: Object.fromEntries(FINISHES.map((n) => [n, 0])), finish3: 0, checks: {}, tactical: 0, wrong: {},
+  finishes: Object.fromEntries(FINISHES.map((n) => [n, 0])), finish3: 0, checks: {}, tactical: 0, wrong: {}, lay: rate(),
   good: Object.fromEntries(GOOD.map((n) => [n, 0])),
   checkout: rate(), aimed: {}, checkedOn: {}, bull: { of: 0, won: 0, places: 0 }, setup: rate(), fix: rate(),
   busts: 0, darts: 0, misses: 0, fields: {}, specials: {}, holes: {}, named: {}, fullTurns: 0,
@@ -178,7 +180,7 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       if (n && !isFinish(n)) s.named[n.name] = (s.named[n.name] ?? 0) + 1;
       if (t.darts.length === 3) {
         s.fullTurns++;
-        if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && oneDartFinish(t.before, out) ? 'finish' : 'scoring']++;
+        if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && blankCheck(t, out) ? 'finish' : 'scoring']++;
       }
       if (m.cfg.mode === 'cricket') {
         s.mpr.marks += t.scored;
@@ -197,17 +199,23 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       const thrown = t.bust ? t.darts.reduce((a, d) => a + points(d), 0) : t.scored;
       if (thrown >= OVER[0]) for (const n of OVER) if (thrown >= n) (t.bust ? s.overBust : s.over)[n]++;
       s.bestTurn = top(s.bestTurn, t.scored, m.id);
+      for (const { name } of detectInLeg(turns, ti, out)) s.named[name] = (s.named[name] ?? 0) + 1;
       if (tacticalZero(t)) s.tactical++;
       const gag = gag106(t);
       if (gag !== undefined) s.gag106[gag]++;
       t.darts.forEach((d, i) => {
-        const l = littler(turns, ti, i, out);
+        const l = littler(t, i, out);
         if (l) {
           s.littler.of++;
           if (l === 'hit') s.littler.hit++;
         }
-        const wrong = wrongDouble(d, t.rests[i], out);
+        const wrong = wrongField(d, t.rests[i], out, 3 - i);
         if (wrong) s.wrong[wrong] = (s.wrong[wrong] ?? 0) + 1;
+        const lay = laySingle(d, t.rests[i], out);
+        if (lay) {
+          s.lay.of++;
+          if (lay === 'hit') s.lay.hit++;
+        }
         const hole = d.c;
         if (!oneDartFinish(t.rests[i], out) && !hole) return;
         const last = i === t.darts.length - 1;
@@ -392,6 +400,8 @@ export function computeStats(matches: Match[], player?: string, view: (m: Match)
 }
 
 export const average = avg3;
+/** Anzahl der falschen Doubles (`D`) oder Triples (`T`) */
+export const wrongs = (s: Stats, ring: 'D' | 'T') => Object.entries(s.wrong).reduce((n, [k, c]) => (k[0] === ring ? n + c : n), 0);
 
 export interface FormPoint {
   match: string;

@@ -1,5 +1,5 @@
 import type { Career } from './awards';
-import { GOOD_FROM, average, type Best, type Stats } from './stats';
+import { GOOD_FROM, average, wrongs, type Best, type Stats } from './stats';
 
 /** Rekordbuch: je Eintrag ein Wert pro Spieler, `undefined` = nimmt noch nicht teil. */
 export interface RecordDef {
@@ -51,7 +51,8 @@ export const RECORDS: [string, RecordDef[]][] = [
     count('Meiste Spezialaufnahmen', (s) => sum(s.named)),
     count('Meiste Triple 0', (s) => s.blank.scoring + s.blank.finish),
     count('Meiste taktische Nullen', (s) => s.tactical),
-    count('Meiste falsche Doubles', (s) => sum(s.wrong)),
+    count('Meiste falsche Doubles', (s) => wrongs(s, 'D')),
+    count('Meiste falsche Triples', (s) => wrongs(s, 'T'), 'nur bei Master Out'),
   ]],
 ];
 

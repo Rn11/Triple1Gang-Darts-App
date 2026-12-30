@@ -5,7 +5,7 @@ import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { fit } from '../src/engine/fit';
 import { addAction, applyBull, bullFor, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
 import { fromRow, pack, toRow } from '../src/engine/pack';
-import { callRest, detect, detectTurn, finishTier, street, thrown111 } from '../src/engine/specials';
+import { blankCheck, callRest, detect, detectInLeg, detectTurn, finishTier, laySingle, misdialed, street, thrown111, wrongField } from '../src/engine/specials';
 import { crossed, landmarks, newRecords } from '../src/engine/records';
 import { computeStats, form, loadStats, matchesFilter, prepareStats, saveStats, targetOf } from '../src/engine/stats';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
@@ -378,7 +378,7 @@ describe('Turnier', () => {
 describe('Feedback zur ersten Version', () => {
   it.each([
     ['20 T20 D20', 'Shanghai!'], ['T20 D20 20', 'Shanghai!'], ['20 D20 T20', 'Shanghai!'], ['D7 7 T7', '7er-Shanghai'],
-    ['1 1 5', 'Dartnotruf'], ['5 1 1', 'Dartnotruf'], ['1 T5 1', 'SUPER DARTNOTRUF'],
+    ['1 1 5', 'Dartnotruf'], ['1 1 T5', 'SUPER DARTNOTRUF'],
   ])('%s = %s', (t, name) => expect(detect(ds(t))?.name).toBe(name));
   it.each(['D1 1 5', '1 1 D5', '25 25 D25'])('%s ist nichts Besonderes', (t) => expect(detect(ds(t.replace('D25', 'BULL')))).toBeUndefined());
 
@@ -392,16 +392,14 @@ describe('Feedback zur ersten Version', () => {
     const s = computeStats([play(match({ start: 100 }), '0 0 0 1 1 1 20 20 20 1 1 1 0 0 0')], 'a');
     expect(s.blank).toEqual({ scoring: 1, finish: 1 });
   });
-  it('erkennt den Littler, auch über die Aufnahme hinweg', () => {
+  it('erkennt den Littler nur innerhalb einer Aufnahme', () => {
     const l = (t: string, cfg: Partial<Config> = { start: 40 }) => computeStats([play(match(cfg), t)], 'a').littler;
     expect(l('20 D10')).toEqual({ hit: 1, of: 1 });
     expect(l('0 20 D10')).toEqual({ hit: 1, of: 1 });
-    expect(l('0 0 20 1 1 1 D10')).toEqual({ hit: 1, of: 1 });
-    expect(l('20 0 D10')).toEqual({ hit: 0, of: 1 });
-    expect(l('20 10 D5')).toEqual({ hit: 0, of: 1 });
-    expect(l('0 0 0 1 1 1 D20')).toEqual({ hit: 0, of: 0 });
+    for (const t of ['20 0', '20 10', '20 D6', '20 D15', '0 20 10', '20 0 D10']) expect(l(t), t).toEqual({ hit: 0, of: 1 });
+    for (const t of ['0 0 20 1 1 1 D10', '20 5', '20 6', '20 D5', '0 0 0 1 1 1 D20']) expect(l(t), t).toEqual({ hit: 0, of: 0 });
     expect(l('20 D10', { start: 40, out: 'single' })).toEqual({ hit: 0, of: 0 });
-    expect(l('D20 D10', { start: 60 })).toEqual({ hit: 0, of: 0 });
+    expect(l('20 20 D10', { start: 60 })).toEqual({ hit: 0, of: 0 });
   });
   it('liefert den Verlauf der Averages in zeitlicher Reihenfolge', () => {
     const a = { ...play(match({ start: 60 }), '20 D20'), id: 'neu', at: 9 };
@@ -476,9 +474,9 @@ describe('Spezialwürfe der Version 2', () => {
 describe('Wünsche nach Version 0.7.0', () => {
   const stats = (start: number, t: string, cfg: Partial<Config> = {}) => computeStats([play(match({ start, ...cfg }), t)], 'a');
   it.each([
-    ['1 0 1', 'Polizei'], ['4 0 4', 'ERROR 404'], ['0 5 5', 'ERROR 505'], ['19 3 T19', 'Schnapszahl-Wurf'], ['5 T18 20', 'Schnapszahl-Wurf'],
+    ['1 1 0', 'Polizei'], ['4 0 4', 'ERROR 404'], ['0 5 5', 'ERROR 505'], ['19 3 T19', 'Schnapszahl-Wurf'], ['5 T18 20', 'Schnapszahl-Wurf'],
   ])('%s = %s', (t, name) => expect(detect(ds(t))?.name).toBe(name));
-  it.each(['D1 0 1', '4 T4 0', '19 19 T3', '20 18 5', '5 5 1'])('%s ist nichts Besonderes', (t) => expect(detect(ds(t))).toBeUndefined());
+  it.each(['D1 0 1', '4 T4 0', '19 19 T3', '20 18 5', '1 0 1', '0 1 1', '1 5 1', '5 1 1', '1 1 4'])('%s ist nichts Besonderes', (t) => expect(detect(ds(t))).toBeUndefined());
 
   it('erkennt besondere Finishes nur als Check und zählt sie nebeneinander', () => {
     expect(stats(80, 'D20 D20').checks).toEqual({ 'Tops-Tops': 1, 'Double-Double': 1 });
@@ -515,7 +513,7 @@ describe('Wünsche nach Version 0.7.0', () => {
     expect(stats(170, 'T20 0 20').tactical).toBe(0);
     expect(stats(501, '4 0 4').tactical).toBe(0);
   });
-  it('fasst Ausrufe zusammen, auch aus alten Matches', () => {
+  it('zählt Ausrufe aus alten Matches weiter', () => {
     const x = (k: 'oops' | 'curse') => ({ s: 0, m: 1 as Mult, x: k });
     expect(computeStats([play(match(), [x('oops'), x('curse')])], 'a').specials).toEqual({ oops: 2 });
   });
@@ -612,6 +610,89 @@ describe('Wünsche nach Version 0.8.0', () => {
     const s = (darts: number) => ({ ...computeStats([]), darts });
     expect(landmarks(['a', 'b'], [s(6), s(9)], [s(400), s(995)], s(9990))).toEqual([
       { p: undefined, n: 10000, unit: 'geworfener Dart', dart: 10 }, { p: 'b', n: 1000, unit: 'geworfener Dart', dart: 5 }]);
+  });
+});
+
+describe('Wünsche nach Version 0.11.0', () => {
+  /** Aufnahmen von a, b wirft dazwischen daneben */
+  const solo = (start: number, t: string, cfg: Partial<Config> = {}) => play(match({ start, out: 'master', ...cfg }, ['a']), t);
+  const story = (start: number, t: string, cfg: Partial<Config> = {}) => {
+    const { turns } = replay(solo(start, t, cfg)).leg;
+    return detectInLeg(turns, turns.length - 1, cfg.out ?? 'master').map((x) => x.name);
+  };
+  it.each([
+    ['5 1 5', 'ÖLF! ÖLF!'], ['1 5 5', 'ÖLF! ÖLF!'], ['1 1 5', 'Dartnotruf'], ['1 1 T5', 'SUPER DARTNOTRUF'],
+    ['T5 0 1', 'Nur eine Cola'], ['0 D3 7', 'Nur eine Prise Salz'], ['0 T3 7', 'Nur extra Dip'], ['D7 T3 0', 'Nur eine kleine Cola und extra Dip'], ['5 0 1', 'Leere Chips-Tüte'], ['3 7 0', 'Leere Flips-Tüte'],
+  ])('%s = %s', (t, name) => expect(detect(ds(t))?.name).toBe(name));
+  it.each(['T5 5 1', 'D5 5 1'])('%s ist kein ÖLF', (t) => expect(detect(ds(t))).toBeUndefined());
+  it('erkennt, wenn sich jemand verwählt', () => {
+    for (const t of ['1 5 1', '5 1 1', '1 0 1', '0 1 1', '1 1 4', '1 T5 1']) expect(misdialed(ds(t)), t).toBe(true);
+    for (const t of ['1 1 5', '1 1 0', '1 1 T5', '1 1 2', '1 1 1', '1 1 20', '4 1 1', 'D1 1 4', '20 5 1', '1 1']) expect(misdialed(ds(t)), t).toBe(false);
+  });
+  it('trennt Triple 0 beim Punkten von Fehlversuchen beim Check', () => {
+    const t = (start: number) => replay(solo(start, '0 0 0')).leg.turns[0];
+    expect([blankCheck(t(60), 'master'), blankCheck(t(60), 'double'), blankCheck(t(301), 'master')]).toEqual([true, false, false]);
+  });
+  it('kennt falsche Triples und Doubles, auch bei Double-Double, aber nicht im Zweifel', () => {
+    const w = (t: string, rest: number, out: 'double' | 'master' | 'single' = 'master', left = 3) => wrongField(d(t), rest, out, left);
+    expect(w('T1', 60)).toBe('T1 statt T20');
+    expect(w('T5', 60)).toBe('T5 statt T20');
+    expect(w('T20', 60)).toBeUndefined();
+    expect(w('T19', 60)).toBeUndefined(); // liegt nicht daneben
+    expect(w('T1', 60, 'double')).toBeUndefined();
+    expect(w('D1', 80)).toBe('D1 statt D20');
+    expect(w('D5', 80, 'double')).toBe('D5 statt D20');
+    expect(w('D1', 80, 'double', 1)).toBeUndefined(); // mit einem Dart geht kein Double-Double
+    expect(w('D20', 80)).toBeUndefined();
+    expect(w('D19', 80)).toBeUndefined();
+    // 30 Rest bei Master Out: D15 oder T10
+    expect(w('D10', 30)).toBeUndefined();
+    expect(w('D6', 30)).toBeUndefined();
+    expect(w('D2', 30)).toBe('D2 statt D15');
+    expect(w('T6', 30)).toBe('T6 statt T10');
+    expect(w('T15', 30)).toBeUndefined();
+    expect(w('D10', 30, 'double')).toBe('D10 statt D15');
+    expect(w('D1', 80, 'single')).toBeUndefined();
+  });
+  it('erkennt Fabi nur in der ersten Aufnahme und in der richtigen Reihenfolge', () => {
+    expect(story(301, '20 5 19')).toEqual(['Fabi, bist du es?']);
+    expect(story(501, '5 20 19')).toEqual(['Fabi, bist du es?']);
+    expect(story(301, '19 5 20')).toEqual([]);
+    expect(story(301, 'T20 5 19')).toEqual([]);
+    expect(story(301, '1 2 3 20 5 19')).toEqual([]);
+  });
+  it('merkt, wenn jemand mehrmals nur die 7 trifft', () => {
+    expect(story(501, '7 T7 7')).toEqual([]);
+    expect(story(501, '7 T7 7 20 20 20 D7 7 7')).toEqual(['FRÄNKSETÄNK']);
+    expect(story(501, '7 T7 7 7 7 0')).toEqual([]);
+  });
+  it('hält nur weit entfernte Felder beim Überwerfen für einen Rechenfehler', () => {
+    expect(story(3, '19')).toEqual(['MATHE-MANN!']);
+    expect(story(8, '16')).toEqual(['MATHE-MANN!']);
+    expect(story(20, '20', { out: 'double' })).toEqual(['MATHE-MANN!']); // Double vergessen
+    expect(story(3, '20')).toEqual([]); // liegt neben der 1
+    expect(story(3, '19', { out: 'single' })).toEqual([]); // liegt neben der 3
+    expect(story(8, 'D13')).toEqual([]); // neben der 4
+    expect(story(40, '19')).toEqual([]); // nicht überworfen
+  });
+  it('lobt gelegte Checks aus einem Rest, der nicht zu checken war', () => {
+    expect(story(166, '7 T20 T17')).toEqual(['Gut gelegt!']);
+    expect(story(200, 'T20 T20 D20')).toEqual(['Gut gelegt!']);
+    expect(story(160, 'T20 T20 0')).toEqual([]);
+    expect(story(166, '7 20 20')).toEqual([]);
+  });
+  it('zählt Singles zum Legen', () => {
+    for (const t of ['12', '14', 'D9', 'T9', '0']) expect(laySingle(d(t), 25, 'master'), t).toBe('miss');
+    expect(laySingle(d('9'), 25, 'master')).toBe('hit');
+    expect(laySingle(d('0'), 40, 'master')).toBeUndefined();
+    expect(laySingle(d('20'), 100, 'master')).toBeUndefined();
+    expect(computeStats([solo(25, '0 9 D8')], 'a').lay).toEqual({ hit: 1, of: 2 });
+  });
+  it('stellt schwere Titel ans Ende und zählt OVER 9000! erst über 9000', () => {
+    const { titles } = awards('a', [], [], () => () => undefined);
+    const hard = titles.map((t) => t.hard);
+    expect(hard.slice(hard.indexOf(true)).every(Boolean)).toBe(true);
+    expect(titles.find((t) => t.id === 'over9000')!.goal).toBe(9001);
   });
 });
 
