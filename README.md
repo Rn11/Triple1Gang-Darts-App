@@ -17,8 +17,10 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 - `src/engine/`: Spielregeln ohne Oberfläche. Gespeichert werden nur die Eingaben, Stand, Sieger und Statistik werden immer daraus berechnet. Darum sind Zurücknehmen und Korrigieren jederzeit möglich, auch nach dem Matchende.
 - `src/engine/plan.ts`: freie Tage und Termine für Turniere. Ein Termin gehört zu Turnier, Spiel und Paarung und gilt nicht mehr, wenn sich die Paarung ändert.
 - `src/engine/fit.ts`: verteilt die Spielerfelder auf den Bildschirm und rechnet aus, wie groß die Zahlen werden können.
+- `src/engine/training.ts`: Practice-Mode (Scoring und Check-outs). Trainings sind eine eigene Tabelle und zählen nicht zur Statistik.
+- `src/demo.ts` und `src/ui/Preview.tsx`: Layout-Vorschau im Browser. Sie lädt die App mit Beispieldaten in einem Rahmen, ohne den Speicher anzufassen.
 - `src/ui/`: Oberfläche (Preact).
-- `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung.
+- `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung. Das Testspiel (`db.test`) liegt bewusst neben den Matches, damit es nirgends mitzählt.
 - `src/sync.ts`: Abgleich der Online-Gruppe.
 - `tests/`: Regeltests und Abgleichtests.
 

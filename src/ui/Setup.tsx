@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, GripVertical, Plus, X } from 'lucide-preact';
 import { CLASSES, CLASS_IDS, SKILLS, SKILL_IDS, skillsOf, type SkillId } from '../engine/dartpg-data';
 import { applyBull, firstOrder, newLeg, startFor } from '../engine/match';
 import { DEFAULT_CONFIG, MODE_NAMES, OUT_NAMES, type Config, type Hero, type LegOrder, type Match, type Mode, type OutMode } from '../engine/types';
-import { activeProfiles, db, lastMatch, profile, save, set, uid, useDb } from '../store';
+import { TEST, activeProfiles, db, lastMatch, longBreak, profile, saveMatch, set, uid, useDb } from '../store';
 import { Avatar, Page, Seg, Sheet, Stepper, Toggle, swap } from './bits';
 import { NewProfile } from './Profiles';
 
@@ -137,9 +137,9 @@ export function Bulls({ order, groups, title, onDone, onClose }: { order: string
   );
 }
 
-export function startMatch(cfg: Config, order: string[], tour?: Match['tour'], bulls?: string[][]): string {
-  const m: Match = { id: uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bulls)], ...(tour ? { tour } : {}) };
-  save('matches', m);
+export function startMatch(cfg: Config, order: string[], tour?: Match['tour'], bulls?: string[][], test?: boolean): string {
+  const m: Match = { id: test ? TEST : uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bulls)], ...(tour ? { tour } : {}) };
+  saveMatch(m);
   return m.id;
 }
 
@@ -246,22 +246,27 @@ export function Setup() {
   const players = settings.setup.players.filter((id) => activeProfiles().some((p) => p.id === id));
   const [bull, setBull] = useState<ReturnType<typeof firstOrder>>();
   const [hero, setHero] = useState<string>();
+  // Beides gilt nur für dieses eine Spiel und wird nicht gemerkt
+  const [rest, setRest] = useState(longBreak);
+  const [test, setTestGame] = useState(false);
   const put = (x: Partial<typeof settings.setup>) => set({ setup: { cfg, players, ...x } });
   const min = cfg.mode === 'killer' || cfg.mode === 'dartpg' ? 2 : 1;
   const max = cfg.mode === 'killer' ? 20 : 16;
   const begin = (order: string[], bulls?: string[][]) => {
     const own = <T,>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).filter(([k]) => order.includes(k)));
     const heroes = cfg.mode === 'dartpg' ? Object.fromEntries(order.map((p) => [p, heroOf(cfg, p)])) : {};
-    swap('game-' + startMatch({ ...cfg, handicaps: own(cfg.handicaps), heroes }, order, undefined, bulls));
+    swap('game-' + startMatch({ ...cfg, handicaps: own(cfg.handicaps), heroes }, order, undefined, bulls, test));
   };
+  const last = lastMatch();
+  const how = rest ? 'bull' : settings.start;
   const start = () => {
-    const f = firstOrder(players, players.length > 1 ? settings.start : 'list', settings.newcomers, lastMatch());
+    const f = firstOrder(players, players.length > 1 ? how : 'list', settings.newcomers, last);
     if (f.bull.length) setBull(f);
     else begin(f.order);
   };
   const problem = players.length < min ? (min === 2 ? 'Mindestens 2 Spieler wählen' : 'Spieler wählen') : players.length > max ? `Höchstens ${max} Spieler` : '';
   return (
-    <Page title="Neues Spiel" foot={<button class="primary" disabled={!!problem} onClick={start}>{problem || 'Spiel starten'}</button>}>
+    <Page title="Neues Spiel" foot={<button class="primary" disabled={!!problem} onClick={start}>{problem || (test ? 'Testspiel starten' : 'Spiel starten')}</button>}>
       <PlayerPicker players={players} onChange={(p) => put({ players: p })} />
       {cfg.mode === 'dartpg' && players.length > 0 && <section>
         <h2>Klassen</h2>
@@ -276,14 +281,19 @@ export function Setup() {
       {players.length > 1 && <section>
         <h2>Reihenfolge</h2>
         <label class="field"><span>Wer beginnt</span>
-          <select value={settings.start} onChange={(e) => set({ start: e.currentTarget.value as typeof settings.start })}>
+          <select value={how} onChange={(e) => { setRest(false); set({ start: e.currentTarget.value as typeof settings.start }); }}>
             <option value="list">wie oben sortiert</option>
             <option value="random">auslosen</option>
             <option value="bull">ausbullen</option>
             <option value="last">schlechtester Stand im letzten Match</option>
           </select></label>
+        {rest && <p class="hint">Das letzte Spiel ist über 12 Stunden her, darum wird ausgebullt. {last && last.players.length > 1 && <>Nach dem letzten Match wäre die Reihenfolge: {firstOrder(last.players, 'last', false, last).order.map((p) => profile(p).name).join(', ')}. </>}Du kannst es hier umstellen.</p>}
         <Toggle label="Neueinsteiger fängt an" hint="Bei mehreren wird ausgebullt" value={settings.newcomers} onChange={(newcomers) => set({ newcomers })} />
       </section>}
+      <section>
+        <h2>Testspiel</h2>
+        <Toggle label="Nur zum Testen" hint="Zählt nicht für Statistik, Titel, Rekorde und Reihenfolge und bleibt auf diesem Gerät. Im Spiel lassen sich Punktestände frei setzen." value={test} onChange={setTestGame} />
+      </section>
       <button class="quiet" onClick={() => put({ cfg: { ...DEFAULT_CONFIG, heroes: cfg.heroes } })}>Alles auf Standard zurücksetzen</button>
       {bull && <Bulls title="Ausbullen" order={bull.order} groups={bull.bull} onClose={() => setBull(undefined)} onDone={begin} />}
       {hero && <Sheet title={profile(hero).name} onClose={() => setHero(undefined)}>

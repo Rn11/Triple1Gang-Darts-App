@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { ChartColumn, ChevronRight, Lock, Medal, Pencil, Star, Trophy } from 'lucide-preact';
+import { ChartColumn, ChevronRight, Dumbbell, Lock, Medal, Pencil, Star, Trophy } from 'lucide-preact';
 import { STAGES, awards, type Awards } from '../engine/awards';
 import { average, computeStats, form, inAllModes } from '../engine/stats';
 import { FORMAT_NAMES } from '../engine/tournament';
@@ -87,6 +87,7 @@ export function Player({ id }: { id: string }) {
       {group && <p class="hint">Dieses Profil gilt für die ganze Online-Gruppe und ist auf allen ihren Geräten zu sehen{group.at ? `. Zuletzt abgeglichen am ${stamp(group.at)}` : ''}.</p>}
       <Overview id={id} matches={matches} />
       <button onClick={() => go('stats-' + id)}><ChartColumn size={20} />Ganze Statistik</button>
+      <button onClick={() => go('training-' + id)}><Dumbbell size={20} />Training</button>
       <section><h2>Trophäen</h2>
         {!a.trophies.length ? <p class="hint">Noch keine. Für jedes gewonnene Turnier kommt hier ein Pokal dazu.</p>
           : <ul class="rows">{a.trophies.map((t) => <li key={t.id}><button onClick={() => go('tour-' + t.id)}><Trophy class="gold" size={32} /><span>{t.name}<small>{day(t.at)}, {FORMAT_NAMES[t.format]}, {t.players.length} Spieler</small></span><ChevronRight /></button></li>)}</ul>}

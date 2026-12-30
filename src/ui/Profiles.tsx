@@ -16,7 +16,7 @@ async function shrink(file: File): Promise<string> {
 
 function removeProfile(p: Profile) {
   // In einer Gruppe kann ein anderes Gerät Matches mit diesem Profil haben, die hier noch fehlen
-  if (db.group || db.matches.some((m) => m.players.includes(p.id)) || db.tours.some((t) => t.players.includes(p.id))) save('profiles', { ...p, gone: true, wish: undefined });
+  if (db.group || db.matches.some((m) => m.players.includes(p.id)) || db.tours.some((t) => t.players.includes(p.id)) || db.trainings.some((t) => t.players.includes(p.id))) save('profiles', { ...p, gone: true, wish: undefined });
   else remove('profiles', p.id);
 }
 

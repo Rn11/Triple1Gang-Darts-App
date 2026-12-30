@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'preact/hooks';
 import { orderByScore, sameRest } from '../engine/match';
 import type { Match } from '../engine/types';
-import { activeProfiles, db, endOf, profile, useDb, winnerOf } from '../store';
+import { computeStats } from '../engine/stats';
+import { activeProfiles, db, endOf, profile, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, day, go, stamp } from './bits';
 import { describe } from './Game';
 import { openMatches } from './Saved';
@@ -15,6 +16,7 @@ const nextOf = (m: Match) => {
   const next = orderByScore(m.cfg, order, leg);
   return { next, ties: sameRest(m.cfg, next, leg) };
 };
+const dartsOf = (m: Match, p: string) => computeStats([m], p, viewOf).darts;
 const UNIT: Partial<Record<Match['cfg']['mode'], string>> = { x01: 'Rest', cricket: 'Punkte', killer: 'Leben', dartpg: 'SP' };
 
 /** Verlauf aller beendeten Matches, das neueste zuerst */
@@ -48,6 +50,7 @@ export function Matches() {
               <li key={m.id}><button onClick={() => go('game-' + m.id)}><Avatar id={won} /><span>{profile(won).name} gewinnt{order.length > 1 && ` gegen ${names(order.filter((p) => p !== won))}`}
                 <small>{stamp(m.done!).split(', ')[1]}, {describe(m)}{m.tour && `, Turnier ${db.tours.find((t) => t.id === m.tour!.id)?.name ?? ''}`}</small>
                 {order.length > 1 && <small>Wurfreihenfolge zuletzt: {names(order)}</small>}
+                <small>Geworfene Darts: {order.map((p) => `${profile(p).name} ${dartsOf(m, p)}`).join(', ')}</small>
                 {order.length > 1 && unit && <small>{unit}: {order.map((p) => `${profile(p).name} ${score[p]}`).join(', ')}</small>}</span></button></li>,
             ];
           })}</ul>

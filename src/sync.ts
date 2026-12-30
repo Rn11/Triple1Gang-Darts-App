@@ -2,6 +2,7 @@ import { version } from '../package.json';
 import { FIREBASE } from './firebase';
 import { replay } from './engine/match';
 import { isPlan } from './engine/plan';
+import { isTraining, type Training } from './engine/training';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
@@ -113,6 +114,7 @@ function parse(doc: Doc): Remote | undefined {
     if (row.table === 'matches') replay(item as Match);
     else if (row.table === 'profiles') { if (typeof (item as Profile).name !== 'string') return undefined; }
     else if (row.table === 'tours') buildTournament(item as Tournament, () => undefined);
+    else if (row.table === 'trainings') { if (!isTraining(item as Training)) return undefined; }
     else if (!isPlan(item)) return undefined;
     return { ...row, item };
   } catch {
