@@ -5,7 +5,7 @@ import { applyBull, firstOrder, newLeg, startFor } from '../engine/match';
 import { DEFAULT_CONFIG, MODE_NAMES, OUT_NAMES, type Config, type Hero, type LegOrder, type Match, type Mode, type OutMode } from '../engine/types';
 import { activeProfiles, db, lastMatch, profile, save, set, uid, useDb } from '../store';
 import { Avatar, Page, Seg, Sheet, Stepper, Toggle, swap } from './bits';
-import { ProfileEditor } from './Profiles';
+import { NewProfile } from './Profiles';
 
 const MODES = Object.entries(MODE_NAMES) as [Mode, string][];
 const OUTS = Object.entries(OUT_NAMES) as [OutMode, string][];
@@ -235,7 +235,7 @@ export function PlayerPicker({ players, onChange }: { players: string[]; onChang
         {free.map((p) => <button key={p.id} onClick={() => onChange([...players, p.id])}><Avatar id={p.id} size={28} />{p.name}</button>)}
         <button onClick={() => setAdding(true)}><Plus size={20} />Neuer Spieler</button>
       </div>
-      {adding && <ProfileEditor onClose={(id) => { setAdding(false); if (id) onChange([...players, id]); }} />}
+      {adding && <NewProfile onClose={(id) => { setAdding(false); if (id) onChange([...players, id]); }} />}
     </section>
   );
 }
