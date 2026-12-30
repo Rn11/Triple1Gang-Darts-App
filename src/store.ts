@@ -22,6 +22,8 @@ export interface Profile {
   gone?: boolean;
   /** Mit diesem Profil zusammengeführt, siehe mergeProfiles */
   into?: string;
+  /** Löschung beantragt (Zeitpunkt), in einer Gruppe entscheidet der Admin */
+  wish?: number;
 }
 
 export type PadLayout = 'ring' | 'rows' | 'board';
@@ -90,6 +92,28 @@ export interface Group {
   tag?: string;
   /** Letzter erfolgreicher Abgleich */
   at?: number;
+  /** Prüfwert der Admin-PIN. Fehlt, solange die Gruppe keinen Admin hat. */
+  admin?: { salt: string; hash: string };
+  /** `hash` der PIN, mit der auf diesem Gerät der Admin-Mode eingeschaltet wurde. Eine neue PIN schaltet ihn so überall sonst aus. */
+  unlocked?: string;
+  /** Geräte der Gruppe nach ihrer Kennung */
+  devices?: Record<string, Peer>;
+}
+export interface Peer {
+  /** z. B. „Android 11, WebView 95“ */
+  name: string;
+  app: string;
+  /** Profil, zu dem das Gerät gehört */
+  own?: string;
+  admin?: boolean;
+  /** Serverzeitpunkt der letzten Meldung */
+  seen: number;
+}
+/** Dieses Gerät. Steht nicht in der Sicherung, sonst hätten nach dem Laden zwei Geräte dieselbe Kennung. */
+export interface Device {
+  id: string;
+  /** Eigenes Profil. Ohne Admin-Mode gibt es in einer Gruppe nur eins pro Gerät. */
+  own?: string;
 }
 /** Noch nicht hochgeladene Änderung, `gone` = gelöscht */
 export interface Pending {
@@ -99,9 +123,11 @@ export interface Pending {
   gone?: boolean;
 }
 
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
 /** `blocked`: Ein anderes Fenster mit einer älteren Version ist noch offen, erst danach darf diese an die Daten. */
-export const db: Data & { ready: boolean; blocked: boolean; persistent: boolean; test?: Match; group?: Group; refreshToken?: string } = {
-  matches: [], profiles: [], tours: [], plans: [], trainings: [], settings: DEFAULTS, ready: false, blocked: false, persistent: true,
+export const db: Data & { ready: boolean; blocked: boolean; persistent: boolean; test?: Match; group?: Group; device: Device; refreshToken?: string } = {
+  matches: [], profiles: [], tours: [], plans: [], trainings: [], settings: DEFAULTS, ready: false, blocked: false, persistent: true, device: { id: uid() },
 };
 
 const listeners = new Set<() => void>();
@@ -177,6 +203,7 @@ export async function load() {
     db.settings = withDefaults(one<Settings>('settings'));
     db.group = one<Group>('group');
     db.test = one<Match>('test');
+    setDevice(one<Device>('device') ?? db.device);
     db.refreshToken = one<string>('refreshToken');
     kv.filter((x) => x.id.startsWith('out:')).forEach((x) => pending.set(x.id, x.value as Pending));
     void navigator.storage?.persist?.().catch(() => undefined);
@@ -301,6 +328,10 @@ export function setGroup(group: Group) {
   db.group = group;
   setKv('group', group);
 }
+export function setDevice(patch: Partial<Device>) {
+  db.device = { ...db.device, ...patch };
+  setKv('device', db.device);
+}
 export function setRefreshToken(token: string | undefined) {
   db.refreshToken = token;
   setKv('refreshToken', token);
@@ -309,6 +340,8 @@ export function setRefreshToken(token: string | undefined) {
 /** Tritt einer Gruppe bei: Alles Vorhandene wird zum Hochladen vorgemerkt. */
 export function enterGroup(group: Group) {
   settle([...pending.keys()]);
+  const mine = activeProfiles();
+  if (!ownProfile() && mine.length === 1) setDevice({ own: mine[0].id });
   db.group = group;
   TABLES.forEach((table) => lists[table].forEach(({ id, mod = 0 }) => pending.set(keyOf(table, id), { table, id, mod })));
   write(['kv'], (store) => {
@@ -481,13 +514,20 @@ export const winnerOf = (m: Match) => resultOf(m).winner;
 /** Reihenfolge und Stand im letzten Leg eines beendeten Matches */
 export const endOf = (m: Match): Pick<Sum, 'order' | 'score'> => resultOf(m);
 
-export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const profile = (id: string): Profile =>
   db.profiles.find((p) => p.id === id) ?? { id, name: 'Unbekannt', icon: 'target', color: '#8a8275' };
 export const activeProfiles = () => db.profiles.filter((p) => !p.gone);
 /** Nach so langer Pause entscheidet das Bull über die Reihenfolge, nicht mehr das letzte Match. */
 const BREAK = 12 * 3600_000;
 export const longBreak = () => db.matches.length > 0 && Date.now() - Math.max(...db.matches.map((m) => m.last ?? m.done ?? m.at)) > BREAK;
+/** Darf dieses Gerät alles? Ohne Gruppe immer, in einer Gruppe nur im Admin-Mode. */
+export const isAdmin = () => !db.group || (!!db.group.admin && db.group.unlocked === db.group.admin.hash);
+/** Das Profil dieses Geräts, auch nachdem es mit einem anderen zusammengeführt wurde. */
+export function ownProfile(): Profile | undefined {
+  let p = db.profiles.find((x) => x.id === db.device.own);
+  for (let i = 0; p?.into && i < 20; i++) p = db.profiles.find((x) => x.id === p!.into);
+  return p?.gone ? undefined : p;
+}
 export const lastMatch = () => db.matches.filter((m) => m.done && !m.tour).sort((a, b) => b.done! - a.done!)[0];
 
 /** Ein Ergebnis gilt nur, solange die Paarung noch stimmt (z. B. nach einer Korrektur in einer früheren Runde). */

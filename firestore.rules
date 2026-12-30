@@ -17,7 +17,7 @@ service cloud.firestore {
         allow get: if allowed(code);
         allow list: if allowed(code) && request.query.limit <= 50;
         allow create, update: if allowed(code)
-          && id.matches('^((matches|profiles|tours|plans)_[A-Za-z0-9-]{1,60}|group_info)$')
+          && id.matches('^((matches|profiles|tours|plans|trainings|devices)_[A-Za-z0-9-]{1,60}|group_(info|admin))$')
           && request.resource.data.keys().hasAll(['d', 'm', 'u'])
           && request.resource.data.keys().hasOnly(['d', 'm', 'u'])
           && request.resource.data.d is string

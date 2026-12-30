@@ -17,8 +17,10 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 - `src/engine/`: Spielregeln ohne Oberfläche. Gespeichert werden nur die Eingaben, Stand, Sieger und Statistik werden immer daraus berechnet. Darum sind Zurücknehmen und Korrigieren jederzeit möglich, auch nach dem Matchende.
 - `src/engine/plan.ts`: freie Tage und Termine für Turniere. Ein Termin gehört zu Turnier, Spiel und Paarung und gilt nicht mehr, wenn sich die Paarung ändert.
 - `src/engine/fit.ts`: verteilt die Spielerfelder auf den Bildschirm und rechnet aus, wie groß die Zahlen werden können.
+- `src/engine/training.ts`: Practice-Mode (Scoring und Check-outs). Trainings sind eine eigene Tabelle und zählen nicht zur Statistik.
+- `src/demo.ts` und `src/ui/Preview.tsx`: Layout-Vorschau im Browser. Sie lädt die App mit Beispieldaten in einem Rahmen, ohne den Speicher anzufassen.
 - `src/ui/`: Oberfläche (Preact).
-- `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung.
+- `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung. Das Testspiel (`db.test`) liegt bewusst neben den Matches, damit es nirgends mitzählt.
 - `src/sync.ts`: Abgleich der Online-Gruppe.
 - `tests/`: Regeltests und Abgleichtests.
 
@@ -35,6 +37,9 @@ Unter Optionen erstellt ein Gerät eine Gruppe, die anderen treten mit dem Code 
 - Neue Regeln vor dem Release in der Konsole einfügen: Lehnt der Server einen Eintrag ab, hält das den ganzen Abgleich auf.
 - Fehlt `group_info` auf dem Server, trägt das nächste Gerät, das den Namen noch kennt, ihn nach (`healInfo`, ein Lesezugriff je Start).
 - „Statistik zurücksetzen“ in den Optionen gleicht erst ab und legt dann für jedes Match einen Löscheintrag an. So bleiben die Matches auch weg, wenn ein Gerät mit alten Daten neu beitritt. Einträge nur in der Konsole zu löschen reicht nicht, die Geräte laden ihre Kopien beim Beitritt wieder hoch.
+- **Admin-Mode:** Beim Erstellen legt man eine Admin-PIN fest, in Gruppen ohne Admin tut es das erste Gerät in den Optionen. Der Prüfwert der PIN liegt als `group_admin` bei den Daten, `isAdmin()` in `src/store.ts` sagt, ob ein Gerät alles darf (ohne Gruppe immer). Nur im Admin-Mode gibt es mehr als ein Profil pro Gerät, das Zusammenführen und Löschen von Profilen (sonst entsteht ein Löschantrag, Feld `wish`) und „Statistik zurücksetzen“. Das prüft die App, nicht der Server: Es schützt vor Versehen, nicht vor Angreifern mit Gruppencode, und Versionen vor 0.12.0 kennen es nicht.
+- PIN vergessen und nirgends mehr Admin: in der Konsole unter `groups/<Code>/items/group_admin` das Feld `d` leeren und `u` auf die aktuelle Zeit setzen. Danach kann die Gruppe eine neue PIN festlegen. Den Eintrag nicht löschen, das bemerken die Geräte nicht.
+- Jedes Gerät meldet sich als `devices_<Kennung>` beim Start und dann alle 15 Minuten für die Geräteliste.
 - Beim Verlassen bleiben die Daten auf dem Gerät und in der Gruppe. Ganz löschen lässt sich eine Gruppe nur in der Konsole.
 
 Abgleich und Regeln gegen den Emulator testen (braucht Java 21 oder neuer):

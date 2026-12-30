@@ -23,7 +23,9 @@ export function fit(w: number, h: number, n: number, digits: number, lines: numb
   const wide = 0.49 * digits; // Ziffernbreite von Barlow Condensed
   const fixed = { auto: 0, grid: Math.ceil(Math.sqrt(n)), two: Math.min(n, 2), list: 1 }[arrange];
   // Wer die Aufnahme im Spielerfeld zeigt, will dort alles sehen: Dann zählen Zeilen mehr als große Zahlen
-  const keep = lines.length > 2 ? 0.6 : 0.8;
+  // und kleine Schrift kostet ebenfalls.
+  const full = lines.length > 2;
+  const keep = full ? 0.6 : 0.8;
   let best: Fit | undefined;
   let score = 0;
   for (let cols = fixed || 1; cols <= (fixed || Math.min(n, 4)); cols++) {
@@ -37,11 +39,14 @@ export function fit(w: number, h: number, n: number, digits: number, lines: numb
       const text = HEAD + lines.slice(0, k).reduce((a, b) => a + b, 0);
       const tall = clamp(16, Math.min(cw * 0.11, ch * 0.12), 46);
       const side = Math.min(left * 0.112, (ch - 16) / text, 46);
-      const options: Fit[] = [{ cols, row: false, rest: Math.min((cw - 28) / wide, (ch - 24 - tall * text) / 0.8), name: tall, lines: k, min: 0 }];
+      const options: Fit[] = (full ? [1, 0.85, 0.7] : [1]).map((x) => {
+        const name = Math.max(16, tall * x);
+        return { cols, row: false, rest: Math.min((cw - 28) / wide, (ch - 24 - name * text) / 0.8), name, lines: k, min: 0 };
+      });
       // Neben der Zahl darf die Schrift nicht zu klein werden, dann lieber eine Zeile weniger
       if (side >= 15 || k <= 1) options.push({ cols, row: true, rest: Math.min((cw - left - 28) / wide, (ch - 16) / 0.8), name: Math.max(15, side), lines: k, min: 0 });
       for (const o of options) {
-        const value = o.rest * used * (o.row ? 0.9 : 1) * keep ** (lines.length - k); // neben der Zahl bleibt der Name kleiner
+        const value = o.rest * used * (full ? Math.sqrt(o.name) : 1) * (o.row ? 0.9 : 1) * keep ** (lines.length - k); // neben der Zahl bleibt der Name kleiner
         if (!best || value > score * 1.02) { best = o; score = value; }
       }
     }

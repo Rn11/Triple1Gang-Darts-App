@@ -107,6 +107,11 @@ input:not([type=checkbox]):not([type=file]), select { min-height: 48px; padding:
 .join { display: flex; align-items: flex-end; }
 .join label { flex: 1; min-width: 0; margin-right: 8px; }
 .join input { width: 100%; text-transform: uppercase; }
+.join .pin { text-transform: none; }
+.devices .dot { margin: 0; border: 2px solid var(--muted); }
+.devices .live { background: var(--s3); border-color: var(--s3); }
+.devices small { display: block; }
+.wish { border: 1px solid var(--alert); border-radius: 8px; padding: 12px; }
 .join input::placeholder { color: var(--muted); }
 .code { font: 700 30px var(--num); letter-spacing: .06em; -webkit-user-select: all; user-select: all; }
 .classes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); grid-gap: 6px; gap: 6px; }
