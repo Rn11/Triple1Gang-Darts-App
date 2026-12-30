@@ -3,7 +3,7 @@ import { awards } from '../src/engine/awards';
 import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { fit } from '../src/engine/fit';
-import { addAction, bullFor, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
+import { addAction, applyBull, bullFor, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
 import { fromRow, pack, toRow } from '../src/engine/pack';
 import { callRest, detect, detectTurn, finishTier, street, thrown111 } from '../src/engine/specials';
 import { crossed, landmarks, newRecords } from '../src/engine/records';
@@ -166,24 +166,48 @@ describe('Sätze und Reihenfolge', () => {
     const m = play(match({ start: 60, legs: 2, legOrder: 'rest' }, ['a', 'b', 'c']), '20 0 0 1 0 0 2 0 0 D20');
     expect(nextOrder(m, replay(m))).toEqual(['b', 'c', 'a']);
   });
-  it('bei gleichem schlechtesten Rest bullen nur die Betroffenen aus', () => {
+  it('bei gleichem Rest bullen nur die Betroffenen um ihre Plätze', () => {
     const order = ['a', 'b', 'c', 'd'];
-    const tie = play(match({ start: 60, legs: 2, legOrder: 'rest' }, order), '20 0 0 5 0 0 1 0 0 1 0 0 D20');
+    const cfg = { start: 60, legs: 2, legOrder: 'rest' as const };
+    const tie = play(match(cfg, order), '20 0 0 5 0 0 1 0 0 1 0 0 D20');
     const who = (m: Match) => bullFor(m, replay(m));
-    expect(who(tie)).toEqual(['c', 'd']);
+    expect(who(tie)).toEqual([['c', 'd']]);
     expect(who({ ...tie, cfg: { ...tie.cfg, legOrder: 'rotate' } })).toEqual([]);
-    expect(who({ ...tie, cfg: { ...tie.cfg, legOrder: 'bull' } })).toEqual(order);
-    expect(who(play(match({ start: 60, legs: 2, legOrder: 'rest' }, order), '20 0 0 1 0 0 5 0 0 5 0 0 D20'))).toEqual([]);
-    expect(who(play(match({ start: 40, legs: 2, legOrder: 'rest' }), 'D20'))).toEqual([]);
-    expect(firstOrder(order, 'last', false, tie)).toEqual({ order: ['c', 'd', 'b', 'a'], bull: ['c', 'd'] });
+    expect(who({ ...tie, cfg: { ...tie.cfg, legOrder: 'bull' } })).toEqual([order]);
+    expect(who(play(match(cfg, order), '20 0 0 1 0 0 5 0 0 5 0 0 D20'))).toEqual([['c', 'd']]);
+    expect(who(play(match({ ...cfg, start: 40 }), 'D20'))).toEqual([]);
+    expect(firstOrder(order, 'last', false, tie)).toEqual({ order: ['c', 'd', 'b', 'a'], bull: [['c', 'd']] });
     expect(firstOrder(['a', 'b', 'c'], 'last', false, tie).bull).toEqual([]);
-    expect(firstOrder([...order, 'x'], 'last', false, tie).bull).toEqual([]);
+    expect(firstOrder([...order, 'x'], 'last', false, tie)).toEqual({ order: ['x', 'c', 'd', 'b', 'a'], bull: [['c', 'd']] });
+    expect(firstOrder([...order, 'x', 'y'], 'last', true, tie).bull).toEqual([['x', 'y'], ['c', 'd']]);
     expect(firstOrder(order, 'list', true, tie).bull).toEqual([]);
+  });
+  it('Ausbullen nach dem Beispiel von Max: S1 16, S2 8, S3 4, S4 16, S5 17, S6 gecheckt', () => {
+    const order = ['s1', 's2', 's3', 's4', 's5', 's6'];
+    const end = play(match({ start: 57, legs: 1, out: 'master' }, order), 'D20 1 0 D20 9 0 D20 13 0 D20 1 0 D20 0 0 T19');
+    const { order: next, bull } = firstOrder(order, 'last', false, end);
+    expect(next).toEqual(['s5', 's1', 's4', 's2', 's3', 's6']);
+    expect(bull).toEqual([['s1', 's4']]);
+    expect(applyBull(next, ['s4', 's1'])).toEqual(['s5', 's4', 's1', 's2', 's3', 's6']);
+  });
+  it('mehrere Gruppen mit gleichem Rest bullen getrennt und zählen einzeln', () => {
+    const order = ['a', 'b', 'c', 'd', 'e'];
+    const cfg = { start: 60, legs: 2, legOrder: 'rest' as const };
+    const m = play(match(cfg, order), '20 0 0 5 0 0 1 0 0 1 0 0 5 0 0 D20');
+    const groups = bullFor(m, replay(m));
+    expect(groups).toEqual([['c', 'd'], ['b', 'e']]);
+    const bulls = [['d', 'c'], ['b', 'e']];
+    const next = bulls.reduce(applyBull, nextOrder(m, replay(m)));
+    expect(next).toEqual(['d', 'c', 'b', 'e', 'a']);
+    const two = { ...m, legs: [...m.legs, newLeg(m.cfg, next, bulls)] };
+    expect(computeStats([two], 'c').bull).toEqual({ of: 1, won: 0, places: 2 });
+    expect(computeStats([two], 'b').bull).toEqual({ of: 1, won: 1, places: 1 });
+    expect(computeStats([two], 'a').bull.of).toBe(0);
   });
   it('Neueinsteiger beginnen und bullen aus', () => {
     const last = play(match({ start: 40 }), 'D20');
     expect(firstOrder(['a', 'b', 'x'], 'list', true, last)).toEqual({ order: ['x', 'a', 'b'], bull: [] });
-    expect(firstOrder(['a', 'x', 'y'], 'list', true, last).bull).toEqual(['x', 'y']);
+    expect(firstOrder(['a', 'x', 'y'], 'list', true, last).bull).toEqual([['x', 'y']]);
   });
 });
 
@@ -564,7 +588,7 @@ describe('Wünsche nach Version 0.8.0', () => {
 
   it('hält das Ausbullen fest, in alten Matches ab dem zweiten Leg', () => {
     const cfg = { ...DEFAULT_CONFIG, start: 40, legs: 2, legOrder: 'bull' as const };
-    const m: Match = { id: 'm', at: 1, done: 2, players: ['a', 'b'], cfg, legs: [newLeg(cfg, ['b', 'a'], ['b', 'a'])] };
+    const m: Match = { id: 'm', at: 1, done: 2, players: ['a', 'b'], cfg, legs: [{ ...newLeg(cfg, ['b', 'a']), bull: ['b', 'a'] }] };
     const two = play({ ...play(m, 'D20'), legs: [...play(m, 'D20').legs, newLeg(cfg, ['a', 'b'])] }, 'D20');
     expect(computeStats([two], 'a').bull).toEqual({ of: 2, won: 1, places: 3 });
     expect(computeStats([pack(two)], 'b').bull).toEqual({ of: 2, won: 1, places: 3 });

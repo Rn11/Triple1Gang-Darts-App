@@ -14,7 +14,7 @@ import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
 import { announce, blankFx, checkFx, checkGlow, dartFx, play, scoreFx, scoreGlow, specialFx, type Fx } from './effects';
 import { Highlights } from './Highlights';
 import { Pad } from './Pad';
-import { BullSheet, startMatch } from './Setup';
+import { Bulls, startMatch } from './Setup';
 
 export const describe = (m: Match) => {
   const c = m.cfg;
@@ -346,7 +346,7 @@ export function Game({ id }: { id: string }) {
   const [log, setLog] = useState(false);
   const [special, setSpecial] = useState(false);
   const [hole, setHole] = useState<Dart>();
-  const [bull, setBull] = useState<string[]>();
+  const [bull, setBull] = useState<string[][]>();
   const [quit, setQuit] = useState(false);
   /** Der Effekt des Siegwurfs läuft noch, das Ergebnisfenster wartet so lange */
   const [hold, setHold] = useState(0);
@@ -419,7 +419,7 @@ export function Game({ id }: { id: string }) {
     else act(d);
   };
   const back1 = () => { if (canUndo(m)) keep(undo(m)); };
-  const nextLeg = (o: string[], thrown?: string[]) => { setBull(undefined); keep({ ...m, legs: [...m.legs, newLeg(m.cfg, o, thrown)] }); };
+  const nextLeg = (o: string[], thrown?: string[][]) => { setBull(undefined); keep({ ...m, legs: [...m.legs, newLeg(m.cfg, o, thrown)] }); };
 
   const turn = last?.open || (leg.winner && last) ? last : undefined;
   const slots = pg?.setups.includes('one') ? 1 : pg && (turn?.darts.length ?? 0) >= 3 && !pg.finished ? 4 : Math.max(3, turn?.darts.length ?? 0);
@@ -460,11 +460,10 @@ export function Game({ id }: { id: string }) {
         {mode === 'x01' && last && <p>{last.before} gecheckt mit {last.darts.map(dartLabel).join(' ')}. Leg mit {leg.turns.filter((t) => t.p === leg.winner).reduce((n, t) => n + t.darts.length, 0)} Darts gewonnen.</p>}
         {v.winner ? <Summary m={m} v={v} /> : <p>Stand: {order.map((p) => `${profile(p).name} ${m.cfg.sets > 1 ? v.sets[p] + ':' : ''}${v.setLegs[p]}`).join(', ')}</p>}
         {v.winner ? <button class="primary" onClick={() => save('matches', { ...m, done: Date.now() })}>Match beenden</button>
-          : <button class="primary" onClick={() => { const who = bullFor(m, v); if (who.length > 1) setBull(who); else nextLeg(nextOrder(m, v)); }}>Nächstes Leg</button>}
+          : <button class="primary" onClick={() => { const who = bullFor(m, v); if (who.length) setBull(who); else nextLeg(nextOrder(m, v)); }}>Nächstes Leg</button>}
         <button class="quiet" onClick={back1}><Undo2 size={20} />Falsch eingegeben, zurück</button>
       </Sheet>}
-      {bull && <BullSheet title={bull.length < order.length ? 'Gleicher Rest, ausbullen' : 'Ausbullen fürs nächste Leg'} players={bull} onClose={() => setBull(undefined)}
-        onDone={(o) => nextLeg([...o, ...nextOrder(m, v).filter((p) => !o.includes(p))], o)} />}
+      {bull && <Bulls title={bull[0].length < order.length ? 'Gleicher Rest, ausbullen' : 'Ausbullen fürs nächste Leg'} order={nextOrder(m, v)} groups={bull} onClose={() => setBull(undefined)} onDone={nextLeg} />}
       {special && <SpecialSheet onClose={() => setSpecial(false)} onPick={(d) => { setSpecial(false); dart(d); }} />}
       {ways && routes[0] && <Ways rest={leg.score[leg.current]} darts={left} out={out} onClose={() => setWays(false)} />}
       {hole && <HoleCheck onNo={() => { act(hole); setHole(undefined); }} onYes={() => { act({ ...hole, c: 1 }); setHole(undefined); }} />}
