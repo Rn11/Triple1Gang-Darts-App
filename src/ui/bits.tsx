@@ -52,9 +52,9 @@ export function Face({ p, size = 40 }: { p: { icon: string; color: string; photo
   );
 }
 
-export function Page({ title, children, actions, foot }: { title: string; children: ComponentChildren; actions?: ComponentChildren; foot?: ComponentChildren }) {
+export function Page({ title, children, actions, foot, broad }: { title: string; broad?: boolean; children: ComponentChildren; actions?: ComponentChildren; foot?: ComponentChildren }) {
   return (
-    <div class="page">
+    <div class={`page${broad ? ' broad' : ''}`}>
       <header class="bar">
         <button class="icon" aria-label="Zurück" onClick={() => back()}><ArrowLeft /></button>
         <h1>{title}</h1>

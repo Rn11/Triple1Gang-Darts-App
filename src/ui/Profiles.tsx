@@ -34,7 +34,7 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
   const del = () => {
     if (!old || same(typed) !== same(old.name)) return;
     // In einer Gruppe kann ein anderes Gerät Matches mit diesem Profil haben, die hier noch fehlen
-    if (db.group || db.matches.some((m) => m.players.includes(old.id)) || db.tours.some((t) => t.players.includes(old.id))) save('profiles', { ...old, gone: true });
+    if (db.group || db.matches.some((m) => m.players.includes(old.id)) || db.tours.some((t) => t.players.includes(old.id)) || db.trainings.some((t) => t.players.includes(old.id))) save('profiles', { ...old, gone: true });
     else remove('profiles', old.id);
     onClose();
   };

@@ -161,10 +161,22 @@ dialog::backdrop { background: rgba(0, 0, 0, .66); }
 .sub > b { font: 700 1.3em/1 var(--num); color: var(--ink); margin-right: 6px; }
 .score.on .sub > b:not(.bust) { color: var(--black); }
 .sub > .darts { word-spacing: 3px; }
+.info span + span::before { content: ''; display: inline-block; width: .3em; height: .3em; margin: 0 .5em; border-radius: 50%; background: currentColor; vertical-align: .18em; }
+/* Aufnahme im Spielerfeld, TURN_LINE in fit.ts muss dazu passen */
+.score .turn { flex: none; height: 1.75em; margin-top: .15em; grid-gap: .25em; gap: .25em; }
+.score .turn span { min-height: 0; border: 1px solid var(--line); border-radius: 4px; font-size: 1.15em; overflow: hidden; white-space: nowrap; }
+.score .turn .long { font-size: .8em !important; }
+.score .turn output { min-width: 2em; font-size: 1.35em; }
+.score .past { color: var(--muted); }
+.score .past .thrown { border-color: var(--line); }
+.score.on .turn span { border-color: #a89a78; }
+.score.on .turn .thrown { background: #fff8e6; }
+.score.hell.on .turn .thrown { background: #4a1208; }
+.testing { min-height: 38px; padding: 4px 12px; background: var(--hot); color: var(--black); border-color: var(--hot); font-size: 15px; }
 .presets input::placeholder { font: 600 14px Barlow; color: var(--muted); }
 .score.compact { display: grid; grid-template-columns: 1fr auto; align-content: center; align-items: center; padding: 4px 12px; }
 .score.compact .who { grid-column: 1; }
-.score.compact .rest { grid-area: 1 / 2 / 4 / 3; padding-left: 10px; }
+.score.compact .rest { grid-area: 1 / 2 / 5 / 3; padding-left: 10px; }
 .score.compact .sub { text-align: left; grid-column: 1; }
 .mana { position: relative; display: flex; justify-content: space-between; overflow: hidden; border-radius: 4px; background: #11100f; color: #fff; padding: 1px 8px; font-size: .75em; grid-gap: 6px; gap: 6px; }
 .mana em { position: absolute; top: 0; bottom: 0; left: 0; background: #2d62a8; transition: width .25s; }
@@ -231,6 +243,16 @@ table.cricket { border-collapse: collapse; width: 100%; height: 100%; table-layo
 .rows .mod { grid-column: span 7; } .rows .bull1, .rows .bull2 { grid-column: span 6; }
 .rows .miss { grid-column: span 7; } .rows .spec { grid-column: span 6; } .rows .undo { grid-column: span 7; }
 .rows.noundo .miss, .rows.noundo .spec { grid-column: span 10; }
+.pad.rows.four { grid-auto-rows: minmax(44px, 6.6vh); }
+.four .key { grid-column: span 5; }
+.four .bull1, .four .bull2 { grid-area: 6 / 1 / 7 / 6; } .four .miss { grid-area: 6 / 6 / 7 / 11; } .four .m2 { grid-area: 6 / 11 / 7 / 21; }
+.four .spec { grid-area: 7 / 1 / 8 / 6; flex-direction: column; font-size: 13px; } .four .undo { grid-area: 7 / 6 / 8 / 11; } .four .m3 { grid-area: 7 / 11 / 8 / 21; }
+.four.noundo .miss { grid-area: 6 / 6 / 7 / 11; } .four.noundo .spec { grid-area: 7 / 1 / 8 / 11; }
+/* Ohne die Aufnahme über der Eingabe bekommen die Tasten ihren Platz */
+.slim .pad.rows { grid-auto-rows: minmax(52px, 8.6vh); }
+.slim .pad.rows.four { grid-auto-rows: minmax(48px, 7.4vh); }
+.slim .pad.ring { grid-template-rows: repeat(5, minmax(50px, 9.6vh)); }
+.slim .pad.ring.under { grid-template-rows: repeat(6, minmax(46px, 8.2vh)); }
 .pad.board { display: grid; grid-template-columns: 1fr 1fr 1fr; grid-template-rows: auto 48px; }
 .pad.board.blanks { grid-template-columns: repeat(4, 1fr); }
 .pad .board { grid-column: 1 / -1; width: 100%; max-height: 47vh; }
@@ -246,8 +268,8 @@ svg.board { display: block; }
   .game .bar { grid-column: 1 / -1; }
   .scores { min-height: 0; }
   .input { min-height: 0; overflow: auto; }
-  .turn span { min-height: 13vh; font-size: 9vh; }
-  .turn output { min-width: 2.2em; font-size: 10vh; }
+  .input .turn span { min-height: 13vh; font-size: 9vh; }
+  .input .turn output { min-width: 2.2em; font-size: 10vh; }
   .route { flex: none; font-size: 3.4vh; }
   .route b { font-size: 6vh; }
   /* Chrome 64 verteilt fr-Zeilen nur bei fester Höhe, darum absolut statt per Flexbox gestreckt */
@@ -255,7 +277,7 @@ svg.board { display: block; }
   .input .pad { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
   .input .pad.ring { grid-template-rows: repeat(5, minmax(32px, 1fr)); }
   .input .pad.ring.under { grid-template-rows: repeat(6, minmax(28px, 1fr)); }
-  .input .pad.rows { grid-auto-rows: minmax(28px, 1fr); }
+  .input .pad.rows, .input .pad.rows.four { grid-auto-rows: minmax(28px, 1fr); }
   .input .pad.board { grid-template-rows: minmax(0, 1fr) 48px; }
   .input .pad.board .key { grid-row: 2; }
   .input .pad .board { position: absolute; top: 0; left: 0; height: calc(100% - 54px); max-height: none; }
@@ -570,3 +592,30 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
 .lite button:active, .lite .board.live path:active, .lite .board.live circle:active { filter: none; opacity: .7; }
 .lite .flames path { animation: none; }
 .lite .toggle input::before, .lite .mana em { transition: none; }
+
+/* Training */
+.drill .scores { grid-template-columns: minmax(0, 1fr); }
+.drill .score { padding: 12px 16px; }
+.drill .facts { flex: 1; display: flex; flex-direction: column; }
+.drill .rest small { display: inline; font: 700 .35em/1 var(--num); color: inherit; margin-right: .2em; vertical-align: .5em; }
+.drill .score .board { flex: none; height: 50%; width: 100%; margin-top: 8px; }
+.drill .score.beside { flex-direction: row; align-items: stretch; }
+.drill .beside .board { width: 46%; height: auto; margin: 0 0 0 12px; }
+.hitkey { flex: none; }
+.fieldpick [aria-pressed=true] { background: var(--sisal); color: var(--black); border-color: var(--sisal); }
+.log li.flat { grid-template-columns: 52px 1fr auto; font: 600 20px var(--num); white-space: pre; }
+.thrown > b { font: 700 20px var(--num); }
+
+/* Layout-Vorschau */
+.widekeys .seg { grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); }
+.preview { display: grid; grid-gap: 24px; gap: 24px; }
+.stagebox { position: sticky; top: 60px; z-index: 1; background: var(--bg); padding-bottom: 8px; }
+.screen { overflow: hidden; margin: 0 auto 8px; border: 1px solid var(--wire); border-radius: var(--r); box-sizing: content-box; }
+.screen iframe { border: 0; transform-origin: 0 0; display: block; }
+.stagebox .hint { text-align: center; margin: 0 auto; }
+.controls { display: flex; flex-direction: column; grid-gap: 32px; gap: 32px; }
+@media (min-width: 900px) {
+  .page.broad { max-width: 1500px; }
+  .preview { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
+}
+@media (max-width: 899px) { .stagebox { position: static; } }

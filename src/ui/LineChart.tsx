@@ -8,8 +8,8 @@ export interface Series {
   color: string;
 }
 
-/** Average je Match als Linie. Tippen oder Darüberfahren zeigt die Werte eines Matches. */
-export function LineChart({ points, series }: { points: FormPoint[]; series: Series[] }) {
+/** Average je Match als Linie. Tippen oder Darüberfahren zeigt die Werte eines Matches. `page`, `one` und `label` passen sie für Trainings an. */
+export function LineChart({ points, series, page = 'game-', one = 'Match', label = 'Average pro Match im Verlauf' }: { points: FormPoint[]; series: Series[]; page?: string; one?: string; label?: string }) {
   const ref = useRef<SVGSVGElement>(null);
   const [w, setW] = useState(600);
   const [at, setAt] = useState<number>();
@@ -35,7 +35,7 @@ export function LineChart({ points, series }: { points: FormPoint[]; series: Ser
   const cur = at === undefined ? undefined : points[at];
   return (
     <div>
-      <svg ref={ref} class="linechart" height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label="Average pro Match im Verlauf" onClick={pick} onPointerMove={pick}>
+      <svg ref={ref} class="linechart" height={H} viewBox={`0 0 ${w} ${H}`} role="img" aria-label={label} onClick={pick} onPointerMove={pick}>
         {Array.from({ length: Math.round(top / step) + 1 }, (_, i) => i * step).map((v) => (
           <g key={v}><line class="grid" x1={l} x2={w - r} y1={y(v)} y2={y(v)} /><text x={l - 8} y={y(v) + 4} text-anchor="end">{v}</text></g>
         ))}
@@ -51,8 +51,8 @@ export function LineChart({ points, series }: { points: FormPoint[]; series: Ser
         })}
       </svg>
       <div class="readout" aria-live="polite">
-        {cur ? <><span>{day(cur.at)}: {series.filter((s) => cur.avg[s.id] !== undefined).map((s) => `${profile(s.id).name} ${num(cur.avg[s.id], 2)}`).join(', ')}</span> <a href={'#game-' + cur.match} onClick={(e) => { e.preventDefault(); go('game-' + cur.match); }}>Match ansehen</a></>
-          : <span class="hint">Tippe auf ein Match, um die Werte zu sehen.</span>}
+        {cur ? <><span>{day(cur.at)}: {series.filter((s) => cur.avg[s.id] !== undefined).map((s) => `${profile(s.id).name} ${num(cur.avg[s.id], 2)}`).join(', ')}</span> <a href={'#' + page + cur.match} onClick={(e) => { e.preventDefault(); go(page + cur.match); }}>{one} ansehen</a></>
+          : <span class="hint">Tippe auf ein {one}, um die Werte zu sehen.</span>}
       </div>
     </div>
   );

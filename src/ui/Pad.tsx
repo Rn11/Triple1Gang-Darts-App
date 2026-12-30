@@ -20,6 +20,8 @@ interface Props {
   layout: PadLayout;
   /** Anordnung „Wie die Scheibe“: 0, Spezial und Zurück stehen unter den Zahlen statt dazwischen */
   under?: boolean;
+  /** Anordnung „Zahlenreihe“: 4 oder 5 Zahlen je Reihe */
+  perRow?: 4 | 5;
   onDart: (d: Dart) => void;
   onSpecial?: () => void;
   onUndo?: () => void;
@@ -31,7 +33,7 @@ interface Props {
   mark?: number[];
 }
 
-export function Pad({ layout, under, onDart, onSpecial, onUndo, blanks = 0, onBlank, disabled, mark }: Props) {
+export function Pad({ layout, under, perRow, onDart, onSpecial, onUndo, blanks = 0, onBlank, disabled, mark }: Props) {
   const [m, setM] = useState<Mult>(1);
   const hit = (d: Dart) => {
     if (disabled) return;
@@ -100,7 +102,7 @@ export function Pad({ layout, under, onDart, onSpecial, onUndo, blanks = 0, onBl
     </>
   );
   return (
-    <div class={`pad ${layout}${under && layout === 'ring' ? ' under' : ''} mult${m}${onUndo ? '' : ' noundo'}${onBlank ? ' blanks' : ''}`}>
+    <div class={`pad ${layout}${under && layout === 'ring' ? ' under' : ''}${perRow === 4 && layout === 'rows' ? ' four' : ''} mult${m}${onUndo ? '' : ' noundo'}${onBlank ? ' blanks' : ''}`}>
       {layout === 'board' ? <Board onPick={hit} label="Scheibe zum Antippen" />
         : (layout === 'ring' ? RING : Array.from({ length: 20 }, (_, i) => i + 1)).map(Num)}
       {rest}
