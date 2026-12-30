@@ -5,7 +5,7 @@ import { fixtureOf } from '../engine/plan';
 import { DEFAULT_CONFIG, type Config } from '../engine/types';
 import { activeProfiles, db, profile, removeTour, resultsFor, save, uid, useDb } from '../store';
 import { Avatar, Page, Seg, Sheet, Stepper, Toggle, back, day, go, stamp, swap } from './bits';
-import { BullSheet, ConfigEditor, HeroPicker, PlayerPicker, heroOf, startMatch } from './Setup';
+import { Bulls, ConfigEditor, HeroPicker, PlayerPicker, heroOf, startMatch } from './Setup';
 
 export function Tournaments() {
   const { tours } = useDb();
@@ -79,7 +79,7 @@ export function TournamentPage({ id }: { id: string }) {
   const asked = v.games.filter((g) => playable(g) && !g.winner && fixtureOf(plans, t.id, g.id, g.a!, g.b!)?.ok === false).length;
   const name = (s: string | null) => (s === null ? 'offen' : s === BYE ? 'Freilos' : profile(s).name);
   const matchOf = (g: Game) => matches.find((m) => m.tour?.id === t.id && m.tour.game === g.id && m.players.includes(g.a!) && m.players.includes(g.b!));
-  const start = (order: string[], bull?: string[]) => go('game-' + startMatch(t.cfg, order, { id: t.id, game: open!.id }, bull));
+  const start = (order: string[], bulls?: string[][]) => go('game-' + startMatch(t.cfg, order, { id: t.id, game: open!.id }, bulls));
   const tap = (g: Game) => {
     const m = matchOf(g);
     if (m) go('game-' + m.id);
@@ -119,7 +119,7 @@ export function TournamentPage({ id }: { id: string }) {
         <div class="actions">{[open.a!, open.b!].map((p) => <button key={p} onClick={() => { save('tours', { ...t, walkovers: { ...t.walkovers, [open.id]: p } }); setOpen(undefined); }}>Sieg für {profile(p).name}</button>)}
           {open.winner && <button onClick={() => { const { [open.id]: _x, ...w } = t.walkovers; save('tours', { ...t, walkovers: w }); setOpen(undefined); }}>Wertung aufheben</button>}</div>
       </Sheet>}
-      {open && bull && <BullSheet title="Ausbullen" players={[open.a!, open.b!]} onClose={() => setBull(false)} onDone={(o) => start(o, o)} />}
+      {open && bull && <Bulls title="Ausbullen" order={[open.a!, open.b!]} groups={[[open.a!, open.b!]]} onClose={() => setBull(false)} onDone={start} />}
     </Page>
   );
 }

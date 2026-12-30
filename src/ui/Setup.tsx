@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from 'lucide-preact';
 import { CLASSES, CLASS_IDS, SKILLS, SKILL_IDS, skillsOf, type SkillId } from '../engine/dartpg-data';
-import { firstOrder, newLeg, startFor } from '../engine/match';
+import { applyBull, firstOrder, newLeg, startFor } from '../engine/match';
 import { DEFAULT_CONFIG, MODE_NAMES, OUT_NAMES, type Config, type Hero, type LegOrder, type Match, type Mode, type OutMode } from '../engine/types';
 import { activeProfiles, db, lastMatch, profile, save, set, uid, useDb } from '../store';
 import { Avatar, Page, Seg, Sheet, Stepper, Toggle, swap } from './bits';
@@ -53,7 +53,7 @@ export function ConfigEditor({ cfg, players, onChange }: { cfg: Config; players:
             <option value="rest">der mit dem schlechtesten Stand</option>
             <option value="bull">nach Ausbullen</option>
           </select></label>}
-        {(cfg.legs > 1 || cfg.sets > 1) && cfg.legOrder === 'rest' && (cfg.mode === 'x01' || cfg.mode === 'dartpg') && <p class="hint">Teilen sich mehrere den schlechtesten Rest, bullen sie aus.</p>}
+        {(cfg.legs > 1 || cfg.sets > 1) && cfg.legOrder === 'rest' && (cfg.mode === 'x01' || cfg.mode === 'dartpg') && <p class="hint">Bei gleichem Rest wird um die Plätze ausgebullt.</p>}
       </section>
       {players.length > 0 && <section>
         <Toggle label="Handicap" hint="Eigene Vorgabe pro Spieler" value={handi} onChange={(v) => { setHandi(v); if (!v) put({ handicaps: {} }); }} />
@@ -101,7 +101,7 @@ export function HeroPicker({ hero, free, onChange }: { hero: Hero; free: boolean
 export const heroOf = (cfg: Config, p: string): Hero => cfg.heroes[p] ?? { cls: 'warrior', skills: skillsOf('warrior').slice(0, 3) };
 
 /** Spieler tippen sich nach Nähe zum Bull der Reihe nach ein. */
-export function BullSheet({ players, title, onDone, onClose }: { players: string[]; title: string; onDone: (o: string[]) => void; onClose: () => void }) {
+function BullSheet({ players, title, hint, onDone, onClose }: { players: string[]; title: string; hint?: string; onDone: (o: string[]) => void; onClose: () => void }) {
   const [o, setO] = useState<string[]>([]);
   const tap = (p: string) => {
     const n = o.includes(p) ? o.filter((x) => x !== p) : [...o, p];
@@ -110,7 +110,7 @@ export function BullSheet({ players, title, onDone, onClose }: { players: string
   };
   return (
     <Sheet title={title} onClose={onClose}>
-      <p class="hint">Jeder wirft einen Dart auf Bull. Tippe die Spieler nacheinander an, der nächste am Bull zuerst.</p>
+      <p class="hint">Jeder wirft einen Dart auf Bull. Tippe die Spieler nacheinander an, der nächste am Bull zuerst.{hint && ` ${hint}`}</p>
       <div class="pick">
         {players.map((p) => (
           <button key={p} aria-pressed={o.includes(p)} onClick={() => tap(p)}><Avatar id={p} /><span>{profile(p).name}</span>{o.includes(p) && <b>{o.indexOf(p) + 1}.</b>}</button>
@@ -121,8 +121,24 @@ export function BullSheet({ players, title, onDone, onClose }: { players: string
   );
 }
 
-export function startMatch(cfg: Config, order: string[], tour?: Match['tour'], bull?: string[]): string {
-  const m: Match = { id: uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bull)], ...(tour ? { tour } : {}) };
+/** Lässt jede Gruppe aus `groups` nacheinander ausbullen. `onDone` bekommt die fertige Reihenfolge und die Ergebnisse. */
+export function Bulls({ order, groups, title, onDone, onClose }: { order: string[]; groups: string[][]; title: string; onDone: (order: string[], bulls: string[][]) => void; onClose: () => void }) {
+  const [done, setDone] = useState<string[][]>([]);
+  const who = groups[done.length];
+  const places = who.map((p) => order.indexOf(p) + 1).sort((a, b) => a - b);
+  return (
+    <BullSheet key={done.length} players={who} title={groups.length > 1 ? `${title} (${done.length + 1} von ${groups.length})` : title} onClose={onClose}
+      hint={who.length < order.length ? `Es geht um die Plätze ${places.slice(0, -1).join(', ')} und ${places[places.length - 1]}, alle anderen stehen fest.` : undefined}
+      onDone={(o) => {
+        const all = [...done, o];
+        if (all.length < groups.length) setDone(all);
+        else onDone(all.reduce(applyBull, order), all);
+      }} />
+  );
+}
+
+export function startMatch(cfg: Config, order: string[], tour?: Match['tour'], bulls?: string[][]): string {
+  const m: Match = { id: uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bulls)], ...(tour ? { tour } : {}) };
   save('matches', m);
   return m.id;
 }
@@ -228,19 +244,19 @@ export function Setup() {
   const { settings } = useDb();
   const { cfg } = settings.setup;
   const players = settings.setup.players.filter((id) => activeProfiles().some((p) => p.id === id));
-  const [bull, setBull] = useState<{ order: string[]; who: string[] }>();
+  const [bull, setBull] = useState<ReturnType<typeof firstOrder>>();
   const [hero, setHero] = useState<string>();
   const put = (x: Partial<typeof settings.setup>) => set({ setup: { cfg, players, ...x } });
   const min = cfg.mode === 'killer' || cfg.mode === 'dartpg' ? 2 : 1;
   const max = cfg.mode === 'killer' ? 20 : 16;
-  const begin = (order: string[], bull?: string[]) => {
+  const begin = (order: string[], bulls?: string[][]) => {
     const own = <T,>(r: Record<string, T>) => Object.fromEntries(Object.entries(r).filter(([k]) => order.includes(k)));
     const heroes = cfg.mode === 'dartpg' ? Object.fromEntries(order.map((p) => [p, heroOf(cfg, p)])) : {};
-    swap('game-' + startMatch({ ...cfg, handicaps: own(cfg.handicaps), heroes }, order, undefined, bull));
+    swap('game-' + startMatch({ ...cfg, handicaps: own(cfg.handicaps), heroes }, order, undefined, bulls));
   };
   const start = () => {
     const f = firstOrder(players, players.length > 1 ? settings.start : 'list', settings.newcomers, lastMatch());
-    if (f.bull.length > 1) setBull({ order: f.order, who: f.bull });
+    if (f.bull.length) setBull(f);
     else begin(f.order);
   };
   const problem = players.length < min ? (min === 2 ? 'Mindestens 2 Spieler wählen' : 'Spieler wählen') : players.length > max ? `Höchstens ${max} Spieler` : '';
@@ -269,8 +285,7 @@ export function Setup() {
         <Toggle label="Neueinsteiger fängt an" hint="Bei mehreren wird ausgebullt" value={settings.newcomers} onChange={(newcomers) => set({ newcomers })} />
       </section>}
       <button class="quiet" onClick={() => put({ cfg: { ...DEFAULT_CONFIG, heroes: cfg.heroes } })}>Alles auf Standard zurücksetzen</button>
-      {bull && <BullSheet title="Ausbullen" players={bull.who} onClose={() => setBull(undefined)}
-        onDone={(o) => begin([...o, ...bull.order.filter((p) => !o.includes(p))], o)} />}
+      {bull && <Bulls title="Ausbullen" order={bull.order} groups={bull.bull} onClose={() => setBull(undefined)} onDone={begin} />}
       {hero && <Sheet title={profile(hero).name} onClose={() => setHero(undefined)}>
         <HeroPicker hero={heroOf(cfg, hero)} free={db.settings.freeSkills} onChange={(h) => put({ cfg: { ...cfg, heroes: { ...cfg.heroes, [hero]: h } } })} />
         <button class="primary" onClick={() => setHero(undefined)}>Fertig</button>
