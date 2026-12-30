@@ -6,7 +6,7 @@ import { isTraining, type Training } from './engine/training';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
-  TABLES, changed, db, enterGroup, isAdmin, leaveGroup, pending, receive, removeMatches, setGroup, setRefreshToken, settle, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
+  TABLES, addPlace, changed, db, enterGroup, isAdmin, leaveGroup, pending, receive, removeMatches, setGroup, setRefreshToken, settle, switchPlace, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
 } from './store';
 
 // Direkt über die REST-Schnittstelle statt mit dem Firebase-SDK: Das SDK nennt keine Mindestversion für alte
@@ -322,9 +322,10 @@ function randomCode() {
   return code;
 }
 
+const fresh = (code: string): Group => ({ code, cursor: 0, app: version, missed: Infinity });
 const enter = (code: string, info: Partial<Group> = {}) => {
   status.problem = undefined;
-  enterGroup({ code, cursor: 0, app: version, missed: Infinity, ...info });
+  enterGroup({ ...fresh(code), ...info });
   void sync();
 };
 
@@ -424,18 +425,63 @@ export async function renameGroup(name: string, tag: string): Promise<string | u
   return undefined;
 }
 
-export async function joinGroup(input: string): Promise<string | undefined> {
+/** Wirft eine Fehlermeldung als Text, wenn der Code nicht stimmt oder die Gruppe nicht erreichbar ist. */
+async function findGroup(input: string): Promise<string> {
   const code = input.toUpperCase().replace(/[\s-]/g, '');
-  if (code.length !== 12) return 'Der Code hat 12 Zeichen.';
-  if ([...code].some((c) => !ALPHABET.includes(c))) return 'Im Code kommen 0, 1, I, L und O nicht vor. Bitte vergleiche ihn noch einmal.';
+  if (code.length !== 12) throw 'Der Code hat 12 Zeichen.';
+  if ([...code].some((c) => !ALPHABET.includes(c))) throw 'Im Code kommen 0, 1, I, L und O nicht vor. Bitte vergleiche ihn noch einmal.';
+  if (db.places.some((p) => p.code === code)) return code; // geht auch ohne Internet
   try {
     await firestore(`/groups/${code}`);
   } catch (e) {
-    if (!(e instanceof HttpError)) return 'Keine Verbindung. Zum Beitreten braucht das Gerät einmal Internet.';
-    return e.status === 404 ? 'Diese Gruppe gibt es nicht. Bitte vergleiche den Code noch einmal.' : explain(e);
+    if (!(e instanceof HttpError)) throw 'Keine Verbindung. Zum Beitreten braucht das Gerät einmal Internet.';
+    throw e.status === 404 ? 'Diese Gruppe gibt es nicht. Bitte vergleiche den Code noch einmal.' : explain(e);
   }
-  enter(code);
+  return code;
+}
+const asText = (e: unknown) => (typeof e === 'string' ? e : 'Das Speichern hat nicht geklappt. Es wurde nichts verändert.');
+
+/** Tritt mit allem bei, was in der offenen Gruppe liegt. */
+export async function joinGroup(input: string): Promise<string | undefined> {
+  try {
+    const code = await findGroup(input);
+    if (db.places.some((p) => p.code === code)) return 'Diese Gruppe ist schon auf diesem Gerät. Wechsle zu ihr, statt noch einmal beizutreten.';
+    enter(code);
+  } catch (e) {
+    return asText(e);
+  }
   return undefined;
+}
+/** Tritt getrennt von allen vorhandenen Daten bei. Ist die Gruppe schon auf diesem Gerät, wechselt es nur zu ihr. Klappt es, muss die Seite neu laden. */
+export async function joinApart(input: string): Promise<string | undefined> {
+  try {
+    const code = await findGroup(input);
+    const there = db.places.find((p) => p.code === code);
+    await flush();
+    await (there ? switchPlace(there.id) : addPlace(undefined, fresh(code)));
+  } catch (e) {
+    return asText(e);
+  }
+  return undefined;
+}
+/** Lädt vor einem Wechsel noch hoch, was wartet, denn abgeglichen wird nur die offene Gruppe. Ohne Verbindung bleibt es bis zum nächsten Öffnen liegen. */
+export async function flush(ms = 4000) {
+  const until = Date.now() + ms;
+  let tried = false;
+  while (db.group && Date.now() < until && (pending.size || status.busy)) {
+    if (!status.busy) {
+      if (tried && status.problem) return;
+      tried = true;
+      void sync();
+    }
+    await new Promise((ok) => setTimeout(ok, 50));
+  }
+}
+/** Nimmt dieses Gerät aus der Geräteliste, bevor die Gruppe von ihm gelöscht wird. Wartet nicht lange, ohne Internet bleibt der Eintrag stehen. */
+export async function signOff() {
+  const code = db.group?.code;
+  if (!code) return;
+  await Promise.race([firestore(':commit', { writes: [deviceWrite(code, '')] }).catch(() => undefined), new Promise((ok) => setTimeout(ok, 3000))]);
 }
 
 /**

@@ -123,11 +123,31 @@ export interface Pending {
   gone?: boolean;
 }
 
+/**
+ * Eine Gruppe auf diesem Gerät, online oder nur lokal. Jede hat ihre eigene Datenbank, geladen ist immer nur eine.
+ * So kann nichts aus der einen in die andere geraten, und weitere Gruppen kosten keinen Arbeitsspeicher.
+ */
+export interface Place {
+  id: string;
+  /** Name und Kürzel, bei Online-Gruppen vom letzten Abgleich */
+  name?: string;
+  tag?: string;
+  /** Code der Online-Gruppe, fehlt bei Gruppen nur auf diesem Gerät */
+  code?: string;
+}
+/** Steht als `places` in der ersten Datenbank */
+interface Places {
+  active: string;
+  list: Place[];
+  /** Gelöschte Gruppen, deren Daten beim nächsten Start entfernt werden */
+  trash: string[];
+}
+
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /** `blocked`: Ein anderes Fenster mit einer älteren Version ist noch offen, erst danach darf diese an die Daten. */
-export const db: Data & { ready: boolean; blocked: boolean; persistent: boolean; test?: Match; group?: Group; device: Device; refreshToken?: string } = {
-  matches: [], profiles: [], tours: [], plans: [], trainings: [], settings: DEFAULTS, ready: false, blocked: false, persistent: true, device: { id: uid() },
+export const db: Data & { ready: boolean; blocked: boolean; persistent: boolean; test?: Match; group?: Group; device: Device; refreshToken?: string; places: Place[]; place: string } = {
+  matches: [], profiles: [], tours: [], plans: [], trainings: [], settings: DEFAULTS, ready: false, blocked: false, persistent: true, device: { id: uid() }, places: [], place: 'main',
 };
 
 const listeners = new Set<() => void>();
@@ -178,21 +198,147 @@ const withDefaults = (s?: Partial<Settings>): Settings => ({
   setup: { players: s?.setup?.players ?? [], cfg: { ...DEFAULT_CONFIG, ...s?.setup?.cfg } },
 });
 
-export async function load() {
+/** Die erste Gruppe behält die Datenbank aus der Zeit, als es nur eine gab. */
+const MAIN = 'main';
+const fileOf = (place: string) => (place === MAIN ? 'triple1gang' : `triple1gang-${place}`);
+const openPlace = (place: string) =>
+  new Promise<IDBDatabase>((ok, no) => {
+    // Seit 2 liegen beendete Matches gepackt. So öffnen ältere Versionen die Daten gar nicht erst, statt sie falsch zu lesen. 3 bringt die Termine, 4 die Trainings.
+    const r = indexedDB.open(fileOf(place), 4);
+    r.onupgradeneeded = () => {
+      for (const t of [...TABLES, 'kv']) if (!r.result.objectStoreNames.contains(t)) r.result.createObjectStore(t, { keyPath: 'id' });
+    };
+    r.onsuccess = () => ok(r.result);
+    r.onerror = () => no(r.error);
+    r.onblocked = () => {
+      db.blocked = true;
+      changed();
+    };
+  });
+/** Führt `fn` in einer Transaktion aus und wartet, bis alles gespeichert ist. */
+const commit = (on: IDBDatabase, tables: string[], fn: (tx: IDBTransaction) => void) =>
+  new Promise<void>((ok, no) => {
+    const tx = on.transaction(tables, 'readwrite');
+    tx.oncomplete = () => ok();
+    tx.onerror = tx.onabort = () => no(tx.error);
+    fn(tx);
+  });
+
+const placesOf = (x?: { value: Places }): Places => x?.value ?? { active: MAIN, list: [{ id: MAIN }], trash: [] };
+/** Ändert die Liste der Gruppen. Liest sie dafür frisch, ein anderes Fenster könnte sie geändert haben. */
+async function editPlaces(fn: (p: Places, tx: IDBTransaction) => void) {
+  const main = await openPlace(MAIN);
   try {
-    idb = await new Promise<IDBDatabase>((ok, no) => {
-      // Seit 2 liegen beendete Matches gepackt. So öffnen ältere Versionen die Daten gar nicht erst, statt sie falsch zu lesen. 3 bringt die Termine, 4 die Trainings.
-      const r = indexedDB.open('triple1gang', 4);
-      r.onupgradeneeded = () => {
-        for (const t of [...TABLES, 'kv']) if (!r.result.objectStoreNames.contains(t)) r.result.createObjectStore(t, { keyPath: 'id' });
-      };
-      r.onsuccess = () => ok(r.result);
-      r.onerror = () => no(r.error);
-      r.onblocked = () => {
-        db.blocked = true;
-        changed();
+    let next: Places | undefined;
+    await commit(main, [...TABLES, 'kv'], (tx) => {
+      const r = tx.objectStore('kv').get('places');
+      r.onsuccess = () => {
+        next = placesOf(r.result as { value: Places } | undefined);
+        fn(next, tx);
+        tx.objectStore('kv').put({ id: 'places', value: next });
       };
     });
+    db.places = next!.list;
+  } finally {
+    main.close();
+  }
+  changed();
+}
+/** Hält Name und Code der offenen Gruppe in der Liste aktuell, damit man sie auch von einer anderen aus erkennt. */
+function notePlace() {
+  const now = db.places.find((p) => p.id === db.place);
+  if (!now) return;
+  const g = db.group;
+  const next: Place = { id: now.id, name: g?.name || now.name, tag: g?.name ? g.tag : now.tag, code: g?.code };
+  if (next.name === now.name && next.tag === now.tag && next.code === now.code) return;
+  db.places = db.places.map((p) => (p === now ? next : p)); // gleich merken, sonst schreibt jeder Abgleich noch einmal
+  editPlaces((p) => { p.list = p.list.map((x) => (x.id === next.id ? next : x)); }).catch(() => undefined);
+}
+
+/** Was in den Einstellungen Spieler nennt, gehört zur Gruppe. Alles andere gilt für das Gerät und zieht beim Wechsel mit um. */
+const moveSettings = (theirs?: Partial<Settings>): Settings => {
+  const { me, setup, train } = withDefaults(theirs);
+  return { ...db.settings, me, setup, train };
+};
+/** Bereitet die Datenbank einer Gruppe vor, bevor zu ihr gewechselt wird. */
+async function preparePlace(id: string, group?: Group) {
+  await saved();
+  const on = await openPlace(id);
+  try {
+    await commit(on, ['kv'], (tx) => {
+      const kv = tx.objectStore('kv');
+      const r = kv.get('settings');
+      r.onsuccess = () => kv.put({ id: 'settings', value: moveSettings((r.result as { value: Settings } | undefined)?.value) });
+      if (group) kv.put({ id: 'group', value: group });
+    });
+  } finally {
+    on.close();
+  }
+}
+/** Wartet, bis alle bisherigen Änderungen gespeichert sind. */
+const saved = async () => { if (idb) await commit(idb, [...TABLES, 'kv'], (tx) => void tx.objectStore('kv').count()); };
+
+// Nach diesen dreien muss die Seite neu laden (`restart` in ui/Places.tsx). So bleibt nichts von der alten Gruppe im
+// Speicher, auch kein Abgleich, der gerade noch läuft. Bei einem Fehler werfen sie, dann hat sich nichts geändert.
+
+/** Legt eine leere Gruppe an und macht sie zur aktiven. Mit `group` ist sie gleich online. */
+export async function addPlace(name?: string, group?: Group) {
+  const id = uid();
+  await preparePlace(id, group);
+  await editPlaces((p) => {
+    p.list.push({ id, name, code: group?.code });
+    p.active = id;
+  });
+}
+export async function switchPlace(id: string, also: (p: Places) => void = () => undefined) {
+  await preparePlace(id);
+  let there = false;
+  await editPlaces((p) => {
+    there = p.list.some((x) => x.id === id);
+    if (!there) return;
+    p.active = id;
+    also(p);
+  });
+  if (!there) throw new Error('Gruppe fehlt'); // in einem anderen Fenster gelöscht
+}
+/** Löscht die offene Gruppe von diesem Gerät und wechselt zu einer anderen. Online und auf anderen Geräten bleibt sie. */
+export async function removePlace() {
+  const next = db.places.find((p) => p.id !== db.place);
+  if (!next) throw new Error('letzte Gruppe');
+  await switchPlace(next.id, (p) => {
+    p.list = p.list.filter((x) => x.id !== db.place);
+    p.trash.push(db.place);
+  });
+}
+/** Name einer Gruppe, die nur auf diesem Gerät ist */
+export const renamePlace = (name: string) => editPlaces((p) => { p.list = p.list.map((x) => (x.id === db.place ? { ...x, name, tag: undefined } : x)); });
+
+/** Entfernt die Daten gelöschter Gruppen. Hat ein anderes Fenster sie noch offen, klappt es erst, wenn es zu ist. */
+function emptyTrash({ list, trash }: Places) {
+  for (const id of trash) {
+    if (list.some((p) => p.id === id)) continue;
+    const done = () => void editPlaces((p) => { p.trash = p.trash.filter((x) => x !== id); }).catch(() => undefined);
+    if (id !== MAIN) indexedDB.deleteDatabase(fileOf(id)).onsuccess = done;
+    // In der ersten Datenbank steht auch die Liste der Gruppen, darum nur leeren
+    else editPlaces((p, tx) => {
+      TABLES.forEach((t) => tx.objectStore(t).clear());
+      tx.objectStore('kv').clear(); // `places` schreibt editPlaces gleich danach wieder
+      p.trash = p.trash.filter((x) => x !== id);
+    }).catch(() => undefined);
+  }
+}
+
+export async function load() {
+  try {
+    idb = await openPlace(MAIN);
+    const places = placesOf((await readAll<{ id: string; value: Places }>('kv')).find((x) => x.id === 'places'));
+    db.places = places.list;
+    db.place = places.active;
+    if (db.place !== MAIN) {
+      idb.close();
+      idb = undefined; // Lässt sich die Gruppe nicht öffnen, darf nichts in die erste geschrieben werden
+      idb = await openPlace(db.place);
+    }
     const [m, p, t, plans, trainings, kv] = await Promise.all([readAll<Match | Row>('matches'), readAll<Profile>('profiles'), readAll<Tournament>('tours'), readAll<Plan>('plans'), readAll<Training>('trainings'), readAll<{ id: string; value: unknown }>('kv')]);
     db.matches = m.map(open).sort((a, b) => a.at - b.at);
     db.profiles = p;
@@ -207,6 +353,8 @@ export async function load() {
     db.refreshToken = one<string>('refreshToken');
     kv.filter((x) => x.id.startsWith('out:')).forEach((x) => pending.set(x.id, x.value as Pending));
     void navigator.storage?.persist?.().catch(() => undefined);
+    notePlace();
+    emptyTrash(places);
   } catch {
     db.persistent = false;
   }
@@ -327,6 +475,7 @@ const setKv = (id: string, value: unknown) =>
 export function setGroup(group: Group) {
   db.group = group;
   setKv('group', group);
+  notePlace();
 }
 export function setDevice(patch: Partial<Device>) {
   db.device = { ...db.device, ...patch };
@@ -348,6 +497,7 @@ export function enterGroup(group: Group) {
     store('kv').put({ id: 'group', value: group });
     pending.forEach((value, id) => store('kv').put({ id, value }));
   });
+  notePlace();
   changed();
 }
 /** Verlässt die Gruppe. Die Daten bleiben auf dem Gerät. */
@@ -355,6 +505,7 @@ export function leaveGroup() {
   settle([...pending.keys()]);
   db.group = undefined;
   setKv('group', undefined);
+  notePlace();
   changed();
 }
 
@@ -540,13 +691,21 @@ export const resultsFor = (t: Tournament): Lookup => {
   };
 };
 
+/** Name einer Gruppe auf diesem Gerät, ohne Angabe der offenen */
+export const nameOf = (p = db.places.find((x) => x.id === db.place)) => (p?.tag ? `[${p.tag}] ` : '') + (p?.name ?? '') || (p?.code ? 'Online-Gruppe' : 'Bisherige Gruppe');
+/** Enthält nur die offene Gruppe */
 export const backup = () =>
-  JSON.stringify({ app: 'triple1gang', v: 1, matches: db.matches, profiles: db.profiles, tours: db.tours, plans: db.plans, trainings: db.trainings, settings: db.settings });
+  JSON.stringify({ app: 'triple1gang', v: 1, from: db.places.length ? nameOf() : undefined, matches: db.matches, profiles: db.profiles, tours: db.tours, plans: db.plans, trainings: db.trainings, settings: db.settings });
 
-/** Führt eine Sicherung mit den vorhandenen Daten zusammen. Wirft bei unbrauchbarem Inhalt. */
-export function restore(text: string): number {
-  const d = JSON.parse(text) as Partial<Data> & { app?: string };
+type Backup = Partial<Data> & Pick<Data, 'matches' | 'profiles' | 'tours'> & { from?: string };
+/** Wirft bei unbrauchbarem Inhalt. */
+export function readBackup(text: string): Backup {
+  const d = JSON.parse(text) as Backup & { app?: string };
   if (d.app !== 'triple1gang' || !Array.isArray(d.matches) || !Array.isArray(d.profiles) || !Array.isArray(d.tours)) throw new Error('format');
+  return d;
+}
+/** Führt eine Sicherung mit den Daten der offenen Gruppe zusammen. Wirft bei unbrauchbarem Inhalt. */
+export function restore(d: Backup): number {
   // erst alles durchrechnen, damit eine kaputte Datei nichts überschreibt
   d.matches.forEach((m) => replay(m));
   change([

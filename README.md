@@ -22,6 +22,7 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 - `src/ui/`: Oberfläche (Preact).
 - `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung. Das Testspiel (`db.test`) liegt bewusst neben den Matches, damit es nirgends mitzählt.
 - `src/sync.ts`: Abgleich der Online-Gruppe.
+- `src/ui/Places.tsx`: mehrere Gruppen auf einem Gerät, siehe unten.
 - `tests/`: Regeltests und Abgleichtests.
 
 Klassen und Special Darts für DartPG stehen in `src/engine/dartpg-data.ts`.
@@ -46,8 +47,20 @@ Abgleich und Regeln gegen den Emulator testen (braucht Java 21 oder neuer):
 
 ```
 npx firebase-tools@14 emulators:start --only firestore,auth --project demo-darts
-VITE_FIREBASE_EMULATOR=127.0.0.1 npx vitest run tests/sync.test.ts
+VITE_FIREBASE_EMULATOR=127.0.0.1 npx vitest run tests/sync.test.ts tests/places.test.ts
 ```
+
+## Mehrere Gruppen auf einem Gerät
+
+Ein Gerät kann beliebig viele Gruppen haben, online oder nur lokal, und ohne Code zwischen ihnen wechseln. Profile, Matches, Turniere, Trainings, Admin-Mode und Gerätekennung sind je Gruppe getrennt.
+
+- Jede Gruppe hat eine eigene IndexedDB: die erste `triple1gang` (so wie vor der Funktion, darum braucht es keine Umwandlung), weitere `triple1gang-<Kennung>`. Welche es gibt und welche offen ist, steht als `places` in der ersten.
+- Geladen und abgeglichen wird nur die offene Gruppe. Beim Wechsel lädt die Seite neu (`restart`), damit nichts von der alten im Speicher bleibt. Was noch nicht hochgeladen ist, wartet in seiner Gruppe.
+- Einstellungen gelten fürs Gerät und ziehen beim Wechsel mit um, außer den Teilen, die Spieler nennen (`moveSettings`).
+- Wer einer Gruppe beitritt und schon Daten hat, wird gefragt, ob sie getrennt bleiben oder mitkommen.
+- „Vom Gerät löschen“ trägt die Gruppe in `trash` ein, der nächste Start entfernt ihre Datenbank. Online ändert das nichts.
+- Eine Sicherung enthält nur die offene Gruppe.
+- Neue Datenbank-Versionen müssen für jede Gruppe gelten, `openPlace` öffnet sie alle.
 
 ## Alte Geräte
 
