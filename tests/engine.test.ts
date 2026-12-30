@@ -716,6 +716,9 @@ describe('Größe der Spielerfelder', () => {
       expect(fit(350, 290, n, 3, lines, 'two').cols).toBe(Math.min(n, 2));
     }
   });
+  it('behält Average und Darts bei wenigen Spielern auf dem Tablet', () => {
+    for (const [w, h] of [[650, 720], [784, 470], [790, 560], [1180, 900]]) for (const n of [1, 2]) expect(fit(w, h, n, 3, [1.15, 1.15]).lines).toBe(2);
+  });
   it('lässt Zeilen weg, bevor die Schrift zu klein wird', () => {
     expect(fit(650, 720, 2, 3, [1.9, 1.15, 1.15]).lines).toBe(3);
     const f = fit(510, 540, 8, 3, [1.9, 1.15, 1.15], 'list');
