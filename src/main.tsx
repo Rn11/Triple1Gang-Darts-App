@@ -6,16 +6,19 @@ import '@fontsource/barlow-condensed/latin-700.css';
 import './style.css';
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { ChartColumn, ChevronRight, History, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
-import { installed, ios, setupNative } from './native';
+import { ChartColumn, ChevronRight, Dumbbell, FlaskConical, History, Play, Save, Settings, Trophy, Users } from 'lucide-preact';
+import { device, installed, ios, setupNative } from './native';
 import { quality } from './perf';
-import { gang, load, postpone, useDb } from './store';
+import { DEMO, startDemo } from './demo';
+import { TEST, activeProfiles, db, gang, isAdmin, load, postpone, useDb } from './store';
 import { startSync } from './sync';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
 import { Effects } from './ui/effects';
 import { groupName } from './ui/Group';
 import { Game, standing } from './ui/Game';
+import { Drill, Trainings } from './ui/Training';
+import { Preview } from './ui/Preview';
 import { Matches } from './ui/Matches';
 import { Options } from './ui/Options';
 import { Player } from './ui/Player';
@@ -31,12 +34,13 @@ import { NewTournament, TournamentPage, Tournaments } from './ui/Tournaments';
 function Home() {
   const { matches, persistent, group } = useDb();
   const open = openMatches(matches);
+  const wishes = group && isAdmin() ? activeProfiles().filter((p) => p.wish).length : 0;
   return (
     <div class="home">
       <div class="art" aria-hidden="true"><Board /></div>
       <div class="menu">
         <h1>TRIPLE {gang()} GANG<span>Darts App</span></h1>
-        {group?.name && <p class="hint">{groupName(group)}</p>}
+        {group && (group.name || isAdmin()) && <p class="hint">{[groupName(group), isAdmin() && 'Admin-Mode an'].filter(Boolean).join(', ')}</p>}
         {!persistent && <p class="error" role="alert">Dieses Gerät erlaubt gerade kein Speichern. Matches gehen beim Schließen verloren.</p>}
         {ios && !installed && (
           <details class="install" open={!matches.length}>
@@ -53,9 +57,11 @@ function Home() {
           {open[0] && <button class="primary resume" onClick={() => go('game-' + open[0].id)}><span>Weiterspielen<small>{standing(open[0])}</small></span><ChevronRight /></button>}
           <button class={open[0] ? '' : 'primary'} onClick={() => go('play')}><Play />{open[0] ? 'Neues Spiel' : 'Spielen'}</button>
           {open.length > 1 && <button onClick={() => go('saved')}><Save />Gespeicherte Spiele ({open.length})</button>}
+          {db.test && !db.test.done && <button onClick={() => go('game-' + TEST)}><FlaskConical />Testspiel fortsetzen</button>}
+          <button onClick={() => go('training')}><Dumbbell />Training</button>
           <button onClick={() => go('tours')}><Trophy />Turniere</button>
           <button onClick={() => go('matches')}><History />Matches</button>
-          <button onClick={() => go('profiles')}><Users />Spielerprofile</button>
+          <button onClick={() => go('profiles')}><Users />{wishes ? <span>Spielerprofile<small>{wishes === 1 ? 'Ein Löschantrag wartet' : `${wishes} Löschanträge warten`}</small></span> : 'Spielerprofile'}</button>
           <button onClick={() => go('stats')}><ChartColumn />Statistiken</button>
           <button onClick={() => go('options')}><Settings />Optionen</button>
         </nav>
@@ -83,6 +89,7 @@ function App() {
     play: () => <Setup />, game: () => <Game key={id} id={id} />, profiles: () => <Profiles />, stats: () => <Statistics player={id} />,
     player: () => <Player id={id} />, saved: () => <Saved />, compare: () => <Compare />, matches: () => <Matches />, records: () => <RecordBook />,
     options: () => <Options />, tours: () => <Tournaments />, newtour: () => <NewTournament />, tour: () => <TournamentPage id={id} />, plan: () => <Planner id={id} />,
+    training: () => <Trainings key={id} player={id} />, drill: () => <Drill key={id} id={id} />, preview: () => <Preview />, [DEMO]: () => <Game id={DEMO} />,
   }[page];
   return <>{view ? view() : <Home />}<Effects /></>;
 }
@@ -95,7 +102,10 @@ function App() {
   if (t.scrollHeight !== 1) document.documentElement.classList.add('nogap');
   t.remove();
 }
-setupNative(back);
 addEventListener('pointerdown', postpone, true);
-void load().then(startSync);
+// In der Layout-Vorschau läuft die App in einem Rahmen mit Beispieldaten und fasst nichts Gespeichertes an
+if (!startDemo()) {
+  setupNative(back);
+  void load().then(() => startSync(device()));
+}
 render(<App />, document.getElementById('app')!);

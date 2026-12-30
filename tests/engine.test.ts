@@ -8,6 +8,7 @@ import { fromRow, pack, toRow } from '../src/engine/pack';
 import { blankCheck, callRest, detect, detectInLeg, detectTurn, finishTier, laySingle, misdialed, street, thrown111, wrongField } from '../src/engine/specials';
 import { crossed, landmarks, newRecords } from '../src/engine/records';
 import { computeStats, form, loadStats, matchesFilter, prepareStats, saveStats, targetOf } from '../src/engine/stats';
+import { addDart, fieldsFor, newTraining, progress, trainingResult, trainingValue, undoDart, type Training } from '../src/engine/training';
 import { buildTournament, type Lookup, type Tournament } from '../src/engine/tournament';
 import { DEFAULT_CONFIG, type Action, type Config, type Hero, type Match } from '../src/engine/types';
 
@@ -699,12 +700,62 @@ describe('Wünsche nach Version 0.11.0', () => {
 describe('Größe der Spielerfelder', () => {
   it('passt immer in die Fläche', () => {
     for (const [w, h] of [[650, 720], [510, 540], [784, 470], [340, 190], [350, 290]]) for (let n = 1; n <= 16; n++) {
-      const f = fit(w, h, n, 3, 2);
+      const f = fit(w, h, n, 3, [1.15, 1.15]);
       const rows = Math.ceil(n / f.cols);
-      if (f.rest === 44) continue; // scrollt
+      if (f.min) continue; // scrollt
       expect(f.rest * 0.8 * rows).toBeLessThan(h);
       expect(f.rest * 1.4 * f.cols).toBeLessThan(w);
     }
   });
-  it('nutzt ein Tablet mit zwei Spielern aus', () => expect(fit(650, 720, 2, 3, 2).rest).toBeGreaterThan(200));
+  it('nutzt ein Tablet mit zwei Spielern aus', () => expect(fit(650, 720, 2, 3, [1.15, 1.15]).rest).toBeGreaterThan(200));
+  it('hält die gewählte Anordnung ein', () => {
+    const lines = [1.9, 1.15, 1.15];
+    expect(fit(650, 720, 9, 3, lines, 'grid').cols).toBe(3);
+    for (let n = 1; n <= 16; n++) {
+      expect(fit(650, 720, n, 3, lines, 'list').cols).toBe(1);
+      expect(fit(350, 290, n, 3, lines, 'two').cols).toBe(Math.min(n, 2));
+    }
+  });
+  it('lässt Zeilen weg, bevor die Schrift zu klein wird', () => {
+    expect(fit(650, 720, 2, 3, [1.9, 1.15, 1.15]).lines).toBe(3);
+    const f = fit(510, 540, 8, 3, [1.9, 1.15, 1.15], 'list');
+    expect(f.lines).toBeLessThan(3);
+    expect(f.name).toBeGreaterThanOrEqual(15);
+  });
+});
+
+describe('Training', () => {
+  const base = { id: 't', at: 1, player: 'a', out: 'double' as const, mix: false };
+  const throwAll = (t: Training, s: string) => ds(s).reduce(addDart, t);
+  it('Scoring endet nach den gewählten Aufnahmen', () => {
+    const t = throwAll(newTraining({ ...base, kind: 'scoring', rounds: 2, fields: [] }), 'T20 T20 T20 20 1 0 5 5 5');
+    expect(progress(t).over).toBe(true);
+    const r = trainingResult(t);
+    expect([r.points, r.darts, r.best, r.over[180], r.triples, r.misses]).toEqual([201, 6, 180, 1, 3, 1]);
+    expect(trainingValue(t)).toBe(100.5);
+    expect(progress(undoDart(t))).toMatchObject({ turn: 1, over: false });
+  });
+  it('Check-outs wechseln nach dem Treffer oder drei Darts das Feld', () => {
+    let t = newTraining({ ...base, kind: 'checkout', rounds: 2, fields: ds('D16 D20') });
+    expect(t.rounds).toBe(4);
+    t = throwAll(t, '16 D16');
+    expect(progress(t)).toMatchObject({ turn: 1, darts: [], target: d('D20') });
+    t = throwAll(t, '20 0 5');
+    expect(progress(t)).toMatchObject({ turn: 2, target: d('D16') });
+    t = throwAll(t, 'D16 D20');
+    expect(progress(t).over).toBe(true);
+    const r = trainingResult(t);
+    expect(r.check).toEqual({ hit: 3, of: 7 });
+    expect(r.fields).toEqual({ D16: { hit: 2, of: 3 }, D20: { hit: 1, of: 4 } });
+    expect(r.first).toBe(2);
+  });
+  it('bietet nur Felder an, mit denen man checken darf', () => {
+    expect(fieldsFor('double')).toHaveLength(21);
+    expect(fieldsFor('master')).toHaveLength(41);
+    expect(fieldsFor('single')).toHaveLength(21);
+  });
+  it('mischt je Durchgang, jedes Feld kommt gleich oft', () => {
+    const t = newTraining({ ...base, kind: 'checkout', rounds: 3, fields: fieldsFor('double'), mix: true });
+    for (let r = 0; r < 3; r++) expect(new Set(t.targets.slice(r * 21, r * 21 + 21)).size).toBe(21);
+  });
 });

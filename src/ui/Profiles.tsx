@@ -1,8 +1,9 @@
 import { useState } from 'preact/hooks';
 import { ChartColumn, Pencil, Plus } from 'lucide-preact';
-import { activeProfiles, canMerge, db, doubles, mergeProfiles, remove, save, uid, useDb, type Profile } from '../store';
+import { activeProfiles, canMerge, db, doubles, isAdmin, mergeProfiles, ownProfile, remove, save, setDevice, uid, useDb, type Profile } from '../store';
+import { AdminAccess } from './Group';
 import { awardsOf, titleOf } from './Player';
-import { Avatar, COLORS, Face, ICONS, Page, Sheet, go } from './bits';
+import { Avatar, COLORS, Face, ICONS, Page, Sheet, go, stamp } from './bits';
 
 async function shrink(file: File): Promise<string> {
   const img = await createImageBitmap(file);
@@ -11,6 +12,33 @@ async function shrink(file: File): Promise<string> {
   const s = Math.min(img.width, img.height);
   c.getContext('2d')!.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 256, 256);
   return c.toDataURL('image/jpeg', 0.85);
+}
+
+function removeProfile(p: Profile) {
+  // In einer Gruppe kann ein anderes Gerät Matches mit diesem Profil haben, die hier noch fehlen
+  if (db.group || db.matches.some((m) => m.players.includes(p.id)) || db.tours.some((t) => t.players.includes(p.id)) || db.trainings.some((t) => t.players.includes(p.id))) save('profiles', { ...p, gone: true, wish: undefined });
+  else remove('profiles', p.id);
+}
+
+/** Neue Profile: In einer Gruppe hat jedes Gerät eins, weitere gibt es nur im Admin-Mode. */
+export function NewProfile({ onClose }: { onClose: (saved?: string) => void }) {
+  useDb();
+  // Einmal erlaubt, bleibt die Eingabe offen, auch wenn der Abgleich zwischendurch etwas ändert
+  const [free, setFree] = useState(isAdmin);
+  const own = ownProfile();
+  const others = activeProfiles();
+  if (free || isAdmin() || (!own && !others.length)) return <ProfileEditor onClose={onClose} />;
+  return (
+    <Sheet title={own ? 'Nur ein Profil pro Gerät' : 'Welches Profil gehört dir?'} onClose={() => onClose()}>
+      {own ? <p>Zu diesem Gerät gehört schon das Profil „{own.name}“. Weitere Spieler legt der Admin eurer Gruppe an.</p> : <>
+        <p>In eurer Gruppe hat jedes Gerät ein eigenes Profil. Wähle deins aus oder leg ein neues an. Danach kann das nur noch der Admin ändern.</p>
+        <div class="pick">{others.map((p) => <button key={p.id} onClick={() => { setDevice({ own: p.id }); onClose(); }}><Avatar id={p.id} /><span>{p.name}</span></button>)}</div>
+        <button class="primary" onClick={() => setFree(true)}><Plus size={20} />Keins davon, neues Profil</button>
+      </>}
+      <h3>Als Admin mehrere Spieler anlegen</h3>
+      <AdminAccess />
+    </Sheet>
+  );
 }
 
 export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: string) => void }) {
@@ -26,6 +54,8 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
     const name = p.name.trim();
     if (!name) return setErr('Bitte einen Namen eingeben.');
     if (activeProfiles().some((x) => x.id !== p.id && x.name.toLowerCase() === name.toLowerCase())) return setErr('Diesen Namen gibt es schon.');
+    // Im Admin-Mode einer Gruppe entstehen Profile für andere
+    if (!old && !ownProfile() && !(db.group && isAdmin())) setDevice({ own: p.id });
     save('profiles', { ...p, name });
     onClose(p.id);
   };
@@ -33,16 +63,15 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
   const same = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
   const del = () => {
     if (!old || same(typed) !== same(old.name)) return;
-    // In einer Gruppe kann ein anderes Gerät Matches mit diesem Profil haben, die hier noch fehlen
-    if (db.group || db.matches.some((m) => m.players.includes(old.id)) || db.tours.some((t) => t.players.includes(old.id))) save('profiles', { ...old, gone: true });
-    else remove('profiles', old.id);
+    if (isAdmin()) removeProfile(old);
+    else save('profiles', { ...old, wish: Date.now() });
     onClose();
   };
   if (old && ask) return (
-    <Sheet key="delete" title="Profil löschen?" onClose={() => setAsk(false)}>
-      <div class="namerow"><Face p={old} size={64} /><p>{old.name} verschwindet {db.group ? <b>auf allen Geräten der Gruppe</b> : 'von diesem Gerät'}, samt Statistik, Titeln und Trophäen. Gespielte Matches bleiben erhalten. Das lässt sich in der App nicht rückgängig machen.</p></div>
+    <Sheet key="delete" title={isAdmin() ? 'Profil löschen?' : 'Löschung beantragen?'} onClose={() => setAsk(false)}>
+      <div class="namerow"><Face p={old} size={64} /><p>{old.name} verschwindet {db.group ? <b>auf allen Geräten der Gruppe</b> : 'von diesem Gerät'}, samt Statistik, Titeln und Trophäen. Gespielte Matches bleiben erhalten. {isAdmin() ? 'Das lässt sich in der App nicht rückgängig machen.' : 'Vorher muss der Admin eurer Gruppe zustimmen, bis dahin ändert sich nichts.'}</p></div>
       <label class="stacked">Zum Löschen den Namen „{old.name}“ eintippen<input value={typed} autoComplete="off" autoCapitalize="none" spellcheck={false} onInput={(e) => setTyped(e.currentTarget.value)} /></label>
-      <button class="danger" disabled={same(typed) !== same(old.name)} onClick={del}>Endgültig löschen</button>
+      <button class="danger" disabled={same(typed) !== same(old.name)} onClick={del}>{isAdmin() ? 'Endgültig löschen' : 'Löschung beantragen'}</button>
       <button class="quiet" onClick={() => setAsk(false)}>Abbrechen</button>
     </Sheet>
   );
@@ -69,7 +98,10 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
           try { const photo = await shrink(f); setP((x) => ({ ...x, photo })); } catch { setErr('Dieses Bild lässt sich nicht öffnen.'); }
         }} /></label>
         <button class="primary" onClick={submit}>Speichern</button>
-        {old && <button class="quiet danger" onClick={() => { setTyped(''); setAsk(true); }}>Profil löschen</button>}
+        {old && (old.wish && !isAdmin() ? <>
+          <p class="hint">Die Löschung ist beantragt und wartet auf den Admin.</p>
+          <button class="quiet" onClick={() => { save('profiles', { ...old, wish: undefined }); onClose(); }}>Antrag zurückziehen</button>
+        </> : <button class="quiet danger" onClick={() => { setTyped(''); setAsk(true); }}>Profil löschen</button>)}
       </div>
     </Sheet>
   );
@@ -79,10 +111,23 @@ function Double({ list }: { list: Profile[] }) {
   const [sure, setSure] = useState(false);
   const { name } = list[0];
   if (!canMerge(list)) return <p class="hint">„{name}“ gibt es mehrfach. Die Profile haben gegeneinander gespielt, gib einem davon einen anderen Namen.</p>;
+  if (!isAdmin()) return <p class="hint">„{name}“ gibt es {list.length}-mal, vermutlich von verschiedenen Geräten. Der Admin kann die Profile zusammenführen.</p>;
   return (
     <div class="actions">
       <p class="hint">„{name}“ gibt es {list.length}-mal, vermutlich von verschiedenen Geräten. Zusammengeführt zählen alle Matches für ein Profil.</p>
       <button onClick={() => (sure ? mergeProfiles(list) : setSure(true))}>{sure ? 'Wirklich zusammenführen? Das lässt sich nicht trennen.' : `${name} zusammenführen`}</button>
+    </div>
+  );
+}
+
+/** Löschantrag, über den der Admin entscheidet */
+function Wish({ p }: { p: Profile }) {
+  const [sure, setSure] = useState(false);
+  return (
+    <div class="actions wish">
+      <p>„{p.name}“ soll gelöscht werden, beantragt am {stamp(p.wish!)}. Matches bleiben erhalten.</p>
+      <button class="danger" onClick={() => (sure ? removeProfile(p) : setSure(true))}>{sure ? 'Wirklich auf allen Geräten löschen?' : 'Löschen bestätigen'}</button>
+      <button onClick={() => save('profiles', { ...p, wish: undefined })}>Ablehnen, Profil behalten</button>
     </div>
   );
 }
@@ -99,15 +144,16 @@ export function Profiles() {
   return (
     <Page title="Spielerprofile" foot={<button class="primary" onClick={() => setEdit('')}><Plus size={20} />Neuer Spieler</button>}>
       {!list.length && <p class="empty">Noch keine Spieler. Lege für jeden aus der Gang ein Profil an, dann werden Statistiken mitgeschrieben.</p>}
+      {db.group && isAdmin() && list.filter((p) => p.wish).map((p) => <Wish key={p.id} p={p} />)}
       {doubles().map((d) => <Double key={d[0].id} list={d} />)}
       <ul class="rows">
         {list.map((p) => (
-          <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<small>{[titleOf(p.id), `${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small></span></button>
+          <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<small>{[p.wish && 'Löschung beantragt', titleOf(p.id), `${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small></span></button>
             <button class="icon" aria-label={`Statistik von ${p.name}`} onClick={() => go('stats-' + p.id)}><ChartColumn /></button>
             <button class="icon" aria-label={`${p.name} bearbeiten`} onClick={() => setEdit(p.id)}><Pencil /></button></li>
         ))}
       </ul>
-      {edit !== undefined && <ProfileEditor id={edit || undefined} onClose={() => setEdit(undefined)} />}
+      {edit === '' ? <NewProfile onClose={() => setEdit(undefined)} /> : edit && <ProfileEditor id={edit} onClose={() => setEdit(undefined)} />}
     </Page>
   );
 }

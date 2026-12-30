@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import { useDb } from '../store';
+import { isAdmin, useDb } from '../store';
 import { resetMatches } from '../sync';
 import { Sheet } from './bits';
 
@@ -55,8 +55,8 @@ export function ResetSection() {
   };
   return (
     <section><h2>Statistik zurücksetzen</h2>
-      <p class="hint">Löscht alle Matches {group ? 'für die ganze Gruppe, also auf allen Geräten' : 'auf diesem Gerät'}. Profile bleiben erhalten.</p>
-      <div class="actions"><button class="danger" disabled={!matches.length} onClick={() => { setErr(''); setMsg(''); setStep(0); }}>Statistik zurücksetzen</button></div>
+      <p class="hint">Löscht alle Matches {group ? 'für die ganze Gruppe, also auf allen Geräten' : 'auf diesem Gerät'}. Profile und Trainings bleiben erhalten.</p>
+      {!isAdmin() ? <p class="hint">In einer Gruppe geht das nur im Admin-Mode. Den schaltest du weiter oben bei eurer Gruppe ein.</p> : <div class="actions"><button class="danger" disabled={!matches.length} onClick={() => { setErr(''); setMsg(''); setStep(0); }}>Statistik zurücksetzen</button></div>}
       {msg ? <p role="status">{msg}</p> : !matches.length && <p class="hint">Es sind keine Matches gespeichert.</p>}
       {step !== undefined && <Sheet title={STEPS[step][0]} must={busy} onClose={() => setStep(undefined)}>
         <div class="stack" aria-live="polite">
@@ -64,7 +64,7 @@ export function ResetSection() {
           {STEPS[step][1] && <p>{STEPS[step][1]}</p>}
           {(!step || last) && <>
             <p>{count} {matches.length === 1 ? 'wird' : 'werden'} {group ? <b>auf allen Geräten der Gruppe</b> : 'auf diesem Gerät'} gelöscht, auch angefangene Spiele. Damit sind auch Rekorde, Trophäen, Titel und Turnierergebnisse weg.</p>
-            <p>Profile, Turniere und Termine bleiben. Rückgängig machen geht nur mit einer Sicherung, die du vorher erstellt hast.</p>
+            <p>Profile, Trainings, Turniere und Termine bleiben. Rückgängig machen geht nur mit einer Sicherung, die du vorher erstellt hast.</p>
           </>}
         </div>
         {err && <p class="error" role="alert">{err}</p>}

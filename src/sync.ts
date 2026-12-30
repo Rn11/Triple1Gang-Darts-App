@@ -2,10 +2,11 @@ import { version } from '../package.json';
 import { FIREBASE } from './firebase';
 import { replay } from './engine/match';
 import { isPlan } from './engine/plan';
+import { isTraining, type Training } from './engine/training';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
-  TABLES, changed, db, enterGroup, pending, receive, removeMatches, setGroup, setRefreshToken, settle, type Pending, type Profile, type Remote, type Table,
+  TABLES, changed, db, enterGroup, isAdmin, leaveGroup, pending, receive, removeMatches, setGroup, setRefreshToken, settle, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
 } from './store';
 
 // Direkt über die REST-Schnittstelle statt mit dem Firebase-SDK: Das SDK nennt keine Mindestversion für alte
@@ -113,6 +114,7 @@ function parse(doc: Doc): Remote | undefined {
     if (row.table === 'matches') replay(item as Match);
     else if (row.table === 'profiles') { if (typeof (item as Profile).name !== 'string') return undefined; }
     else if (row.table === 'tours') buildTournament(item as Tournament, () => undefined);
+    else if (row.table === 'trainings') { if (!isTraining(item as Training)) return undefined; }
     else if (!isPlan(item)) return undefined;
     return { ...row, item };
   } catch {
@@ -126,7 +128,6 @@ const infoWrite = (code: string, name: string, tag: string) => ({
   update: { name: `${ROOT}/groups/${code}/items/${INFO}`, fields: { d: { stringValue: JSON.stringify({ name, tag }) }, m: { integerValue: String(Date.now()) } } },
   updateTransforms: serverTime,
 });
-const isInfo = (doc: Doc) => doc.name.endsWith('/' + INFO);
 function readInfo(doc?: Doc): { name?: string; tag?: string } {
   try {
     const { name, tag } = JSON.parse(doc!.fields.d.stringValue) as Record<string, unknown>;
@@ -134,6 +135,66 @@ function readInfo(doc?: Doc): { name?: string; tag?: string } {
   } catch {
     return {};
   }
+}
+
+// Prüfwert der Admin-PIN. Er hält ehrliche Mitspieler ab, keine Angreifer: Wer den Code hat, kann laut Regeln weiter alles schreiben.
+const ADMIN = 'group_admin';
+type Pin = NonNullable<Group['admin']>;
+const adminWrite = (code: string, pin: Pin) => ({
+  update: { name: `${ROOT}/groups/${code}/items/${ADMIN}`, fields: { d: { stringValue: JSON.stringify(pin) }, m: { integerValue: String(Date.now()) } } },
+  updateTransforms: serverTime,
+});
+/** Leer, wenn der Eintrag in der Konsole geleert wurde (PIN vergessen) */
+function readAdmin(doc: Doc): Pin | undefined {
+  try {
+    const { salt, hash } = JSON.parse(doc.fields.d.stringValue) as Record<string, unknown>;
+    return typeof salt === 'string' && typeof hash === 'string' && salt && hash ? { salt, hash } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const DEVICE = 'devices_';
+function readDevice(doc: Doc): Peer | undefined {
+  try {
+    const { name, app, own, admin } = JSON.parse(doc.fields.d.stringValue) as Record<string, unknown>;
+    return { name: String(name ?? '').slice(0, 60), app: String(app ?? '').slice(0, 20), own: typeof own === 'string' ? own : undefined, admin: admin === true, seen: Date.parse(doc.fields.u.timestampValue) };
+  } catch {
+    return undefined; // hat die Gruppe verlassen
+  }
+}
+
+const entryOf = (doc: Doc) => doc.name.slice(doc.name.lastIndexOf('/') + 1);
+const isMeta = (doc: Doc) => entryOf(doc) === INFO || entryOf(doc) === ADMIN || entryOf(doc).startsWith(DEVICE);
+/** Was über die Gruppe selbst in den geladenen Einträgen steht */
+function readMeta(docs: Doc[]): Partial<Group> {
+  const meta: Partial<Group> = {};
+  for (const doc of docs) {
+    const entry = entryOf(doc);
+    if (entry === INFO) Object.assign(meta, readInfo(doc));
+    else if (entry === ADMIN) meta.admin = readAdmin(doc);
+    else if (entry.startsWith(DEVICE)) {
+      const { [entry.slice(DEVICE.length)]: _, ...others } = meta.devices ?? db.group!.devices ?? {};
+      const peer = readDevice(doc);
+      meta.devices = peer ? { ...others, [entry.slice(DEVICE.length)]: peer } : others;
+    }
+  }
+  return meta;
+}
+
+const deviceWrite = (code: string, d: string) => ({
+  update: { name: `${ROOT}/groups/${code}/items/${DEVICE}${db.device.id}`, fields: { d: { stringValue: d }, m: { integerValue: String(Date.now()) } } },
+  updateTransforms: serverTime,
+});
+export const REPORT = 15 * 60_000;
+let deviceName = '';
+let reported = { code: '', d: '', at: 0 };
+/** Meldet dieses Gerät für die Geräteliste, bei jedem Start und dann alle 15 Minuten. Öfter kostet zu viele Zugriffe, denn jede Meldung lesen alle anderen. */
+async function report(code: string) {
+  const d = JSON.stringify({ name: deviceName, app: version, own: db.device.own, admin: isAdmin() });
+  if (reported.code === code && reported.d === d && Date.now() - reported.at < REPORT) return;
+  await firestore(':commit', { writes: [deviceWrite(code, d)] });
+  reported = { code, d, at: Date.now() };
 }
 
 /** Gruppe, deren Name seit dem Start schon geprüft ist */
@@ -181,7 +242,7 @@ async function pull(code: string) {
     })) as { document?: Doc; readTime: string }[];
     if (!still(code)) return;
     const docs = rows.map((r) => r.document).filter((d) => !!d);
-    const rest = docs.filter((d) => !isInfo(d));
+    const rest = docs.filter((d) => !isMeta(d));
     const items = rest.map(parse);
     items.forEach((r, i) => { if (!r) missed = Math.min(missed, Date.parse(rest[i].fields.u.timestampValue)); });
     receive(items.filter((r) => !!r));
@@ -189,7 +250,7 @@ async function pull(code: string) {
     const more = docs.length === PAGE;
     // 10 s Abstand, falls gerade gleichzeitig geschrieben wird
     const safe = Date.parse(rows[rows.length - 1].readTime) - 10_000;
-    setGroup({ ...db.group!, ...readInfo(docs.find(isInfo)), app: version, missed, cursor: more ? Math.min(safe, Date.parse(last.fields.u.timestampValue)) : safe });
+    setGroup({ ...db.group!, ...readMeta(docs), app: version, missed, cursor: more ? Math.min(safe, Date.parse(last.fields.u.timestampValue)) : safe });
     if (!more) return;
     after = [{ timestampValue: last.fields.u.timestampValue }, { referenceValue: last.name }];
   }
@@ -238,6 +299,7 @@ export async function sync(): Promise<void> {
     await pull(code);
     if (still(code)) await push(code);
     if (still(code)) await healInfo(code);
+    if (still(code)) await report(code);
     if (still(code)) setGroup({ ...db.group!, at: Date.now() });
     status.problem = undefined;
   } catch (e) {
@@ -260,22 +322,92 @@ function randomCode() {
   return code;
 }
 
-const enter = (code: string, info = {}) => {
+const enter = (code: string, info: Partial<Group> = {}) => {
   status.problem = undefined;
   enterGroup({ code, cursor: 0, app: version, missed: Infinity, ...info });
   void sync();
 };
 
 /** Gibt eine Fehlermeldung zurück oder nichts, wenn es geklappt hat. */
-export async function createGroup(name = '', tag = ''): Promise<string | undefined> {
+export async function createGroup(name = '', tag = '', pin = ''): Promise<string | undefined> {
+  if (pin && !goodPin(pin)) return PIN_RULE;
   const code = randomCode();
+  const admin = pin ? await seal(pin) : undefined;
   try {
-    await firestore(':commit', { writes: [{ update: { name: `${ROOT}/groups/${code}`, fields: {} }, updateTransforms: serverTime, currentDocument: { exists: false } }, infoWrite(code, name, tag)] });
+    await firestore(':commit', { writes: [{ update: { name: `${ROOT}/groups/${code}`, fields: {} }, updateTransforms: serverTime, currentDocument: { exists: false } }, infoWrite(code, name, tag), ...(admin ? [adminWrite(code, admin)] : [])] });
   } catch (e) {
     return e instanceof HttpError ? explain(e) : 'Keine Verbindung. Zum Erstellen braucht das Gerät einmal Internet.';
   }
-  enter(code, { name, tag });
+  enter(code, { name, tag, admin, unlocked: admin?.hash });
   return undefined;
+}
+
+export const PIN_RULE = 'Die Admin-PIN braucht 4 bis 12 Ziffern.';
+const goodPin = (pin: string) => /^\d{4,12}$/.test(pin);
+const hex = (b: ArrayBuffer | Uint8Array) => [...new Uint8Array(b)].map((n) => n.toString(16).padStart(2, '0')).join('');
+async function seal(pin: string, salt = hex(crypto.getRandomValues(new Uint8Array(16)))): Promise<Pin> {
+  const bytes = (s: string) => new Uint8Array([...s].map((c) => c.charCodeAt(0)));
+  const key = await crypto.subtle.importKey('raw', bytes(pin), 'PBKDF2', false, ['deriveBits']);
+  return { salt, hash: hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(salt), iterations: 50_000 }, key, 256)) };
+}
+
+/** Schaltet den Admin-Mode auf diesem Gerät ein. Geht auch ohne Internet. */
+export async function unlockAdmin(pin: string): Promise<string | undefined> {
+  const { code, admin } = db.group!;
+  if (!admin) return 'Diese Gruppe hat noch keinen Admin.';
+  const { hash } = await seal(pin, admin.salt);
+  if (hash !== admin.hash) return 'Diese PIN stimmt nicht.';
+  if (still(code)) setGroup({ ...db.group!, unlocked: hash });
+  changed();
+  void sync();
+  return undefined;
+}
+export function lockAdmin() {
+  setGroup({ ...db.group!, unlocked: undefined });
+  changed();
+  void sync();
+}
+
+/** Legt die erste Admin-PIN fest (dann wird dieses Gerät Admin) oder ändert sie im Admin-Mode. Sind zwei gleichzeitig dran, gewinnt der erste. */
+export async function setPin(pin: string): Promise<string | undefined> {
+  if (!goodPin(pin)) return PIN_RULE;
+  const { code, unlocked } = db.group!;
+  const taken = 'Die Gruppe hat inzwischen einen Admin oder eine neue PIN. Bitte die aktuelle Admin-PIN eingeben.';
+  try {
+    const next = await seal(pin);
+    let old: (Doc & { updateTime: string }) | undefined;
+    try {
+      old = (await firestore(`/groups/${code}/items/${ADMIN}`)) as Doc & { updateTime: string };
+    } catch (e) {
+      if (!(e instanceof HttpError) || e.status !== 404) throw e;
+    }
+    if (!still(code)) return undefined;
+    const now = old && readAdmin(old);
+    if (now && now.hash !== unlocked) {
+      setGroup({ ...db.group!, admin: now });
+      changed();
+      return taken;
+    }
+    await firestore(':commit', { writes: [{ ...adminWrite(code, next), currentDocument: old ? { updateTime: old.updateTime } : { exists: false } }] });
+    if (still(code)) setGroup({ ...db.group!, admin: next, unlocked: next.hash });
+  } catch (e) {
+    if (e instanceof HttpError && (e.status === 409 || e.status === 400)) {
+      void sync(); // holt die PIN des schnelleren Geräts
+      return taken;
+    }
+    return e instanceof HttpError ? explain(e) : 'Keine Verbindung. Zum Festlegen der PIN braucht das Gerät Internet.';
+  }
+  changed();
+  void sync();
+  return undefined;
+}
+
+/** Verlässt die Gruppe und nimmt das Gerät aus der Liste, wenn es gerade Internet hat. */
+export function quitGroup() {
+  const { code } = db.group!;
+  leaveGroup();
+  reported.code = '';
+  firestore(':commit', { writes: [deviceWrite(code, '')] }).catch(() => undefined);
 }
 
 export async function renameGroup(name: string, tag: string): Promise<string | undefined> {
@@ -312,11 +444,14 @@ export async function joinGroup(input: string): Promise<string | undefined> {
  */
 export async function resetMatches(): Promise<string | undefined> {
   const code = db.group?.code;
+  const denied = 'Es wurde nichts gelöscht. In einer Gruppe geht das nur im Admin-Mode.';
+  if (!isAdmin()) return denied;
   if (code) {
     while (status.busy) await new Promise((ok) => setTimeout(ok, 100));
     await sync();
     if (!still(code)) return 'Die Gruppe hat sich gerade geändert. Es wurde nichts gelöscht.';
     if (status.problem) return `Es wurde nichts gelöscht, weil der Abgleich mit der Gruppe nicht geklappt hat. ${status.problem}`;
+    if (!isAdmin()) return denied; // PIN wurde inzwischen geändert
   }
   removeMatches();
   if (code) void sync();
@@ -324,7 +459,8 @@ export async function resetMatches(): Promise<string | undefined> {
 }
 
 /** Abgleich beim Start, jede Minute, bei neuer Verbindung und kurz nach eigenen Änderungen. */
-export function startSync() {
+export function startSync(name: string) {
+  deviceName = name;
   if (!online) return;
   const visible = () => document.visibilityState === 'visible';
   void sync();
