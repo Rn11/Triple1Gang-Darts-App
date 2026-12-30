@@ -154,8 +154,8 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       if (leg.winner === p) s.legs.hit++;
     }
     // Ab dem zweiten Leg steht das Ergebnis auch in älteren Matches fest: Dort ist es die Wurfreihenfolge
-    const bull = leg.clean.bull ?? (li && m.cfg.legOrder === 'bull' ? leg.clean.order : []);
-    const place = bull.length > 1 ? bull.indexOf(p) + 1 : 0;
+    const { bull, bulls = bull ? [bull] : li && m.cfg.legOrder === 'bull' ? [leg.clean.order] : [] } = leg.clean;
+    const place = (bulls.find((b) => b.length > 1 && b.includes(p)) ?? []).indexOf(p) + 1;
     if (place) {
       s.bull.of++;
       s.bull.places += place;

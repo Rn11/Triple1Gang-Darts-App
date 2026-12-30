@@ -307,11 +307,11 @@ export function drawNumbers(players: string[], rnd = Math.random): Record<string
   return Object.fromEntries(players.map((p) => [p, pool.splice(Math.floor(rnd() * pool.length), 1)[0]]));
 }
 
-/** `bull` = Ergebnis des Ausbullens, falls ausgebullt wurde */
-export const newLeg = (cfg: Config, order: string[], bull?: string[]): Leg => ({
+/** `bulls` = Ergebnisse des Ausbullens, falls ausgebullt wurde */
+export const newLeg = (cfg: Config, order: string[], bulls?: string[][]): Leg => ({
   order,
   turns: [],
-  ...(bull ? { bull } : {}),
+  ...(bulls?.length ? { bulls } : {}),
   ...(cfg.mode === 'killer' ? { numbers: drawNumbers(order) } : {}),
 });
 
@@ -322,18 +322,25 @@ export function orderByScore(cfg: Config, order: string[], leg: Pick<LegView, 's
   return [...order].sort((a, b) => key(a) - key(b) || order.indexOf(a) - order.indexOf(b));
 }
 
-/** Wer sich nach dem Leg den schlechtesten Rest teilt. Nur wo es einen Rest gibt: Bei Killer haben alle Verlierer 0 Leben. */
-function sharedWorst(cfg: Config, sorted: string[], leg: Pick<LegView, 'score' | 'winner'>): string[] {
+/** Alle, die sich nach dem Leg einen Rest teilen, je Rest eine Gruppe. Nur wo es einen Rest gibt: Bei Killer haben alle Verlierer 0 Leben. */
+export function sameRest(cfg: Config, sorted: string[], leg: Pick<LegView, 'score' | 'winner'>): string[][] {
   if (cfg.mode !== 'x01' && cfg.mode !== 'dartpg') return [];
-  const same = sorted.filter((p) => p !== leg.winner && leg.score[p] === leg.score[sorted[0]]);
-  return same.length > 1 ? same : [];
+  const groups = new Map<number, string[]>();
+  for (const p of sorted) if (p !== leg.winner) groups.set(leg.score[p], [...(groups.get(leg.score[p]) ?? []), p]);
+  return [...groups.values()].filter((g) => g.length > 1);
 }
 
-/** Wer vor dem nächsten Leg ausbullt: alle, oder bei „schlechtester Stand“ nur wer sich den schlechtesten Rest teilt. */
-export function bullFor(m: Match, v: MatchView): string[] {
+/** Trägt das Ergebnis eines Ausbullens ein: Nur wer ausgebullt hat, tauscht untereinander die Plätze, alle anderen bleiben stehen. */
+export function applyBull(order: string[], result: string[]): string[] {
+  let i = 0;
+  return order.map((p) => (result.includes(p) ? result[i++] : p));
+}
+
+/** Wer vor dem nächsten Leg ausbullt: alle, oder bei „schlechtester Stand“ jede Gruppe mit gleichem Rest. */
+export function bullFor(m: Match, v: MatchView): string[][] {
   const { order } = m.legs[m.legs.length - 1];
-  if (m.cfg.legOrder === 'bull') return order;
-  return m.cfg.legOrder === 'rest' ? sharedWorst(m.cfg, nextOrder(m, v), v.leg) : [];
+  if (m.cfg.legOrder === 'bull') return order.length > 1 ? [order] : [];
+  return m.cfg.legOrder === 'rest' ? sameRest(m.cfg, nextOrder(m, v), v.leg) : [];
 }
 
 /** Reihenfolge des nächsten Legs, ohne Ausbullen. */
@@ -347,17 +354,17 @@ export function nextOrder(m: Match, v: MatchView): string[] {
   return [...base.slice(shift), ...base.slice(0, shift)];
 }
 
-/** Reihenfolge fürs erste Leg. `bull` = Spieler, die um den Anfang ausbullen müssen. */
+/** Reihenfolge fürs erste Leg. `bull` = Gruppen, die um ihre Plätze ausbullen müssen, siehe applyBull. */
 export function firstOrder(
   players: string[],
   how: 'list' | 'random' | 'bull' | 'last',
   newcomersFirst: boolean,
   last: Match | undefined,
   rnd = Math.random,
-): { order: string[]; bull: string[] } {
-  if (how === 'bull') return { order: players, bull: players };
+): { order: string[]; bull: string[][] } {
+  if (how === 'bull') return { order: players, bull: players.length > 1 ? [players] : [] };
   let order = [...players];
-  let tied: string[] = [];
+  let tied: string[][] = [];
   if (how === 'random')
     for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));
@@ -367,13 +374,12 @@ export function firstOrder(
     const { leg } = replay(last);
     const prev = orderByScore(last.cfg, last.legs[last.legs.length - 1].order, leg).filter((p) => players.includes(p));
     order = [...order.filter((p) => !prev.includes(p)), ...prev];
-    // Neue stehen vor den bisherigen, dann ist der Anfang schon entschieden
-    if (prev.length === order.length && prev.length) tied = sharedWorst(last.cfg, prev, leg);
+    tied = sameRest(last.cfg, prev, leg);
   }
   if (!newcomersFirst || !last) return { order, bull: tied };
   const fresh = order.filter((p) => !last.players.includes(p));
   if (!fresh.length || fresh.length === order.length) return { order, bull: tied };
-  return { order: [...fresh, ...order.filter((p) => !fresh.includes(p))], bull: fresh.length > 1 ? fresh : [] };
+  return { order: [...fresh, ...order.filter((p) => !fresh.includes(p))], bull: fresh.length > 1 ? [fresh, ...tied] : tied };
 }
 
 /** Beide Löcher der 8 bei 16 Rest: Der zweite Treffer darf als Check bestätigt werden. */

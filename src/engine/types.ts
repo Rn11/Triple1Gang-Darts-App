@@ -91,7 +91,9 @@ export interface Leg {
   turns: Turn[];
   /** Killer: zugeloste Zahlen */
   numbers?: Record<string, number>;
-  /** Ergebnis des Ausbullens vor diesem Leg, der nächste am Bull zuerst */
+  /** Ergebnisse des Ausbullens vor diesem Leg, je Gruppe der nächste am Bull zuerst */
+  bulls?: string[][];
+  /** Dasselbe in Matches bis 0.11.0, dort gab es höchstens eine Gruppe */
   bull?: string[];
 }
 
