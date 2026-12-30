@@ -25,7 +25,7 @@ export function fit(w: number, h: number, n: number, digits: number, lines: numb
   // Wer die Aufnahme im Spielerfeld zeigt, will dort alles sehen: Dann zählen Zeilen mehr als große Zahlen
   // und kleine Schrift kostet ebenfalls.
   const full = lines.length > 2;
-  const keep = full ? 0.6 : 0.8;
+  const keep = 0.6; // eine eingeschaltete Zeile entfällt nur, wenn die Zahl sonst sehr viel kleiner würde
   let best: Fit | undefined;
   let score = 0;
   for (let cols = fixed || 1; cols <= (fixed || Math.min(n, 4)); cols++) {
