@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { activeProfiles, db, isAdmin, nameOf, ownProfile, pending, setDevice, useDb, type Group } from '../store';
-import { REPORT, createGroup, joinApart, joinGroup, lockAdmin, quitGroup, renameGroup, setPin, showCode, status, sync, unlockAdmin } from '../sync';
+import { REPORT, assignDevice, createGroup, joinApart, joinGroup, lockAdmin, quitGroup, renameGroup, setPin, showCode, status, sync, unlockAdmin } from '../sync';
 import { Sheet, stamp } from './bits';
 import { restart } from './Places';
 
@@ -42,23 +42,42 @@ export function AdminAccess({ change, onDone }: { change?: boolean; onDone?: () 
   );
 }
 
+/** Ältere Versionen übernehmen keine Zuordnung */
+const canAssign = (app: string) => { const [a, b] = app.split('.').map(Number); return a > 0 || b >= 14; };
 const DAY = 24 * 60 * 60_000;
 function Devices({ group }: { group: Group }) {
   // Serverzeit des letzten Abgleichs, die Uhr alter Geräte geht oft falsch
   const now = group.cursor;
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const assign = async (id: string, own?: string) => {
+    setErr('');
+    setBusy(id);
+    setErr((await assignDevice(id, own)) ?? '');
+    setBusy('');
+  };
   const list = Object.entries(group.devices ?? {}).filter(([, d]) => now - d.seen < 90 * DAY).sort((a, b) => b[1].seen - a[1].seen);
   return (
     <>
       <h3>Geräte der Gruppe ({list.length})</h3>
       <ul class="rows devices">
         {list.map(([id, d]) => {
-          const p = activeProfiles().find((x) => x.id === d.own);
+          const given = group.given?.[id];
+          const waits = !!given && given.at > d.seen && given.own !== d.own;
+          const p = activeProfiles().find((x) => x.id === (waits ? given.own : d.own));
+          const self = id === db.device.id;
           const live = now - d.seen < REPORT + 5 * 60_000;
-          return <li key={id}><i class={live ? 'dot live' : 'dot'} /><span>{p ? p.name : 'Ohne eigenes Profil'}{id === db.device.id ? ' (dieses Gerät)' : ''}
-            <small>{[d.name, `App ${d.app}`, d.admin && 'Admin-Mode an'].filter(Boolean).join(', ')}</small><small>{live ? 'Gerade verbunden' : `Zuletzt verbunden: ${stamp(d.seen)}`}</small></span></li>;
+          return <li key={id}><i class={live ? 'dot live' : 'dot'} /><span>{p ? p.name : 'Ohne eigenes Profil'}{self ? ' (dieses Gerät)' : ''}
+            <small>{[d.name, `App ${d.app}`, d.admin && 'Admin-Mode an'].filter(Boolean).join(', ')}</small><small>{live ? 'Gerade verbunden' : `Zuletzt verbunden: ${stamp(d.seen)}`}</small>
+            {waits && <small class="waits">Zuordnung wartet, bis das Gerät sich verbindet</small>}</span>
+            {self ? null : canAssign(d.app) ? <select aria-label={`Profil für ${d.name}`} disabled={!!busy} value={p?.id ?? ''} onChange={(e) => void assign(id, e.currentTarget.value || undefined)}>
+              <option value="">niemandem allein</option>
+              {activeProfiles().map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </select> : <small>Zuordnen geht ab App 0.14.0</small>}</li>;
         })}
       </ul>
-      <p class="hint">Ältere App-Versionen als 0.12.0 tauchen hier nicht auf. Nach 90 Tagen ohne Verbindung verschwindet ein Gerät aus der Liste.</p>
+      {err && <p class="error" role="alert">{err}</p>}
+      <p class="hint">Wähle rechts, welches Profil zu welchem Gerät gehört. Das Gerät übernimmt es beim nächsten Abgleich. Gespielt wird überall weiter mit allen Profilen, nur neue legt ein zugeordnetes Gerät keine mehr an. Ältere App-Versionen als 0.12.0 tauchen hier nicht auf. Nach 90 Tagen ohne Verbindung verschwindet ein Gerät aus der Liste.</p>
     </>
   );
 }
@@ -70,7 +89,7 @@ function AdminSection({ group }: { group: Group }) {
   return (
     <>
       <h3>Admin-Mode{on ? ' ist an' : ''}</h3>
-      <p class="hint">Nur im Admin-Mode lassen sich beliebig viele Spieler anlegen, Profile löschen oder zusammenführen und die Statistik zurücksetzen. {on ? 'Er bleibt auf diesem Gerät an, bis du ihn ausschaltest. An einem gemeinsamen Gerät danach besser ausschalten.' : ''}</p>
+      <p class="hint">Nur im Admin-Mode lassen sich beliebig viele Spieler anlegen, Profile löschen, zusammenführen oder Geräten zuordnen, ältere Matches ausschließen und die Statistik zurücksetzen. {on ? 'Er bleibt auf diesem Gerät an, bis du ihn ausschaltest. An einem gemeinsamen Gerät danach besser ausschalten.' : ''}</p>
       {!on ? <AdminAccess /> : <>
         {change && <AdminAccess change onDone={() => setChange(false)} />}
         <div class="actions">

@@ -102,6 +102,14 @@ export interface Group {
   unlocked?: string;
   /** Geräte der Gruppe nach ihrer Kennung */
   devices?: Record<string, Peer>;
+  /** Vom Admin zugeordnete Profile nach Gerätekennung */
+  given?: Record<string, Given>;
+}
+export interface Given {
+  /** Fehlt, wenn das Gerät niemandem allein gehört */
+  own?: string;
+  /** Serverzeitpunkt */
+  at: number;
 }
 export interface Peer {
   /** z. B. „Android 11, WebView 95“ */
@@ -118,6 +126,8 @@ export interface Device {
   id: string;
   /** Eigenes Profil. Ohne Admin-Mode gibt es in einer Gruppe nur eins pro Gerät. */
   own?: string;
+  /** `at` der letzten übernommenen Zuordnung des Admins */
+  given?: number;
 }
 /** Noch nicht hochgeladene Änderung, `gone` = gelöscht */
 export interface Pending {

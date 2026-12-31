@@ -6,7 +6,7 @@ import { isTraining, type Training } from './engine/training';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
-  TABLES, addPlace, changed, db, enterGroup, isAdmin, leaveGroup, pending, receive, removeMatches, setGroup, setRefreshToken, setSince, settle, switchPlace, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
+  TABLES, addPlace, changed, db, enterGroup, isAdmin, leaveGroup, pending, receive, removeMatches, setDevice, setGroup, setRefreshToken, setSince, settle, switchPlace, type Given, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
 } from './store';
 
 // Direkt über die REST-Schnittstelle statt mit dem Firebase-SDK: Das SDK nennt keine Mindestversion für alte
@@ -122,12 +122,23 @@ function parse(doc: Doc): Remote | undefined {
   }
 }
 
-// Name und Kürzel liegen als eigener Eintrag bei den Daten: So kommen sie mit dem normalen Abgleich und kosten keine zusätzliche Abfrage.
-const INFO = 'group_info';
-const infoWrite = (code: string, { name = '', tag = '', since }: Pick<Group, 'name' | 'tag' | 'since'>) => ({
-  update: { name: `${ROOT}/groups/${code}/items/${INFO}`, fields: { d: { stringValue: JSON.stringify({ name, tag, since }) }, m: { integerValue: String(Date.now()) } } },
+const itemWrite = (code: string, entry: string, d: string, mod = Date.now()) => ({
+  update: { name: `${ROOT}/groups/${code}/items/${entry}`, fields: { d: { stringValue: d }, m: { integerValue: String(mod) } } },
   updateTransforms: serverTime,
 });
+/** Ein einzelner Eintrag, `undefined` wenn es ihn nicht gibt. Kostet einen Lesezugriff. */
+async function readItem(code: string, entry: string): Promise<(Doc & { updateTime: string }) | undefined> {
+  try {
+    return (await firestore(`/groups/${code}/items/${entry}`)) as Doc & { updateTime: string };
+  } catch (e) {
+    if (!(e instanceof HttpError) || e.status !== 404) throw e;
+    return undefined;
+  }
+}
+
+// Name und Kürzel liegen als eigener Eintrag bei den Daten: So kommen sie mit dem normalen Abgleich und kosten keine zusätzliche Abfrage.
+const INFO = 'group_info';
+const infoWrite = (code: string, { name = '', tag = '', since }: Pick<Group, 'name' | 'tag' | 'since'>) => itemWrite(code, INFO, JSON.stringify({ name, tag, since }));
 function readInfo(doc?: Doc): Pick<Group, 'name' | 'tag' | 'since'> {
   try {
     const { name, tag, since } = JSON.parse(doc!.fields.d.stringValue) as Record<string, unknown>;
@@ -140,10 +151,7 @@ function readInfo(doc?: Doc): Pick<Group, 'name' | 'tag' | 'since'> {
 // Prüfwert der Admin-PIN. Er hält ehrliche Mitspieler ab, keine Angreifer: Wer den Code hat, kann laut Regeln weiter alles schreiben.
 const ADMIN = 'group_admin';
 type Pin = NonNullable<Group['admin']>;
-const adminWrite = (code: string, pin: Pin) => ({
-  update: { name: `${ROOT}/groups/${code}/items/${ADMIN}`, fields: { d: { stringValue: JSON.stringify(pin) }, m: { integerValue: String(Date.now()) } } },
-  updateTransforms: serverTime,
-});
+const adminWrite = (code: string, pin: Pin) => itemWrite(code, ADMIN, JSON.stringify(pin));
 /** Leer, wenn der Eintrag in der Konsole geleert wurde (PIN vergessen) */
 function readAdmin(doc: Doc): Pin | undefined {
   try {
@@ -155,6 +163,33 @@ function readAdmin(doc: Doc): Pin | undefined {
 }
 
 const DEVICE = 'devices_';
+/**
+ * Zuordnung des Admins, ein Eintrag je Gerät: `devices_<Kennung>-own` mit „own:<Profil>“.
+ * Bewusst kein JSON: Versionen vor 0.14.0 halten ihn für ein abgemeldetes Gerät und zeigen nichts an.
+ */
+const GIVEN = '-own';
+const givenEntry = (id: string) => DEVICE + id + GIVEN;
+function readGiven(doc: Doc): Given | undefined {
+  const [, own] = /^own:([\w-]*)$/.exec(doc.fields.d.stringValue) ?? [];
+  return own === undefined ? undefined : { own: own || undefined, at: Date.parse(doc.fields.u.timestampValue) };
+}
+/** Übernimmt, was der Admin für dieses Gerät festgelegt hat, jede Zuordnung einmal. */
+function takeGiven() {
+  const mine = db.group?.given?.[db.device.id];
+  if (mine && mine.at > (db.device.given ?? 0)) setDevice({ own: mine.own, given: mine.at });
+}
+/** Ordnet einem anderen Gerät ein Profil zu. Es übernimmt das beim nächsten Abgleich. */
+export async function assignDevice(id: string, own?: string): Promise<string | undefined> {
+  if (!isAdmin()) return 'Das geht nur im Admin-Mode.';
+  const { code } = db.group!;
+  try {
+    await firestore(':commit', { writes: [itemWrite(code, givenEntry(id), `own:${own ?? ''}`)] });
+  } catch (e) {
+    return e instanceof HttpError ? explain(e) : 'Keine Verbindung. Zum Zuordnen braucht das Gerät Internet.';
+  }
+  await sync();
+  return undefined;
+}
 function readDevice(doc: Doc): Peer | undefined {
   try {
     const { name, app, own, admin } = JSON.parse(doc.fields.d.stringValue) as Record<string, unknown>;
@@ -173,7 +208,10 @@ function readMeta(docs: Doc[]): Partial<Group> {
     const entry = entryOf(doc);
     if (entry === INFO) Object.assign(meta, readInfo(doc));
     else if (entry === ADMIN) meta.admin = readAdmin(doc);
-    else if (entry.startsWith(DEVICE)) {
+    else if (entry.startsWith(DEVICE) && entry.endsWith(GIVEN)) {
+      const given = readGiven(doc);
+      if (given) meta.given = { ...(meta.given ?? db.group!.given), [entry.slice(DEVICE.length, -GIVEN.length)]: given };
+    } else if (entry.startsWith(DEVICE)) {
       const { [entry.slice(DEVICE.length)]: _, ...others } = meta.devices ?? db.group!.devices ?? {};
       const peer = readDevice(doc);
       meta.devices = peer ? { ...others, [entry.slice(DEVICE.length)]: peer } : others;
@@ -182,10 +220,7 @@ function readMeta(docs: Doc[]): Partial<Group> {
   return meta;
 }
 
-const deviceWrite = (code: string, d: string) => ({
-  update: { name: `${ROOT}/groups/${code}/items/${DEVICE}${db.device.id}`, fields: { d: { stringValue: d }, m: { integerValue: String(Date.now()) } } },
-  updateTransforms: serverTime,
-});
+const deviceWrite = (code: string, d: string) => itemWrite(code, DEVICE + db.device.id, d);
 export const REPORT = 15 * 60_000;
 let deviceName = '';
 let reported = { code: '', d: '', at: 0 };
@@ -201,17 +236,17 @@ async function report(code: string) {
 let named = '';
 /**
  * Fehlt der Name auf dem Server, trägt ihn ein Gerät nach, das ihn noch kennt. Kostet einen Lesezugriff je Start.
- * Holt dabei auch nach, was eine ältere Version beim Abgleich überlesen hat (`since`).
+ * Holt dabei auch nach, was eine ältere Version beim Abgleich überlesen hat (`since` und die Zuordnung des Geräts).
  */
 async function healInfo(code: string) {
   if (named === code) return;
-  let info: ReturnType<typeof readInfo> | undefined;
-  try {
-    info = readInfo((await firestore(`/groups/${code}/items/${INFO}`)) as Doc);
-  } catch (e) {
-    if (!(e instanceof HttpError) || e.status !== 404) throw e;
-  }
+  const doc = await readItem(code, INFO);
+  const info = doc && readInfo(doc);
+  // Auch die Zuordnung überliest eine ältere Version. Nur nötig, solange noch keine übernommen wurde.
+  const mine = db.device.given ? undefined : await readItem(code, givenEntry(db.device.id));
   if (!still(code)) return;
+  const given = mine && readGiven(mine);
+  if (given) setGroup({ ...db.group!, given: { ...db.group!.given, [db.device.id]: given } });
   const { name } = db.group!;
   if (info?.name || info?.since) setGroup({ ...db.group!, ...info });
   else if (!info && name) {
@@ -274,10 +309,7 @@ async function push(code: string) {
     }
     if (!batch.length) return;
     await firestore(':commit', {
-      writes: batch.map(({ p, d }) => ({
-        update: { name: `${ROOT}/groups/${code}/items/${p.table}_${p.id}`, fields: { d: { stringValue: d }, m: { integerValue: String(p.mod) } } },
-        updateTransforms: serverTime,
-      })),
+      writes: batch.map(({ p, d }) => itemWrite(code, `${p.table}_${p.id}`, d, p.mod)),
     });
     if (!still(code)) return;
     // Was sich während des Hochladens geändert hat, bleibt in der Warteschlange
@@ -302,6 +334,7 @@ export async function sync(): Promise<void> {
     await pull(code);
     if (still(code)) await push(code);
     if (still(code)) await healInfo(code);
+    if (still(code)) takeGiven();
     if (still(code)) await report(code);
     if (still(code)) setGroup({ ...db.group!, at: Date.now() });
     status.problem = undefined;
@@ -380,12 +413,7 @@ export async function setPin(pin: string): Promise<string | undefined> {
   const taken = 'Die Gruppe hat inzwischen einen Admin oder eine neue PIN. Bitte die aktuelle Admin-PIN eingeben.';
   try {
     const next = await seal(pin);
-    let old: (Doc & { updateTime: string }) | undefined;
-    try {
-      old = (await firestore(`/groups/${code}/items/${ADMIN}`)) as Doc & { updateTime: string };
-    } catch (e) {
-      if (!(e instanceof HttpError) || e.status !== 404) throw e;
-    }
+    const old = await readItem(code, ADMIN);
     if (!still(code)) return undefined;
     const now = old && readAdmin(old);
     if (now && now.hash !== unlocked) {
