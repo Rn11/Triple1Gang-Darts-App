@@ -391,9 +391,13 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .meter { display: block; height: 6px; border-radius: 3px; background: var(--key); overflow: hidden; margin-top: 4px; }
 .meter i { display: block; height: 100%; background: var(--green); }
 .s1 .meter i { background: #d08a52; } .s2 .meter i { background: #c9d1d8; } .s3 .meter i { background: #f0c04a; } .s4 .meter i { background: #6fe0f2; }
+/* Arten von Titeln: besonders schwer, der Gang gewidmet, nur einmal zu haben */
 .pick .hard, .locked .hard { background: #33290f; }
-.pick .hard svg, .locked .hard svg { color: var(--hot); flex: none; }
-.locked .hard { color: var(--ink); padding-left: 10px; padding-right: 10px; }
+.pick .special, .locked .special { background: #3a1a2c; }
+.pick .crown, .locked .crown { background: #14304a; }
+.locked .hard, .locked .special, .locked .crown { color: var(--ink); padding-left: 10px; padding-right: 10px; }
+.t-hard { color: var(--hot); flex: none; } .t-special { color: #ff8fc0; flex: none; } .t-crown { color: #7cc4ff; flex: none; }
+.title.hard { color: var(--hot); } .title.special { color: #ff8fc0; } .title.crown { color: #7cc4ff; }
 
 /* Vergleich und Verlauf */
 :root { --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500; }
@@ -521,6 +525,30 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .fx.potato { background: rgba(48, 30, 14, .8); }
 .fx.potato strong { background: #b0743c; }
 .fx.potato .hero { animation: hop .4s ease-in-out 7; }
+.fx.doors { background: #1d0f06; background: radial-gradient(circle, #ffd977, #b5651d 45%, #1d0f06); }
+.fx.doors strong { background: var(--green); border: 4px solid #f5efe2; animation: pop .4s cubic-bezier(.2, 1.6, .4, 1) .6s both, shake .16s linear 1s 4; }
+.fx.doors .beam path { fill: rgba(255, 244, 200, .4); }
+.fx > .door { position: absolute; top: 0; bottom: 0; width: 50%; background: repeating-linear-gradient(90deg, #7a4520 0, #7a4520 7vw, #5e3215 7vw, #5e3215 7.5vw); border: 1.6vmin solid #4a260f; }
+.fx > .door::after { content: ''; position: absolute; top: 46%; width: 5vmin; height: 5vmin; border-radius: 50%; background: #f0c04a; }
+.fx > .door.l { left: 0; transform-origin: 0 50%; animation: door-l 1.2s cubic-bezier(.3, 0, .2, 1) .15s both; }
+.fx > .door.l::after { right: 3vmin; }
+.fx > .door.r { right: 0; transform-origin: 100% 50%; animation: door-r 1.2s cubic-bezier(.3, 0, .2, 1) .15s both; }
+.fx > .door.r::after { left: 3vmin; }
+.fx.race { background: rgba(14, 14, 16, .84); }
+.fx.race strong { background: #f5efe2; color: #171614; border: 4px solid #171614; }
+.fx.race .hero { animation: wave-flag .45s ease-in-out infinite; transform-origin: 12% 100%; }
+.fx.race .bit { opacity: .55; }
+.fx > .checkers { position: absolute; left: 0; right: -16vmin; bottom: 0; height: 16vmin; background-color: #f5efe2; background-image: linear-gradient(45deg, #171614 25%, transparent 25%, transparent 75%, #171614 75%), linear-gradient(45deg, #171614 25%, transparent 25%, transparent 75%, #171614 75%); background-size: 16vmin 16vmin; background-position: 0 0, 8vmin 8vmin; animation: checkers .5s linear infinite; }
+.fx.rap { background: #17101f; background: linear-gradient(160deg, rgba(30, 14, 48, .94), rgba(12, 12, 14, .94) 60%, rgba(90, 20, 30, .9)); }
+.fx.rap strong { background: none; color: #f0c04a; text-shadow: 0 3px 0 #000, 0 0 22px rgba(240, 192, 74, .5); font-size: 8vw; font-size: clamp(30px, 7.5vw, 84px); }
+.fx.rap .hero { animation: beat .33s ease-out infinite; transform-origin: 50% 100%; }
+.fx.rap .hero .spk { animation: spk .33s ease-out infinite; }
+@keyframes door-l { 0% { transform: perspective(1400px); } 25% { transform: perspective(1400px) rotateY(6deg); } 100% { transform: perspective(1400px) rotateY(-100deg); } }
+@keyframes door-r { 0% { transform: perspective(1400px); } 25% { transform: perspective(1400px) rotateY(-6deg); } 100% { transform: perspective(1400px) rotateY(100deg); } }
+@keyframes wave-flag { 0%, 100% { transform: rotate(-9deg) skewY(3deg); } 50% { transform: rotate(9deg) skewY(-4deg); } }
+@keyframes checkers { to { transform: translateX(-16vmin); } }
+@keyframes beat { 0% { transform: scale(1.06, .95); } 60%, 100% { transform: none; } }
+@keyframes spk { 0% { opacity: .65; } 60%, 100% { opacity: 1; } }
 @keyframes bark { 0%, 100% { transform: none; } 40% { transform: rotate(-9deg) translateY(-6%) scale(1.07); } }
 @keyframes bark-r { 0%, 100% { transform: scaleX(-1); } 40% { transform: scaleX(-1) rotate(-9deg) translateY(-6%) scale(1.07); } }
 @keyframes peek { 0% { transform: translateY(110%); } 25%, 45% { transform: translateY(40%); } 60%, 100% { transform: none; } }
@@ -550,7 +578,7 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
 @keyframes pop { from { transform: rotate(-4deg) scale(.2); opacity: 0; } }
 @keyframes fall { from { transform: translateY(-80px); } to { transform: translateY(105vh) rotate(var(--spin)); } }
-@media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } .fx .bit, .fx > .whopper, .fx > .car, .fx > .wave, .fx > .lane, .fx > .torch { display: none; } }
+@media (prefers-reduced-motion: reduce) { *, ::before { animation: none !important; transition: none !important; } .fx .bit, .fx > .whopper, .fx > .car, .fx > .wave, .fx > .lane, .fx > .torch, .fx > .door { display: none; } }
 
 /* Alte WebViews (vor Chrome 84) kennen gap in Flexbox nicht. main.tsx setzt dann die Klasse nogap. */
 .nogap .bar > * + *, .nogap .foot > * + *, .nogap .who > * + *, .nogap .field > * + * { margin-left: 8px; }

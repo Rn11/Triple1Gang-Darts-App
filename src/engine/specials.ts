@@ -1,4 +1,4 @@
-import { points, ringSteps, type Dart, type Mult } from './board';
+import { dartLabel, points, ringSteps, type Dart, type Mult } from './board';
 import { checkouts, oneDartFinish } from './checkout';
 import type { OutMode, TurnView } from './types';
 
@@ -8,7 +8,8 @@ export interface SpecialTurn {
   /** Gruppe für die Statistik */
   kind: 'Chips' | 'Flips' | 'Zwiebelringe' | 'Leere Tüte' | 'Tonne' | 'Jackpot' | '180' | 'Shanghai' | 'Notruf' | 'Super-Notruf' | 'Littler' | 'Kein Littler' | 'Big Fish' | 'Little Fish' | '106' | 'Schnapszahl'
     | 'Polizei' | 'ERROR' | 'Schnapszahl-Wurf' | 'Taktische Null' | 'Tops-Tops' | 'Triple-Double' | 'Double-Double' | 'Bullseye-Finish' | 'TRIPLE 1 GANG' | 'TRIPLE 5 GANG' | 'Ansage' | 'Straße'
-    | 'ÖLF' | 'Fabi' | 'Casino' | 'Mathe-Mann' | 'Gut gelegt' | 'Beilage' | 'Verwählt' | 'Single-Allergie' | 'Warten' | 'Kartoffel';
+    | 'ÖLF' | 'Fabi' | 'Casino' | 'Mathe-Mann' | 'Gut gelegt' | 'Beilage' | 'Verwählt' | 'Single-Allergie' | 'Warten' | 'Kartoffel'
+    | 'Double In' | 'Frühstart' | '187';
   name: string;
   /** Zweite Zeile im Effekt */
   sub?: string;
@@ -165,9 +166,15 @@ export const isFinish = (n: SpecialTurn) => ['Big Fish', 'Little Fish', '106', '
 export const finishTier = ({ before, darts }: Pick<TurnView, 'before' | 'darts'>): 1 | 2 | 3 | 4 | 5 =>
   before >= 160 ? 5 : before >= 130 ? 4 : before >= 100 ? 3 : before > 60 || darts.length === 3 ? 2 : 1;
 
-/** Taktische Null: eine oder zwei Nullen in einer Aufnahme beim Punkten, solange noch kein Finish möglich ist. Drei Nullen sind Triple 0. */
+/** Taktische Null: eine oder zwei Nullen in einer Aufnahme beim Punkten, solange noch kein Finish möglich ist, auch in einer leeren Tüte. Drei Nullen sind Triple 0. */
 export const tacticalZero = (t: Pick<TurnView, 'darts' | 'before' | 'bust' | 'won'>) =>
-  t.before > 170 && t.darts.length === 3 && !t.bust && !isBlank(t) && t.darts.some((d) => !d.x && !d.s) && !detect(t.darts);
+  t.before > 170 && t.darts.length === 3 && !t.bust && !isBlank(t) && t.darts.some((d) => !d.x && !d.s);
+
+/** Schon am checken: ein Double beim Punkten, solange noch kein Finish möglich ist. Bull zählt nicht, darauf punkten manche. */
+export const earlyDouble = (t: Pick<TurnView, 'darts' | 'rests'>, i: number) => {
+  const d = t.darts[i];
+  return t.rests[i] > 170 && !d.x && d.m === 2 && d.s <= 20;
+};
 
 const beside = (a: number, b: number) => a <= 20 && b <= 20 && ringSteps(a, b) === 1;
 /**
@@ -200,16 +207,30 @@ export function laySingle(d: Dart, rest: number, out: OutMode): 'hit' | 'miss' |
 
 /** So weit neben jedem sinnvollen Feld (ein Viertel der Scheibe) landet kaum jemand aus Versehen. */
 const FAR = 5;
-/** Überworfen mit einem Feld, das weit weg von allem liegt, was beim Rest sinnvoll wäre: Da hat sich wohl jemand verrechnet. */
-function miscounted(t: TurnView, out: OutMode): SpecialTurn | undefined {
+/**
+ * Lästiges Double: Bei 10 Rest bleibt nach der Single 5 kein Finish mehr. Viele umgehen es mit einem Split, erst die 2, dann D4.
+ * Ergibt die Zahl des Doubles, sonst 0.
+ */
+const awkward = (rest: number, out: OutMode) => (out !== 'single' && rest <= 40 && rest % 2 === 0 && !oneDartFinish(rest / 2, out) ? rest / 2 : 0);
+/**
+ * Da hat sich wohl jemand verrechnet: überworfen mit einem Feld, das weit weg von allem liegt, was beim Rest sinnvoll wäre.
+ * Ein Split ist kein Rechenfehler, außer mit dem letzten Dart, wenn danach ein anderer checken könnte (`threat`): Dann muss man auf das Double gehen.
+ */
+function miscounted(t: TurnView, out: OutMode, threat: () => boolean): SpecialTurn | undefined {
   const i = t.darts.length - 1;
   const d = t.darts[i];
-  if (!t.bust || d.x || !d.s || d.s > 20) return;
+  if (d.x || !d.s || d.s > 20) return;
+  const avoid = awkward(t.rests[i], out);
+  if (!t.bust) {
+    const split = i === 2 && !t.won && avoid && d.m === 1 && ringSteps(d.s, avoid) > 2 && oneDartFinish(t.after, out);
+    return split && threat() ? { kind: 'Mathe-Mann', name: 'MATHE-MANN!', sub: `${d.s} geworfen statt D${avoid}` } : undefined;
+  }
   // mindestens zwei Darts, denn auch mit dem letzten wird noch gelegt
   const routes = checkouts(t.rests[i], Math.max(2, 3 - i), out, 5);
   // Steht schon ein Finish mit einem Dart, zielt niemand woanders hin
   const direct = routes.filter((r) => r.darts.length === 1);
-  const aims = (direct.length ? direct : routes).map((r) => r.darts[0].s);
+  const splits = avoid && (i < 2 || !threat()) ? checkouts(t.rests[i], 2, out, 12).filter((r) => r.darts.length === 2 && r.darts[0].m === 1) : [];
+  const aims = (direct.length ? [...direct, ...splits] : routes).map((r) => r.darts[0].s);
   if (!aims.length || !aims.every((s) => s <= 20 && ringSteps(s, d.s) >= FAR)) return;
   return { kind: 'Mathe-Mann', name: 'MATHE-MANN!', sub: `${points(d)} geworfen bei ${t.rests[i]} Rest` };
 }
@@ -217,17 +238,21 @@ function miscounted(t: TurnView, out: OutMode): SpecialTurn | undefined {
 const sevens = (t: TurnView) => t.darts.length === 3 && t.darts.every((d) => !d.x && d.s === 7);
 /**
  * Besondere Aufnahmen, die erst aus dem Verlauf des Legs hervorgehen, nur X01. `turns` sind die Aufnahmen eines Spielers in einem Leg.
- * Sie zählen zusätzlich zu dem, was detectTurn findet.
+ * Sie zählen zusätzlich zu dem, was detectTurn findet. `threat`: Könnte ein anderer mit seiner nächsten Aufnahme checken?
  */
-export function detectInLeg(turns: TurnView[], ti: number, out: OutMode): SpecialTurn[] {
+export function detectInLeg(turns: TurnView[], ti: number, out: OutMode, threat: () => boolean = () => false): SpecialTurn[] {
   const t = turns[ti];
   const found: SpecialTurn[] = [];
+  const [first] = t.darts;
+  if (ti === 0 && first && !first.x && first.m === 2) found.push({ kind: 'Double In', name: 'DOUBLE IN!', sub: `${dartLabel(first)} mit dem ersten Dart` });
+  // Jedes Double zählt einzeln, D20 fällt besonders auf
+  t.darts.forEach((d, i) => { if (earlyDouble(t, i)) found.push({ kind: 'Frühstart', name: `Schon am checken${d.s === 20 ? ' (D20)' : ''}` }); });
   if (ti === 0 && t.darts.length === 3) {
     const [a, b, c] = t.darts.map((d) => (d.x || d.m > 1 ? 0 : d.s));
     if (c === 19 && ((a === 20 && b === 5) || (a === 5 && b === 20))) found.push({ kind: 'Fabi', name: 'Fabi, bist du es?' });
   }
   if (sevens(t) && turns.slice(0, ti).some(sevens)) found.push({ kind: 'Casino', name: 'FRÄNKSETÄNK' });
-  const math = miscounted(t, out);
+  const math = miscounted(t, out, threat);
   if (math) found.push(math);
   // Bis 158 Rest geht immer etwas, ein weiter Weg ist also nur darüber
   if (t.before > 158 && !t.bust && !t.won && !t.open && oneDartFinish(t.after, out) && !checkouts(t.before, 3, out).length)
@@ -244,8 +269,20 @@ export function misdialed(darts: Dart[]): boolean {
   return sorted === '1,1,5' || sorted === '0,1,1' || (a === 1 && b === 1 && c > 2 && c < 10);
 }
 
+/** Könnte einer der anderen mit drei Darts checken? */
+export const canCheck = (score: Record<string, number>, p: string, outOf: (p: string) => OutMode) =>
+  Object.keys(score).some((o) => o !== p && checkouts(score[o], 3, outOf(o), 1).length > 0);
+
 /** Triple 0: drei Darts, keiner trifft ein Feld. */
 export const isBlank = (t: Pick<TurnView, 'darts' | 'won'>) => t.darts.length === 3 && !t.won && t.darts.every((d) => d.x || !d.s);
+
+/** Check nur mit Bulls: jeder Dart der Aufnahme steckt in der 25 oder im Bullseye. Geht aus 50, 75, 100, 125 und 150. */
+export const bullsOnly = (t: Pick<TurnView, 'darts' | 'won'>) => t.won && t.darts.every((d) => !d.x && d.s === 25);
+
+const sorted = (t: Pick<TurnView, 'darts'>) => t.darts.map(dartLabel).sort().join();
+/** Dieselben drei Darts wie in der Aufnahme davor, in beliebiger Reihenfolge. Triple 0 zählt nicht. */
+export const ditto = (turns: TurnView[], ti: number) =>
+  ti > 0 && turns[ti].darts.length === 3 && !isBlank(turns[ti]) && sorted(turns[ti]) === sorted(turns[ti - 1]);
 
 /** Triple 0 auf einem Finish mit einem Dart: Da wurde schon gecheckt, nicht gepunktet. */
 export const blankCheck = (t: Pick<TurnView, 'darts' | 'won' | 'before'>, out: OutMode) => isBlank(t) && oneDartFinish(t.before, out);
