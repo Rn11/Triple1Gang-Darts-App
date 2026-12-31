@@ -6,7 +6,7 @@ import type { MatchView } from '../engine/match';
 import { landmarks, newRecords, type Landmark } from '../engine/records';
 import { GOOD_FROM, computeStats, type Stats } from '../engine/stats';
 import type { Match } from '../engine/types';
-import { db, profile, viewOf } from '../store';
+import { counts, db, isRated, profile, ratedMatches, viewOf } from '../store';
 import { Avatar, amount, byCount, go, num } from './bits';
 import { partyHorn } from './effects';
 import { newAwards } from './Player';
@@ -50,19 +50,21 @@ function Big({ mark, v }: { mark: Landmark; v: MatchView }) {
 /** Rekorde, neue Titel und besondere Würfe eines beendeten Matches. Das Größte steht noch über der Tabelle (`children`). */
 export function Highlights({ m, v, children }: { m: Match; v: MatchView; children: ComponentChildren }) {
   const { marks, tops, records, fresh, extras } = useMemo(() => {
-    const before = db.matches.filter((x) => x.done && x.id !== m.id && x.done < m.done!);
-    const now = m.players.map((p) => computeStats([m], p, viewOf));
+    // Rekorde und runde Zahlen nur für das, was zur Statistik zählt. „Besonderes“ gehört zu diesem Match und zeigt alle.
+    const players = isRated(m) ? m.players.filter(counts) : [];
+    const before = ratedMatches().filter((x) => x.id !== m.id && x.done! < m.done!);
+    const now = players.map((p) => computeStats([m], p, viewOf));
     const latest = !db.matches.some((x) => (x.done ?? 0) > m.done!);
-    const had = m.players.map((p) => computeStats(before, p, viewOf));
-    const everyone = computeStats(before, undefined, viewOf);
-    const all = newRecords(m.players, now, had, everyone);
+    const had = players.map((p) => computeStats(before, p, viewOf));
+    const everyone = computeStats(before, counts, viewOf);
+    const all = newRecords(players, now, had, everyone);
     return {
-      marks: landmarks(m.players, now, had, everyone),
+      marks: landmarks(players, now, had, everyone),
       tops: all.filter((r) => r.all),
       records: all.filter((r) => !r.all),
       // Nur beim neuesten Match, sonst wären alle später verdienten Titel falsch zugeordnet
       fresh: latest ? newAwards(m) : [],
-      extras: m.players.map((p, i) => ({ p, list: special(now[i]) })).filter((x) => x.list.length),
+      extras: m.players.map((p) => ({ p, list: special(computeStats([m], p, viewOf)) })).filter((x) => x.list.length),
     };
   }, [m]);
   useEffect(() => {

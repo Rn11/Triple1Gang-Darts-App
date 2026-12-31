@@ -3,7 +3,7 @@ import { ChartColumn, Pencil, Plus } from 'lucide-preact';
 import { activeProfiles, canMerge, db, doubles, isAdmin, mergeProfiles, ownProfile, remove, save, setDevice, uid, useDb, type Profile } from '../store';
 import { AdminAccess } from './Group';
 import { awardsOf, titleOf } from './Player';
-import { Avatar, COLORS, Face, ICONS, Page, Sheet, go, stamp } from './bits';
+import { Avatar, COLORS, Face, ICONS, Page, Sheet, Toggle, go, stamp } from './bits';
 
 async function shrink(file: File): Promise<string> {
   const img = await createImageBitmap(file);
@@ -97,6 +97,7 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
           if (!f) return;
           try { const photo = await shrink(f); setP((x) => ({ ...x, photo })); } catch { setErr('Dieses Bild lässt sich nicht öffnen.'); }
         }} /></label>
+        <Toggle label="Zählt zur Statistik" hint="Aus: fehlt in Statistik, Vergleich, Rekorden und Titeln, etwa für Gäste. Lässt sich jederzeit ändern, auch rückwirkend." value={!p.guest} onChange={(on) => setP({ ...p, guest: on ? undefined : true })} />
         <button class="primary" onClick={submit}>Speichern</button>
         {old && (old.wish && !isAdmin() ? <>
           <p class="hint">Die Löschung ist beantragt und wartet auf den Admin.</p>
@@ -148,8 +149,8 @@ export function Profiles() {
       {doubles().map((d) => <Double key={d[0].id} list={d} />)}
       <ul class="rows">
         {list.map((p) => (
-          <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<small>{[p.wish && 'Löschung beantragt', titleOf(p.id), `${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small></span></button>
-            <button class="icon" aria-label={`Statistik von ${p.name}`} onClick={() => go('stats-' + p.id)}><ChartColumn /></button>
+          <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<small>{[p.wish && 'Löschung beantragt', p.guest && 'zählt nicht zur Statistik', titleOf(p.id), `${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small></span></button>
+            {!p.guest && <button class="icon" aria-label={`Statistik von ${p.name}`} onClick={() => go('stats-' + p.id)}><ChartColumn /></button>}
             <button class="icon" aria-label={`${p.name} bearbeiten`} onClick={() => setEdit(p.id)}><Pencil /></button></li>
         ))}
       </ul>

@@ -6,6 +6,7 @@ import { GroupSection } from './Group';
 import { PlacesSection } from './Places';
 import { online } from '../sync';
 import { ResetSection } from './Reset';
+import { SinceSection } from './Since';
 import { canVibrate, device, ios, shareFile } from '../native';
 import { quality } from '../perf';
 import { version } from '../../package.json';
@@ -62,6 +63,7 @@ export function Options() {
           <button class="quiet" onClick={() => setFile(undefined)}>Abbrechen</button>
         </Sheet>}
       </section>
+      <SinceSection />
       <ResetSection />
       <section><h2>Über die App</h2>
         <p class="hint">Version {version}. {device()}. {['Die Effekte laufen gerade sparsam, weil sie auf diesem Gerät geruckelt haben.', 'Die Effekte laufen gerade etwas reduziert, weil sie auf diesem Gerät geruckelt haben.', 'Alle Effekte sind aktiv.'][quality.level]} Die App misst die Bildrate und passt das von selbst an.</p>
