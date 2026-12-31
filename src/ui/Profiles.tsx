@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import { ChartColumn, Pencil, Plus } from 'lucide-preact';
 import { activeProfiles, canMerge, db, doubles, isAdmin, mergeProfiles, ownProfile, remove, save, setDevice, uid, useDb, type Profile } from '../store';
 import { AdminAccess } from './Group';
-import { awardsOf, titleOf } from './Player';
+import { TitleName, awardsOf, titleOf, wonTitles } from './Player';
 import { Avatar, COLORS, Face, ICONS, Page, Sheet, Toggle, go, stamp } from './bits';
 
 async function shrink(file: File): Promise<string> {
@@ -41,6 +41,7 @@ export function NewProfile({ onClose }: { onClose: (saved?: string) => void }) {
   );
 }
 
+const TITLE_GROUPS = [['Nur einer kann sie haben', 'crown'], ['Titel', undefined], ['Der Gang gewidmet', 'special'], ['Besonders schwer', 'hard']] as const;
 export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: string) => void }) {
   const old = db.profiles.find((p) => p.id === id);
   const [p, setP] = useState<Profile>(() => old ?? {
@@ -49,7 +50,7 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
   const [err, setErr] = useState('');
   const [ask, setAsk] = useState(false);
   const [typed, setTyped] = useState('');
-  const titles = old ? awardsOf(old.id).titles.filter((t) => t.done) : [];
+  const titles = old ? wonTitles(old.id) : [];
   const submit = () => {
     const name = p.name.trim();
     if (!name) return setErr('Bitte einen Namen eingeben.');
@@ -84,7 +85,8 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
         </div>
         {err && <p class="error" role="alert">{err}</p>}
         {old && (titles.length ? <label class="stacked">Titel<select value={titles.some((t) => t.id === p.title) ? p.title : ''} onChange={(e) => setP({ ...p, title: e.currentTarget.value || undefined })}>
-          <option value="">Kein Titel</option>{titles.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+          <option value="">Kein Titel</option>{TITLE_GROUPS.map(([label, kind]) => { const list = titles.filter((t) => t.kind === kind); return list.length > 0 && (
+            <optgroup key={label} label={label}>{list.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>); })}</select></label>
           : <p class="hint">Noch kein Titel freigeschaltet. Im Profil steht, wie du welche bekommst.</p>)}
         <div class="swatches" role="radiogroup" aria-label="Farbe">
           {COLORS.map((c, i) => <button key={c} role="radio" aria-label={`Farbe ${i + 1}`} aria-checked={c === p.color} style={{ background: c }} onClick={() => setP({ ...p, color: c })} />)}
@@ -138,6 +140,12 @@ const cups = (id: string) => {
   return n ? `${n} ${n === 1 ? 'Trophäe' : 'Trophäen'}` : '';
 };
 
+/** Zweite Zeile in der Liste: Titel, Matches und Trophäen */
+function About({ p }: { p: Profile }) {
+  const title = titleOf(p.id);
+  return <small>{p.wish && 'Löschung beantragt, '}{p.guest && 'zählt nicht zur Statistik, '}{title && <><TitleName t={title} />, </>}{[`${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small>;
+}
+
 export function Profiles() {
   useDb();
   const [edit, setEdit] = useState<string>();
@@ -149,7 +157,7 @@ export function Profiles() {
       {doubles().map((d) => <Double key={d[0].id} list={d} />)}
       <ul class="rows">
         {list.map((p) => (
-          <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<small>{[p.wish && 'Löschung beantragt', p.guest && 'zählt nicht zur Statistik', titleOf(p.id), `${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small></span></button>
+          <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<About p={p} /></span></button>
             {!p.guest && <button class="icon" aria-label={`Statistik von ${p.name}`} onClick={() => go('stats-' + p.id)}><ChartColumn /></button>}
             <button class="icon" aria-label={`${p.name} bearbeiten`} onClick={() => setEdit(p.id)}><Pencil /></button></li>
         ))}

@@ -1,6 +1,6 @@
 import { dartLabel, points, type Dart, type Special } from './board';
 import { oneDartFinish } from './checkout';
-import { blankCheck, detectInLeg, detectTurn, finishesOf, gag106, isBlank, isFinish, laySingle, littler, quasi106, tacticalZero, wrongField } from './specials';
+import { blankCheck, bullsOnly, canCheck, detectInLeg, detectTurn, ditto, finishesOf, gag106, isBlank, isFinish, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111, wrongField } from './specials';
 import { outFor, replay, startFor, type MatchView } from './match';
 import type { Match, Mode, OutMode } from './types';
 
@@ -61,6 +61,10 @@ export interface Stats {
   finish3: number;
   /** Besondere Checks nach Namen. Ein Check kann mehrfach zählen, etwa als Big Fish und Bullseye-Finish. */
   checks: Record<string, number>;
+  /** Checks nur mit Bulls, nach dem Rest vor der Aufnahme */
+  bulls: Record<number, number>;
+  /** Zweimal hintereinander dieselben drei Darts */
+  ditto: number;
   /** Aufnahmen mit Taktischer Null */
   tactical: number;
   /** Falsche Doubles und Triples: „D6 statt D10“, „T1 statt T20“ */
@@ -103,7 +107,7 @@ export const emptyStats = (): Stats => ({
   first3: { points: 0, darts: 0 }, first9: { points: 0, darts: 0 },
   over: Object.fromEntries(OVER.map((n) => [n, 0])),
   overBust: Object.fromEntries(OVER.map((n) => [n, 0])), blank: { scoring: 0, finish: 0 }, littler: rate(), gag106: [0, 0, 0, 0], quasi106: 0,
-  finishes: Object.fromEntries(FINISHES.map((n) => [n, 0])), finish3: 0, checks: {}, tactical: 0, wrong: {}, lay: rate(),
+  finishes: Object.fromEntries(FINISHES.map((n) => [n, 0])), finish3: 0, checks: {}, bulls: {}, ditto: 0, tactical: 0, wrong: {}, lay: rate(),
   good: Object.fromEntries(GOOD.map((n) => [n, 0])),
   checkout: rate(), aimed: {}, checkedOn: {}, bull: { of: 0, won: 0, places: 0 }, setup: rate(), fix: rate(),
   busts: 0, darts: 0, misses: 0, fields: {}, specials: {}, holes: {}, named: {}, fullTurns: 0,
@@ -164,7 +168,17 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       if (place === 1) s.bull.won++;
     }
     const legSum = { points: 0, darts: 0 };
-    const turns = leg.turns.filter((t) => t.p === p);
+    const count = (name: string) => { s.named[name] = (s.named[name] ?? 0) + 1; };
+    const score = Object.fromEntries(leg.clean.order.map((o) => [o, startFor(m.cfg, o)]));
+    /** Stand aller nach jeder Aufnahme von `p`, nur X01 */
+    const stands: Record<string, number>[] = [];
+    const turns = leg.turns.filter((t) => {
+      if (m.cfg.mode === 'x01') {
+        score[t.p] = t.after;
+        if (t.p === p) stands.push({ ...score });
+      }
+      return t.p === p;
+    });
     turns.forEach((t, ti) => {
       t.darts.forEach((d) => {
         s.darts++;
@@ -177,7 +191,8 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
         else (s.fields[d.s] ??= [0, 0, 0])[d.m - 1]++;
       });
       const n = detectTurn(t);
-      if (n && !isFinish(n)) s.named[n.name] = (s.named[n.name] ?? 0) + 1;
+      if (n && !isFinish(n)) count(n.name);
+      if (misdialed(t.darts)) count('Verwählt!');
       if (t.darts.length === 3) {
         s.fullTurns++;
         if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && blankCheck(t, out) ? 'finish' : 'scoring']++;
@@ -199,7 +214,12 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       const thrown = t.bust ? t.darts.reduce((a, d) => a + points(d), 0) : t.scored;
       if (thrown >= OVER[0]) for (const n of OVER) if (thrown >= n) (t.bust ? s.overBust : s.over)[n]++;
       s.bestTurn = top(s.bestTurn, t.scored, m.id);
-      for (const { name } of detectInLeg(turns, ti, out)) s.named[name] = (s.named[name] ?? 0) + 1;
+      for (const { name } of detectInLeg(turns, ti, out, () => canCheck(stands[ti], p, (o) => outFor(m.cfg, o)))) count(name);
+      const made = thrown111(t);
+      if (made) count(made.name);
+      const row = !t.open && t.after !== t.before && street(stands[ti], p);
+      if (row) count(row.name);
+      if (ditto(turns, ti)) s.ditto++;
       if (tacticalZero(t)) s.tactical++;
       const gag = gag106(t);
       if (gag !== undefined) s.gag106[gag]++;
@@ -241,6 +261,7 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       for (const n of FINISHES) if (t.before >= n) s.finishes[n]++;
       if (t.darts.length === 3) s.finish3++;
       for (const { kind } of finishesOf(t)) if (kind !== '106') s.checks[kind] = (s.checks[kind] ?? 0) + 1; // die 106 hat eine eigene Zeile mit Versuchen
+      if (bullsOnly(t)) s.bulls[t.before] = (s.bulls[t.before] ?? 0) + 1;
       if (quasi106(turns, ti)) s.quasi106++;
     });
     if (!legSum.darts) return;

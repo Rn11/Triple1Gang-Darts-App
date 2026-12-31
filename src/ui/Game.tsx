@@ -6,12 +6,12 @@ import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
 import { TEXT_LINE, TURN_LINE, fit } from '../engine/fit';
 import { CRICKET, addAction, bullFor, canUndo, firstOrder, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, startFor, undo, type LegResult, type MatchView } from '../engine/match';
-import { blankCheck, callRest, detectInLeg, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
+import { blankCheck, callRest, canCheck, detectInLeg, earlyDouble, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia, type TurnView } from '../engine/types';
 import { TEST, db, findMatch, longBreak, profile, removeMatch, saveMatch, useDb, viewOf } from '../store';
 import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
-import { allergyFx, announce, blankFx, casinoFx, checkFx, checkGlow, dartFx, fabiFx, misdialedFx, play, scoreFx, scoreGlow, specialFx, waitFx, type Fx } from './effects';
+import { allergyFx, announce, blankFx, casinoFx, checkFx, checkGlow, dartFx, earlyFx, fabiFx, kizFx, misdialedFx, play, scoreFx, scoreGlow, specialFx, waitFx, type Fx } from './effects';
 import { TestSetup } from './TestSetup';
 import { Highlights } from './Highlights';
 import { Pad } from './Pad';
@@ -449,13 +449,21 @@ export function Game({ id }: { id: string }) {
     const out = outFor(m.cfg, p);
     const { name } = profile(p);
     const lit = x01 ? t.darts.slice(thrown).map((_, i) => littler(t, thrown + i, out)).find(Boolean) : undefined;
-    const story = x01 ? detectInLeg(mine, mine.length - 1, out) : [];
+    const story = x01 ? detectInLeg(mine, mine.length - 1, out, () => canCheck(nl.score, p, (o) => outFor(m.cfg, o))) : [];
     const told = (kind: string) => story.find((s) => s.kind === kind);
     const laid = told('Gut gelegt');
     const math = told('Mathe-Mann');
     const fabi = /fabi|hellchoseme/i.test(name);
     const isFabi = !!told('Fabi') && (fabi || Math.random() < 0.3);
     const allergic = x01 && t.darts.slice(thrown).some((d, i) => laySingle(d, t.rests[thrown + i], out) === 'miss') ? allergy(t, out, /lars/i.test(name)) : undefined;
+    // Nur beim Wurf selbst, nicht noch einmal bei den nächsten Darts der Aufnahme
+    const doubleIn = thrown ? undefined : told('Double In');
+    const nils = /nils|nisl/i.test(name);
+    const potato = /björn|kartoffel/i.test(name);
+    // D20 fällt immer auf, jedes andere Double nur ab und zu
+    const soon = x01 ? t.darts.filter((_, i) => i >= thrown && earlyDouble(t, i)) : [];
+    const early = soon.find((d) => d.s === 20) ?? (Math.random() < 0.25 ? soon[0] : undefined);
+    const tactical = x01 && !t.open && tacticalZero(t);
     const named = detectTurn(t);
     const check = x01 && t.won;
     const glow = check ? checkGlow(t) : x01 && !t.open && !t.bust ? scoreGlow(t.scored) : undefined;
@@ -469,13 +477,15 @@ export function Game({ id }: { id: string }) {
     else if (check) fx.push(checkFx(t));
     else if (math) fx.push(specialFx(math));
     else if (laid) fx.push(specialFx(laid, glow));
+    else if (doubleIn) fx.push(specialFx(doubleIn));
     else if (allergic) fx.push(allergic);
     else if (a.x) fx.push(dartFx(a.x));
     else if (isBlank(t)) { if (!x01 || !blankCheck(t, out)) fx.push(blankFx()); }
     else if (misdialed(t.darts) && Math.random() < 0.3) fx.push(misdialedFx());
     else if (glow) fx.push(scoreFx(t.scored, glow));
-    // Kommt oft vor, darum nur ab und zu
-    else if (x01 && tacticalZero(t) && Math.random() < 0.25) fx.push(specialFx({ kind: 'Taktische Null', name: 'Taktische Null' }));
+    // Kommt oft vor, darum nur ab und zu. Bei Nils immer, auch nach einem anderen Effekt.
+    if (tactical && (nils || (!fx.length && !early && Math.random() < 0.25))) fx.push(specialFx({ kind: 'Taktische Null', name: 'Taktische Null' }));
+    if (early && (!doubleIn || nils || potato)) fx.push(earlyFx(nils ? 'Nils' : potato ? 'Björn' : name, early));
     if (nl.winner && fx.length && db.settings.effects) setHold(fx[0].ms);
     if (x01 && !nl.winner) {
       const rest = nl.score[p];
@@ -484,7 +494,7 @@ export function Game({ id }: { id: string }) {
       const call = moved || (!t.open && t.before === rest) ? callRest(rest) : undefined;
       const made = thrown111(t);
       if (made) fx.push(specialFx(made));
-      if (call && call.name !== made?.name && !(isFabi && rest === 257)) fx.push(specialFx(call));
+      if (call && call.name !== made?.name && !(isFabi && rest === 257)) fx.push(rest === 187 && Math.random() < 0.35 ? kizFx() : specialFx(call));
       const row = !t.open && t.after !== t.before ? street(nl.score, p) : undefined;
       if (row) fx.push(specialFx(row));
     }

@@ -103,6 +103,6 @@ Der Signaturschlüssel entsteht beim ersten Mal im Benutzerordner unter `.triple
 
 Oktopus, Custard und Karotte in `src/ui/emoji.tsx` stammen aus [Twemoji](https://github.com/discord/twemoji), Lizenz [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-Die Bilder der Effekte in `src/ui/art.ts` (Robbe, Huhn, Schnecke und andere) stammen ebenfalls aus Twemoji ([jdecked/twemoji](https://github.com/jdecked/twemoji)), gleiche Lizenz.
+Die Bilder der Effekte in `src/ui/art.ts` (Robbe, Huhn, Schnecke und andere) stammen ebenfalls aus Twemoji ([jdecked/twemoji](https://github.com/jdecked/twemoji)), gleiche Lizenz. Ghettoblaster, Zielflagge und Note sind selbst gezeichnet.
 
 Die Partytröte `src/ui/party-horn.mp3` ist keine Aufnahme, sondern wird von `scripts/party-horn.mjs` berechnet. Sie darf frei verwendet und weitergegeben werden ([CC0](https://creativecommons.org/publicdomain/zero/1.0/deed.de)).
