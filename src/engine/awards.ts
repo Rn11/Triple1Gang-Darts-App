@@ -105,7 +105,7 @@ export const TITLES: Record<string, TitleDef> = {
   nils: { name: 'Taktischer NISL', text: 'Wirf 100 taktische Nullen', goal: 100, have: (r) => r.s.tactical, kind: 'special' },
   early: { name: 'Björn ist schon am checken', text: 'Wirf 25-mal die D20, bevor ein Finish möglich ist', goal: 25, have: (r) => r.s.named['Schon am checken (D20)'] ?? 0, kind: 'special' },
   lars: { name: 'Lars und die Singles', text: 'Verfehle 50 Singles zum Legen', goal: 50, have: (r) => r.s.lay.of - r.s.lay.hit, kind: 'special' },
-  ditto: { name: 'DiTThO', text: 'Wirf 10-mal zweimal hintereinander dieselben drei Darts', goal: 10, have: (r) => r.s.ditto, kind: 'special' },
+  ditto: { name: 'DiTThO', text: 'Wirf 25-mal genau dieselben drei Darts wie in der Aufnahme davor', goal: 25, have: (r) => r.s.ditto, kind: 'special' },
 };
 
 /** Meilensteine in vier Stufen, von Bronze bis Diamant. */
