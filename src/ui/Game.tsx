@@ -135,8 +135,11 @@ function TurnRow({ cur, past, by, size = 1 }: { cur?: Pick<Current, 'slots' | 'd
 export function PadTurn({ cur, by }: { cur: Current; by?: string }) {
   const [ref, [w]] = useSize();
   // So breit wird die Zeile in normaler Größe, Schriften wie in style.css
-  const need = innerWidth > innerHeight ? innerHeight * 0.56 : 160;
-  const size = Math.min(db.settings.size.turn / 100, Math.max(1, (w - 24) / need));
+  const flat = innerWidth > innerHeight;
+  const wide = (w - 24) / (flat ? innerHeight * 0.56 : 160);
+  // Im Querformat müssen darunter noch alle Tasten Platz haben
+  const high = flat ? (innerHeight - 320) / (innerHeight * 0.13) : 2;
+  const size = Math.min(db.settings.size.turn / 100, Math.max(1, Math.min(wide, high)));
   return <div ref={ref} aria-live="polite" style={{ '--turn': String(size) }}><TurnRow cur={cur} by={by} /></div>;
 }
 

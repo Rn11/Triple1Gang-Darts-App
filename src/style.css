@@ -290,7 +290,7 @@ svg.board { display: block; }
   .input .turn output { min-width: 2.2em; font-size: calc(10vh * var(--turn, 1)); }
   .input .kept output { min-width: 3.1em; font-size: calc(7.1vh * var(--turn, 1)); }
   .input .kept output small { font-size: 3.2vh; max-width: 28vh; }
-  .route { flex: none; font-size: calc(3.4vh * var(--way, 1)); }
+  .route { flex: none; min-height: 38px; font-size: calc(3.4vh * var(--way, 1)); }
   .route em { font-size: 3.4vh; }
   .route b { font-size: calc(6vh * var(--way, 1)); }
   /* Chrome 64 verteilt fr-Zeilen nur bei fester Höhe, darum absolut statt per Flexbox gestreckt */

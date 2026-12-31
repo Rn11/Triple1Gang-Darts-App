@@ -777,6 +777,18 @@ describe('Größe der Spielerfelder', () => {
       expect(f.rest * 1.4 * f.cols).toBeLessThan(w);
     }
   });
+  it('macht einzelne Zeilen größer, ohne über das Feld hinauszugehen', () => {
+    const lines = [1.9, 1.15, 1.15];
+    for (const [w, h] of [[344, 220], [396, 380], [784, 600], [640, 700], [960, 980]]) for (const n of [1, 2, 4, 9]) for (const size of [0.5, 1.3, 2]) {
+      const f = fit(w, h, n, 3, lines, 'auto', { rest: size, name: size, lines: lines.map(() => size) });
+      if (f.min) continue; // wird gescrollt
+      const rows = Math.ceil(n / f.cols);
+      const ch = (h - 6 * (rows - 1)) / rows;
+      const text = f.name * [1.4, ...lines].slice(0, f.lines + 1).reduce((a, x, i) => a + x * f.sizes[i], 0);
+      expect(f.row ? Math.max(text, f.rest * 0.8) : text + f.rest * 0.8).toBeLessThanOrEqual(ch - 8);
+    }
+    expect(fit(650, 720, 2, 3, [1.15], 'auto', { rest: 0.5, name: 1, lines: [1] }).rest).toBeLessThan(fit(650, 720, 2, 3, [1.15]).rest);
+  });
   it('nutzt ein Tablet mit zwei Spielern aus', () => expect(fit(650, 720, 2, 3, [1.15, 1.15]).rest).toBeGreaterThan(200));
   it('hält die gewählte Anordnung ein', () => {
     const lines = [1.9, 1.15, 1.15];

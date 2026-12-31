@@ -48,7 +48,7 @@ export function fit(w: number, h: number, n: number, digits: number, lines: numb
     const cw = (w - GAP * (cols - 1)) / cols;
     const ch = (h - GAP * (rows - 1)) / rows;
     const half = clamp(110, cw * 0.45, cw);
-    const left = big > 1 ? clamp(Math.min(90, half), half / big, half) : half;
+    const left = big > 1 ? clamp(Math.min(125, half), half / big, half) : half;
     // Leere Plätze in der letzten Reihe kosten, sonst bleibt Fläche ungenutzt. In sehr schmalen Feldern passt kein Name mehr.
     const used = (n / (cols * rows)) * (cw < 130 ? 0.35 : 1);
     for (let k = lines.length; k >= Math.min(1, lines.length); k--) {
@@ -62,7 +62,7 @@ export function fit(w: number, h: number, n: number, digits: number, lines: numb
         if (big > 1) {
           // Der größere Rest nimmt den Zeilen Platz weg, bis sie gerade noch lesbar sind
           const want = Math.min(rest * big, most);
-          name = clamp(Math.min(11, name), (ch - 24 - 0.8 * want) / text, name);
+          name = clamp(Math.min(14, name), (ch - 24 - 0.8 * want) / text, name);
           rest = Math.min(want, (ch - 24 - name * text) / 0.8);
         }
         return { cols, row: false, rest, name, lines: k, min: 0, sizes };
@@ -70,7 +70,7 @@ export function fit(w: number, h: number, n: number, digits: number, lines: numb
       const sideSizes = sizesFor(k, Math.min(left * 0.112, 46), left - 16);
       const side = Math.min(left * 0.112, (ch - 16) / height(sideSizes), 46);
       // Neben der Zahl darf die Schrift nicht zu klein werden, dann lieber eine Zeile weniger
-      if (side >= 15 / Math.max(1, big) || k <= 1) options.push({ cols, row: true, rest: Math.min((cw - left - 28) / wide, (ch - 16) / 0.8), name: Math.max(big > 1 ? 11 : 15, side), lines: k, min: 0, sizes: sideSizes });
+      if (side >= 15 / Math.max(1, big) || k <= 1) options.push({ cols, row: true, rest: Math.min((cw - left - 28) / wide, (ch - 16) / 0.8), name: Math.max(big > 1 ? 13 : 15, side), lines: k, min: 0, sizes: sideSizes });
       for (const o of options) {
         const value = o.rest * used * (full ? Math.sqrt(o.name) : 1) * (o.row ? 0.9 : 1) * keep ** (lines.length - k); // neben der Zahl bleibt der Name kleiner
         if (!best || value > score * 1.02) { best = o; score = value; }
