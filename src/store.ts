@@ -29,6 +29,9 @@ export interface Profile {
 }
 
 export type PadLayout = 'ring' | 'rows' | 'board';
+/** Größen der Spielansicht in Prozent, siehe ui/Sizes.tsx */
+export interface Sizes { rest: number; name: number; turn: number; last: number; info: number; way: number }
+export const NORMAL: Sizes = { rest: 100, name: 100, turn: 100, last: 100, info: 100, way: 100 };
 /** Was Spielansicht und Eingabefeld zeigen, siehe LayoutOptions in ui/Layout.tsx */
 export interface Layout {
   pad: PadLayout;
@@ -39,6 +42,9 @@ export interface Layout {
   arrange: Arrange;
   /** Aktuelle Aufnahme über dem Eingabefeld, beim Spieler oder an beiden Stellen */
   turnAt: 'pad' | 'both' | 'tile';
+  /** Die fertige Aufnahme bleibt über dem Eingabefeld stehen, bis der Nächste wirft */
+  keepTurn: boolean;
+  size: Sizes;
   /** Zeilen im Spielerfeld */
   showLast: boolean;
   showAvg: boolean;
@@ -61,7 +67,7 @@ export interface Settings extends Layout {
   train: { player?: string; kind: TrainingKind; rounds: number; per: number; out: OutMode; fields: string[]; mix: boolean };
 }
 const DEFAULTS: Settings = {
-  pad: 'rows', under: true, perRow: 5, arrange: 'auto', turnAt: 'pad', showLast: true, showAvg: true, showDarts: true, rev: 1,
+  pad: 'rows', under: true, perRow: 5, arrange: 'auto', turnAt: 'pad', keepTurn: false, size: NORMAL, showLast: true, showAvg: true, showDarts: true, rev: 1,
   effects: true, sound: true, voice: false, vibrate: true, freeSkills: false, start: 'list', newcomers: false,
   setup: { cfg: DEFAULT_CONFIG, players: [] },
   train: { kind: 'scoring', rounds: 20, per: 2, out: 'double', fields: [], mix: false },
@@ -208,6 +214,7 @@ const withDefaults = (s?: Partial<Settings>): Settings => ({
   ...DEFAULTS,
   ...s,
   ...oldDefaults(s),
+  size: { ...NORMAL, ...s?.size },
   train: { ...DEFAULTS.train, ...s?.train },
   setup: { players: s?.setup?.players ?? [], cfg: { ...DEFAULT_CONFIG, ...s?.setup?.cfg } },
 });
@@ -687,8 +694,10 @@ export const winnerOf = (m: Match) => resultOf(m).winner;
 /** Reihenfolge und Stand im letzten Leg eines beendeten Matches */
 export const endOf = (m: Match): Pick<Sum, 'order' | 'score'> => resultOf(m);
 
+/** Beispielspieler für die Vorschau der Größen, stehen in keiner Liste */
+export const samples: Profile[] = [];
 export const profile = (id: string): Profile =>
-  db.profiles.find((p) => p.id === id) ?? { id, name: 'Unbekannt', icon: 'target', color: '#8a8275' };
+  db.profiles.find((p) => p.id === id) ?? samples.find((p) => p.id === id) ?? { id, name: 'Unbekannt', icon: 'target', color: '#8a8275' };
 export const activeProfiles = () => db.profiles.filter((p) => !p.gone);
 
 // Was zur Statistik zählt. Statistik, Vergleich, Rekorde, Titel und Meilensteine fragen nur hier nach.

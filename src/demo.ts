@@ -19,7 +19,8 @@ const T = (s: number): Dart => ({ s, m: 3 });
 const S = (s: number): Dart => ({ s, m: 1 });
 const TURNS: Dart[][] = [[T(20), S(20), S(5)], [T(19), S(19), S(3)], [S(20), S(1), T(20)], [T(20), T(20), S(20)], [S(18), T(18), S(4)], [S(16), S(17), { s: 25, m: 1 }], [T(20), S(0), S(20)]];
 
-function demoMatch({ players: n, mode, sets }: DemoSetup, ids: string[]): Match {
+/** Match mit angefangener Aufnahme */
+export function demoMatch({ players: n, mode, sets }: Omit<DemoSetup, 'layout'>, ids: string[]): Match {
   const hero: Hero = { cls: 'warrior', skills: [] };
   const cfg = { ...DEFAULT_CONFIG, mode, sets: sets ? 3 : 1, legs: sets ? 3 : 1, heroes: mode === 'dartpg' ? Object.fromEntries(ids.map((p) => [p, hero])) : {} };
   let m: Match = { id: DEMO, at: Date.now(), players: ids, cfg, legs: [newLeg(cfg, ids)] };
@@ -30,10 +31,12 @@ function demoMatch({ players: n, mode, sets }: DemoSetup, ids: string[]): Match 
   return m;
 }
 
+export const demoPlayers = (n: number) =>
+  Array.from({ length: n }, (_, i): Profile => ({ id: `demo${i}`, name: NAMES[i % NAMES.length], icon: ICONS[i % ICONS.length], color: COLORS[i % COLORS.length] }));
+
 function show(x: DemoSetup) {
-  const ids = Array.from({ length: x.players }, (_, i) => `demo${i}`);
-  db.profiles = ids.map((id, i): Profile => ({ id, name: NAMES[i % NAMES.length], icon: ICONS[i % ICONS.length], color: COLORS[i % COLORS.length] }));
-  db.matches = [demoMatch(x, ids)];
+  db.profiles = demoPlayers(x.players);
+  db.matches = [demoMatch(x, db.profiles.map((p) => p.id))];
   db.settings = { ...db.settings, ...x.layout, sound: false, voice: false };
   db.ready = true;
   changed();

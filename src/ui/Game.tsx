@@ -9,7 +9,7 @@ import { CRICKET, addAction, bullFor, canUndo, firstOrder, isHole8Check, newLeg,
 import { blankCheck, callRest, detectInLeg, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia, type TurnView } from '../engine/types';
-import { TEST, db, findMatch, longBreak, profile, removeMatch, saveMatch, useDb, viewOf } from '../store';
+import { TEST, db, findMatch, longBreak, profile, removeMatch, saveMatch, useDb, viewOf, type Sizes } from '../store';
 import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
 import { allergyFx, announce, blankFx, casinoFx, checkFx, checkGlow, dartFx, fabiFx, misdialedFx, play, scoreFx, scoreGlow, specialFx, waitFx, type Fx } from './effects';
 import { TestSetup } from './TestSetup';
@@ -81,54 +81,72 @@ export function useSize() {
 }
 
 /** Spielerfelder, so groß wie der Platz es zulässt */
-function Scores({ m, v, order, cur }: { m: Match; v: MatchView; order: string[]; cur: Current }) {
+export function Scores({ m, v, order, cur, still }: { m: Match; v: MatchView; order: string[]; cur: Current; still?: boolean }) {
   const [ref, [w, h]] = useSize();
   const { mode } = m.cfg;
+  const s = db.settings;
+  const size = (k: keyof Sizes) => s.size[k] / 100;
   if (mode === 'cricket') {
     const col = (w - 60) / order.length;
-    const mark = Math.max(15, Math.min((h * 0.74) / 7 * 0.74, col * 0.5, 80));
-    const name = Math.max(15, Math.min(col * 0.13, h * 0.05, 34));
-    return <div ref={ref} class="scores cricket" style={{ fontSize: `${name}px` }}><CricketTable m={m} v={v} order={order} mark={mark} points={Math.max(26, Math.min(h * 0.13, col * 0.32, 130))} /></div>;
+    const text = Math.max(15, Math.min(col * 0.13, h * 0.05, 34));
+    const name = Math.min(text * size('name'), Math.max(text, col * 0.22));
+    const total = Math.max(26, Math.min(h * 0.13, col * 0.32, 130));
+    const points = Math.min(total * size('rest'), Math.max(total, Math.min(col * 0.45, h * 0.3)));
+    // Vergrößerte Punkte und Namen nehmen den Zeilen darunter Platz weg
+    const more = Math.max(0, points - total + (name - text) * 1.4);
+    const mark = Math.max(15, Math.min(((h * 0.74 - more) / 7) * 0.74, col * 0.5, 80));
+    return <div ref={ref} class="scores cricket" style={{ fontSize: `${name}px` }}><CricketTable m={m} v={v} order={order} mark={mark} points={points} /></div>;
   }
   // Mindestens so breit wie der Startwert, damit die Größe im Leg nicht springt
   const digits = Math.max(...order.map((p) => Math.max(String(bigOf(mode, v.leg.score[p])).length, mode === 'x01' || mode === 'dartpg' ? String(startFor(m.cfg, p)).length : 1)));
-  const s = db.settings;
   // Die wichtigste Zeile zuerst, was nicht passt, fällt von hinten weg
   const lines: Line[] = [];
   if (s.turnAt !== 'pad') lines.push('turn');
   if (s.showLast || (mode !== 'x01' && mode !== 'atc')) lines.push('last');
   if ((s.showAvg && mode === 'x01') || s.showDarts) lines.push('info');
-  const f = fit(w || 360, h || 300, order.length, digits, lines.map((l) => (l === 'turn' ? TURN_LINE : TEXT_LINE)), s.arrange);
+  const f = fit(w || 360, h || 300, order.length, digits, lines.map((l) => (l === 'turn' ? TURN_LINE : TEXT_LINE)), s.arrange,
+    { rest: size('rest'), name: size('name'), lines: lines.map(size) });
   return (
     <div ref={ref} class={`scores ${mode}`} style={{ gridTemplateColumns: `repeat(${f.cols}, minmax(0, 1fr))`, ...(f.min ? { gridAutoRows: `minmax(${f.min}px, 1fr)` } : {}), fontSize: `${m.cfg.sets > 1 ? Math.max(15, f.name * 0.86) : f.name}px` }}>
-      {order.map((p) => <Score key={p} m={m} v={v} p={p} compact={f.row} lines={lines.slice(0, f.lines)} rest={f.rest} cur={cur} />)}
+      {order.map((p) => <Score key={p} m={m} v={v} p={p} compact={f.row} lines={lines.slice(0, f.lines)} sizes={f.sizes} rest={f.rest} cur={cur} still={still} />)}
     </div>
   );
 }
 
 type Line = 'turn' | 'last' | 'info';
 /** Laufende Aufnahme, für das Eingabefeld und das Spielerfeld */
-interface Current { p: string; slots: number; darts: Dart[]; values: (number | undefined)[]; sum: number; bust: boolean }
+export interface Current { p: string; slots: number; darts: Dart[]; values: (number | undefined)[]; sum: number; bust: boolean }
 
 /** Die drei Darts der laufenden Aufnahme und ihre Summe */
-function TurnRow({ cur, past }: { cur?: Pick<Current, 'slots' | 'darts' | 'values' | 'sum' | 'bust'>; past?: boolean }) {
+function TurnRow({ cur, past, by, size = 1 }: { cur?: Pick<Current, 'slots' | 'darts' | 'values' | 'sum' | 'bust'>; past?: boolean; by?: string; size?: number }) {
   return (
-    <div class={`turn${past ? ' past' : ''}`}>
+    <div class={`turn${past ? ' past' : ''}${by ? ' kept' : ''}`} style={size === 1 ? undefined : { fontSize: `${size}em` }}>
       {Array.from({ length: cur?.slots ?? 3 }, (_, i) => {
         const d = cur?.darts[i];
         const val = cur?.values[i];
         return <span key={i} class={(d ? 'thrown' : '') + (d && dartLabel(d).length > 3 ? ' long' : '')}>{d ? dartLabel(d) : ''}{val !== undefined && d && val !== points(d) && <small>{val}</small>}</span>;
       })}
-      <output>{cur?.bust ? <em class="bust">Überworfen</em> : cur ? cur.sum : ''}</output>
+      <output>{cur?.bust ? <em class="bust">Überworfen</em> : cur ? cur.sum : ''}{by && <small>{by}</small>}</output>
     </div>
   );
 }
 
-function Score({ m, v, p, compact, lines, rest, cur }: { m: Match; v: MatchView; p: string; compact: boolean; lines: Line[]; rest: number; cur: Current }) {
+/** Aufnahme über dem Eingabefeld. `by` = Name, wenn die fertige Aufnahme stehen bleibt, während schon der Nächste dran ist */
+export function PadTurn({ cur, by }: { cur: Current; by?: string }) {
+  const [ref, [w]] = useSize();
+  // So breit wird die Zeile in normaler Größe, Schriften wie in style.css
+  const need = innerWidth > innerHeight ? innerHeight * 0.56 : 160;
+  const size = Math.min(db.settings.size.turn / 100, Math.max(1, (w - 24) / need));
+  return <div ref={ref} aria-live="polite" style={{ '--turn': String(size) }}><TurnRow cur={cur} by={by} /></div>;
+}
+
+function Score({ m, v, p, compact, lines, sizes, rest, cur, still }: { m: Match; v: MatchView; p: string; compact: boolean; lines: Line[]; sizes: number[]; rest: number; cur: Current; still?: boolean }) {
+  const sizeOf = (l: Line) => sizes[lines.indexOf(l) + 1];
+  const sub = (l: Line) => (sizeOf(l) === 1 ? undefined : { fontSize: `${0.8 * sizeOf(l)}em` }); // 0.8em wie .sub
   const leg = v.leg;
   const active = leg.current === p && !leg.winner;
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { if (active) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
+  useEffect(() => { if (active && !still) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
   const mine = leg.turns.filter((t) => t.p === p);
   const last = [...mine].reverse().find((t) => !t.open);
   const pts = mine.reduce((s, t) => ({ points: s.points + t.scored, darts: s.darts + (t.bust ? 3 : t.darts.length) }), { points: 0, darts: 0 });
@@ -140,20 +158,20 @@ function Score({ m, v, p, compact, lines, rest, cur }: { m: Match; v: MatchView;
   return (
     <div ref={ref} class={`score${active ? ' on' : ''}${hell ? ' hell' : ''}${dead ? ' dead' : ''}${compact ? ' compact' : ''}`} aria-current={active ? 'true' : undefined}>
       {hell && <Flames />}
-      <div class="who"><Avatar id={p} /><b>{profile(p).name}</b>
+      <div class="who" style={sizes[0] === 1 ? undefined : { fontSize: `${sizes[0]}em` }}><Avatar id={p} /><b>{profile(p).name}</b>
         {mode === 'killer' && leg.killer[p] && !dead && <Skull size="1em" aria-label="Killer" />}
         <span class="won">{m.cfg.sets > 1 && <i title="Sätze">{v.sets[p]}</i>}{(m.cfg.legs > 1 || m.cfg.sets > 1) && <i class="l" title="Legs">{v.setLegs[p]}</i>}</span></div>
       <output class="rest" style={{ fontSize: `${rest}px` }}>{bigOf(mode, leg.score[p])}</output>
-      {lines.includes('turn') && (cur.p === p ? <TurnRow cur={cur} />
+      {lines.includes('turn') && (cur.p === p ? <TurnRow cur={cur} size={sizeOf('turn')} />
         // Ohne Platz für die vorige Aufnahme steht sie bei allen, die gerade warten, in den leeren Feldern
-        : last && db.settings.showLast && !lines.includes('last') ? <TurnRow past cur={{ slots: Math.max(3, last.darts.length), darts: last.darts, values: [], sum: last.scored, bust: last.bust }} /> : <TurnRow />)}
-      {lines.includes('last') && <div class="sub">
+        : last && db.settings.showLast && !lines.includes('last') ? <TurnRow past size={sizeOf('turn')} cur={{ slots: Math.max(3, last.darts.length), darts: last.darts, values: [], sum: last.scored, bust: last.bust }} /> : <TurnRow size={sizeOf('turn')} />)}
+      {lines.includes('last') && <div class="sub" style={sub('last')}>
         {mode === 'killer' ? <>Zahl {leg.numbers[p]}, {dead ? 'ausgeschieden' : `noch ${leg.score[p]} Leben`}</>
           : mode === 'dartpg' && hero ? <span class="mana"><em style={{ width: `${(100 * (leg.mana[p] ?? 0)) / CLASSES[hero.cls].maxMp}%` }} /><b>{CLASSES[hero.cls].name}</b><b>{leg.mana[p]}/{CLASSES[hero.cls].maxMp} MP</b></span>
             : last ? <><b class={last.bust ? 'bust' : ''}>{last.bust ? 'Überworfen' : mode === 'x01' ? last.scored : `${last.scored} Treffer`}</b> <span class="darts">{last.darts.map(dartLabel).join(' ')}</span></> : 'Noch kein Wurf'}
       </div>}
       {hell && <Purgatory />}
-      {lines.includes('info') && <div class="sub info">{mode === 'x01' && db.settings.showAvg && <span>Ø {pts.darts ? num(average(pts)) : '–'}</span>}{db.settings.showDarts && <span>{thrown === 1 ? '1 Dart' : `${thrown} Darts`}</span>}</div>}
+      {lines.includes('info') && <div class="sub info" style={sub('info')}>{mode === 'x01' && db.settings.showAvg && <span>Ø {pts.darts ? num(average(pts)) : '–'}</span>}{db.settings.showDarts && <span>{thrown === 1 ? '1 Dart' : `${thrown} Darts`}</span>}</div>}
     </div>
   );
 }
@@ -505,6 +523,7 @@ export function Game({ id }: { id: string }) {
   const mark = mode === 'cricket' ? CRICKET : mode === 'atc' ? [leg.score[leg.current]] : mode === 'killer'
     ? order.filter((p) => leg.score[p] > 0 && (leg.killer[leg.current] ? p !== leg.current : p === leg.current)).map((p) => leg.numbers[p]) : undefined;
   const cur: Current = { p: turn?.p ?? leg.current, slots, darts: turn?.darts ?? [], values: pg?.values ?? [], sum: turn?.scored ?? 0, bust: !!turn?.bust };
+  const kept = !turn && last && db.settings.keepTurn ? last : undefined;
   // Cricket hat eine Tabelle statt Spielerfeldern
   const slim = db.settings.turnAt === 'tile' && mode !== 'cricket';
   const setNo = v.setOf[v.setOf.length - 1] + 1;
@@ -520,8 +539,8 @@ export function Game({ id }: { id: string }) {
       </header>
       <Scores m={m} v={v} order={order} cur={cur} />
       {order.length > 1 && !leg.winner && <Nudge m={m} p={leg.current} />}
-      <div class={`input${slim ? ' slim' : ''}`}>
-        {!slim && <div aria-live="polite"><TurnRow cur={cur} /></div>}
+      <div class={`input${slim ? ' slim' : ''}`} style={{ '--way': String(db.settings.size.way / 100) }}>
+        {!slim && (kept ? <PadTurn by={profile(kept.p).name} cur={{ p: kept.p, slots: Math.max(3, kept.darts.length), darts: kept.darts, values: [], sum: kept.scored, bust: kept.bust }} /> : <PadTurn cur={cur} />)}
         {routes[0] ? <button class="route" aria-label={`${routes[0].darts.map(dartLabel).join(' ')}, andere Wege zeigen`} onClick={() => setWays(true)}>
           <b>{routes[0].darts.map(dartLabel).join('  ')}</b>{routes.slice(1).map((r, i) => <span key={i}>{r.darts.map(dartLabel).join(' ')}</span>)}<em>Wege<ChevronRight size={18} /></em></button>
           : (mode === 'x01' || mode === 'dartpg') && <p class="route">{last && !last.open && last.notes.length ? last.notes.join('. ') : `${profile(leg.current).name} wirft`}</p>}

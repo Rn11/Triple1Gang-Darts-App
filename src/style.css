@@ -211,18 +211,21 @@ table.cricket { border-collapse: collapse; width: 100%; height: 100%; table-layo
 .cricket .shut { opacity: .4; }
 .input { flex: none; padding: 0 8px calc(8px + 0px); padding: 0 8px calc(8px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; grid-gap: 6px; gap: 6px; }
 .turn { display: flex; grid-gap: 6px; gap: 6px; align-items: stretch; }
-.turn span { flex: 1; min-height: 46px; border-bottom: 3px solid var(--line); display: flex; align-items: center; justify-content: center; grid-gap: 6px; gap: 6px; font: 700 24px/1 var(--num); text-align: center; }
+.turn span { flex: 1; min-height: 46px; min-height: calc(46px * var(--turn, 1)); border-bottom: 3px solid var(--line); display: flex; align-items: center; justify-content: center; grid-gap: 6px; gap: 6px; font: 700 24px/1 var(--num); font-size: calc(24px * var(--turn, 1)); text-align: center; }
 .turn .thrown { border-color: var(--red); }
-.turn .long { font-size: 20px !important; }
-.turn output { min-width: 72px; display: grid; place-content: center; font: 700 34px/1 var(--num); }
+.turn .long { font-size: calc(20px * var(--turn, 1)) !important; }
+.turn output { min-width: 72px; display: grid; place-content: center; font: 700 34px/1 var(--num); font-size: calc(34px * var(--turn, 1)); }
+/* Fertige Aufnahme, die stehen bleibt: Summe kleiner, damit der Name darunter die Zeile nicht höher macht */
+.kept output { font-size: calc(25px * var(--turn, 1)); text-align: center; }
+.kept output small { font: 600 13px/1.1 Barlow, sans-serif; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .turn output .bust { font-size: .55em; }
-.route { min-height: 38px; width: 100%; justify-content: flex-start; background: none; border: 0; padding: 0; font-weight: 400; display: flex; grid-gap: 14px; gap: 14px; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: 15px; }
-.route em { display: flex; align-items: center; margin-left: auto; font-style: normal; font-weight: 600; color: var(--ink); background: var(--bg); flex: none; }
+.route { min-height: 38px; min-height: calc(38px * var(--way, 1)); width: 100%; justify-content: flex-start; background: none; border: 0; padding: 0; font-weight: 400; display: flex; grid-gap: 14px; gap: 14px; align-items: center; overflow: hidden; white-space: nowrap; color: var(--muted); font-size: calc(15px * var(--way, 1)); }
+.route em { font-size: 15px; display: flex; align-items: center; margin-left: auto; font-style: normal; font-weight: 600; color: var(--ink); background: var(--bg); flex: none; }
 .ways { display: grid; grid-gap: 4px; gap: 4px; }
 .ways small { display: inline; margin-left: 14px; font: 400 15px Barlow, sans-serif; }
 .ways li { font: 700 26px/1.4 var(--num); white-space: pre; border-bottom: 1px solid var(--line); }
 .only { font: 700 56px/1 var(--num); color: var(--hot); text-align: center; }
-.route b { font: 700 24px/1 var(--num); color: var(--hot); white-space: pre; }
+.route b { font: 700 24px/1 var(--num); font-size: calc(24px * var(--way, 1)); color: var(--hot); white-space: pre; }
 .skills { display: grid; grid-gap: 6px; gap: 6px; }
 .skills p { font-size: 15px; }
 .castrow { display: flex; grid-gap: 6px; gap: 6px; flex-wrap: wrap; }
@@ -283,10 +286,13 @@ svg.board { display: block; }
   .game .bar { grid-column: 1 / -1; }
   .scores { min-height: 0; }
   .input { min-height: 0; overflow: auto; }
-  .input .turn span { min-height: 13vh; font-size: 9vh; }
-  .input .turn output { min-width: 2.2em; font-size: 10vh; }
-  .route { flex: none; font-size: 3.4vh; }
-  .route b { font-size: 6vh; }
+  .input .turn span { min-height: calc(13vh * var(--turn, 1)); font-size: calc(9vh * var(--turn, 1)); }
+  .input .turn output { min-width: 2.2em; font-size: calc(10vh * var(--turn, 1)); }
+  .input .kept output { min-width: 3.1em; font-size: calc(7.1vh * var(--turn, 1)); }
+  .input .kept output small { font-size: 3.2vh; max-width: 28vh; }
+  .route { flex: none; font-size: calc(3.4vh * var(--way, 1)); }
+  .route em { font-size: 3.4vh; }
+  .route b { font-size: calc(6vh * var(--way, 1)); }
   /* Chrome 64 verteilt fr-Zeilen nur bei fester Höhe, darum absolut statt per Flexbox gestreckt */
   .padbox { position: relative; flex: 1 0 200px; }
   .input .pad { position: absolute; top: 0; right: 0; bottom: 0; left: 0; }
@@ -678,3 +684,14 @@ body { padding-left: env(safe-area-inset-left); padding-right: env(safe-area-ins
   .preview { grid-template-columns: minmax(0, 1fr) 380px; align-items: start; }
 }
 @media (max-width: 899px) { .stagebox { position: static; } }
+
+/* Größen einstellen: die echte Spielansicht, verkleinert. Sie bleibt beim Blättern stehen. */
+.sizes { display: grid; grid-gap: 16px; gap: 16px; }
+.sizes .stagebox { position: sticky; top: 56px; }
+.sizes .screen { position: relative; pointer-events: none; }
+.sizes .real { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.sizes .stepper output { min-width: 76px; }
+@media (orientation: landscape) {
+  .page.wide { max-width: none; }
+  .sizes { grid-template-columns: minmax(0, 1fr) minmax(280px, 340px); align-items: start; }
+}
