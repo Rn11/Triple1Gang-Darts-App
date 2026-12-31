@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo } from 'preact/hooks';
-import { ChevronRight, Medal, PartyPopper, Star, TrendingUp, Trophy } from 'lucide-preact';
+import { ChevronRight, Medal, PartyPopper, TrendingUp, Trophy } from 'lucide-preact';
 import { dartLabel } from '../engine/board';
 import type { MatchView } from '../engine/match';
 import { landmarks, newRecords, type Landmark } from '../engine/records';
@@ -9,7 +9,7 @@ import type { Match } from '../engine/types';
 import { counts, db, isRated, profile, ratedMatches, viewOf } from '../store';
 import { Avatar, amount, byCount, go, num } from './bits';
 import { partyHorn } from './effects';
-import { newAwards } from './Player';
+import { TitleIcon, newAwards } from './Player';
 
 const times = (name: string, n: number) => (n > 1 ? `${n}x ${name}` : name);
 /** Was ein Spieler in diesem Match Besonderes geworfen hat */
@@ -23,6 +23,7 @@ const special = (s: Stats): string[] => {
     ...(s.quasi106 ? ['Quasi 106'] : []),
     ...checks,
     ...(s.littler.hit ? [times('Littler', s.littler.hit)] : []),
+    ...(s.tactical ? [times('Taktische Null', s.tactical)] : []),
     ...named,
   ];
 };
@@ -82,7 +83,7 @@ export function Highlights({ m, v, children }: { m: Match; v: MatchView; childre
         <li key={r.p + r.label}><TrendingUp size={28} />
           <span>{r.label}: {amount(r.kind, r.value)}<small>{profile(r.p).name}{r.old !== undefined && `, vorher ${amount(r.kind, r.old)}`}</small></span></li>))}</ul></section>}
       {fresh.length > 0 && <section><h2>Neu freigeschaltet</h2><ul class="rows">{fresh.map((t) => <li key={t.p + t.name}><button onClick={() => go('player-' + t.p)}>
-        {t.stage ? <Medal size={32} class={`medal s${t.stage}`} /> : t.hard ? <Star size={32} class="gold" /> : <Avatar id={t.p} />}<span>{t.name}<small>{profile(t.p).name}{t.stage ? ', Meilenstein' : ', Titel'}</small></span><ChevronRight /></button></li>)}</ul></section>}
+        {t.stage ? <Medal size={32} class={`medal s${t.stage}`} /> : t.kind ? <TitleIcon kind={t.kind} size={32} /> : <Avatar id={t.p} />}<span>{t.name}<small>{profile(t.p).name}{t.stage ? ', Meilenstein' : t.from?.length ? `, Titel übernommen von ${t.from.map((o) => profile(o).name).join(', ')}` : ', Titel'}</small></span><ChevronRight /></button></li>)}</ul></section>}
       {extras.length > 0 && <section><h2>Besonderes</h2><ul class="rows">{extras.map(({ p, list }) => <li key={p}><Avatar id={p} /><span>{profile(p).name}<small>{list.join(', ')}</small></span></li>)}</ul></section>}
     </>
   );

@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'preact/hooks';
-import { ChartColumn, ChevronRight, Dumbbell, Lock, Medal, Pencil, Star, Trophy } from 'lucide-preact';
-import { STAGES, awards, type Awards } from '../engine/awards';
+import { ChartColumn, ChevronRight, Crown, Dumbbell, Heart, Lock, Medal, Pencil, Star, Trophy } from 'lucide-preact';
+import { STAGES, awards, type Awards, type Title, type TitleKind } from '../engine/awards';
+import { CROWNS, crownTitles, crowns } from '../engine/crowns';
 import { average, computeStats, form, inAllModes } from '../engine/stats';
 import { FORMAT_NAMES } from '../engine/tournament';
 import type { Match } from '../engine/types';
-import { counts, db, isRated, profile, ratedMatches, resultsFor, save, useDb, viewOf, winnerOf } from '../store';
-import { Avatar, Page, byCount, day, go, num, pct, stamp } from './bits';
+import { counts, db, isRated, profile, ratedMatches, ratedProfiles, resultsFor, save, useDb, viewOf, winnerOf } from '../store';
+import { Avatar, Page, amount, byCount, day, go, num, pct, stamp } from './bits';
 import { MatchList, Tile } from './Stats';
 import { LineChart } from './LineChart';
 import { ProfileEditor } from './Profiles';
@@ -14,30 +15,52 @@ import { sinceHint } from './Since';
 // Matches, Turniere und Profile werden bei jeder Änderung als neue Liste gesetzt, darum genügt der Vergleich der Listen
 let seen: unknown[] = [];
 let cache: Record<string, Awards> = {};
+let held: ReturnType<typeof crowns> | undefined;
 /** Wer nicht zur Statistik zählt, bekommt auch keine Titel, Meilensteine und Trophäen. */
 export function awardsOf(id: string): Awards {
   const now = [ratedMatches(), db.tours, db.profiles];
   if (now.some((x, i) => x !== seen[i])) {
     seen = now;
     cache = {};
+    held = undefined;
   }
   return (cache[id] = cache[id] ?? (counts(id) ? awards(id, ratedMatches(), db.tours, resultsFor, viewOf, winnerOf) : awards(id, [], [], resultsFor)));
 }
-/** Der gewählte Titel, solange er noch verdient ist (eine Korrektur kann ihn wieder nehmen). */
-export const titleOf = (id: string) => {
+const careersOf = (of: (id: string) => Awards) => Object.fromEntries(ratedProfiles().map((p) => [p.id, of(p.id).career]));
+/** Titel, die nur einer haben kann. Dafür müssen alle Profile ausgewertet sein, darum erst auf Nachfrage. */
+function crownsNow() {
+  awardsOf(''); // verwirft Veraltetes
+  return (held = held ?? crowns(careersOf(awardsOf)));
+}
+export const crownsOf = (id: string): Title[] => crownTitles(crownsNow(), id, amount);
+/** Alle freigeschalteten Titel, die sich am Profil zeigen lassen */
+export const wonTitles = (id: string) => [...crownsOf(id), ...awardsOf(id).titles].filter((t) => t.done);
+/** Der gewählte Titel, solange er noch verdient ist (eine Korrektur oder ein Besserer kann ihn wieder nehmen). */
+export const titleOf = (id: string): Title | undefined => {
   const chosen = profile(id).title;
-  return chosen ? awardsOf(id).titles.find((t) => t.id === chosen && t.done)?.name : undefined;
+  if (!chosen) return;
+  return (chosen in CROWNS ? crownsOf(id) : awardsOf(id).titles).find((t) => t.id === chosen && t.done);
 };
+export const TitleName = ({ t }: { t: Title }) => <span class={`title ${t.kind ?? ''}`}>{t.name}</span>;
+const TITLE_ICON: Record<TitleKind, [typeof Star, string]> = { hard: [Star, 'Besonders schwer'], special: [Heart, 'Der Gang gewidmet'], crown: [Crown, 'Kann nur einer haben'] };
+export function TitleIcon({ kind, size }: { kind: TitleKind; size: number }) {
+  const [I, label] = TITLE_ICON[kind];
+  return <I size={size} class={`t-${kind}`} aria-label={label} />;
+}
 
 /** Titel und Meilensteine, die erst durch dieses Match dazugekommen sind. */
-export function newAwards(m: Match): { p: string; name: string; stage?: number; hard?: boolean }[] {
+export function newAwards(m: Match): { p: string; name: string; stage?: number; kind?: TitleKind; from?: string[] }[] {
   if (!isRated(m)) return [];
   const before = ratedMatches().filter((x) => x.id !== m.id);
+  const past = Object.fromEntries(m.players.filter(counts).map((p) => [p, awards(p, before, db.tours, resultsFor, viewOf, winnerOf)]));
+  // Wer nicht mitgespielt hat, steht noch genauso da wie vor dem Match
+  const old = crowns(careersOf((p) => past[p] ?? awardsOf(p)));
   return m.players.filter(counts).flatMap((p) => {
-    const had = awards(p, before, db.tours, resultsFor, viewOf, winnerOf);
+    const had = past[p];
     const now = awardsOf(p);
     return [
-      ...now.titles.filter((t, i) => t.done && !had.titles[i].done).map((t) => ({ p, name: t.name, hard: t.hard })),
+      ...crownsOf(p).filter((t) => t.done && !old[t.id].holders.includes(p)).map((t) => ({ p, name: t.name, kind: t.kind, from: old[t.id].holders.filter((o) => !t.holders!.includes(o)) })),
+      ...now.titles.filter((t, i) => t.done && !had.titles[i].done).map((t) => ({ p, name: t.name, kind: t.kind })),
       ...now.milestones.filter((x, i) => x.stage > had.milestones[i].stage).map((x) => ({ p, name: `${num(x.steps[x.stage - 1], 0)}x ${x.name}`, stage: x.stage })),
     ];
   });
@@ -53,6 +76,7 @@ function Overview({ id, matches }: { id: string; matches: Match[] }) {
   const x = s.x01.turns > 0;
   const known = [
     ...Object.entries(s.named),
+    ['Taktische Null', s.tactical] as const,
     ['Littler', s.littler.hit] as const,
     ['106 über D8, D25, D20', s.gag106[3]] as const,
     ...Object.entries(s.checks),
@@ -77,6 +101,16 @@ function Overview({ id, matches }: { id: string; matches: Match[] }) {
   );
 }
 
+/** Titel, die noch fehlen */
+function Locked({ title, hint, list }: { title?: string; hint?: string; list: Title[] }) {
+  const open = list.filter((t) => !t.done);
+  if (!open.length) return null;
+  return (
+    <>{title && <h3>{title}</h3>}{hint && <p class="hint">{hint}</p>}<ul class="rows locked">{open.map((t) => (
+      <li key={t.id} class={t.kind}>{t.kind ? <TitleIcon kind={t.kind} size={20} /> : <Lock size={20} />}<span>{t.name}<small>{t.text}</small></span>{t.goal > 1 && <b>{num(t.have, 0)}/{num(t.goal, 0)}</b>}</li>))}</ul></>
+  );
+}
+
 export function Player({ id }: { id: string }) {
   const { group } = useDb();
   const [edit, setEdit] = useState(false);
@@ -84,11 +118,12 @@ export function Player({ id }: { id: string }) {
   if (!p || p.gone) return <Page title="Profil"><p class="empty">Dieses Profil gibt es nicht mehr.</p></Page>;
   const a = awardsOf(id);
   const title = titleOf(id);
-  const got = a.titles.filter((t) => t.done);
+  const kings = crownsOf(id);
+  const got = wonTitles(id);
   const wear = (t?: string) => save('profiles', { ...p, title: t });
   return (
     <Page title="Profil" actions={<button class="icon" aria-label="Profil bearbeiten" onClick={() => setEdit(true)}><Pencil /></button>}>
-      <div class="champion"><Avatar id={id} size={72} /><p><b>{p.name}</b>{title ?? 'Noch kein Titel gewählt'}</p></div>
+      <div class="champion"><Avatar id={id} size={72} /><p><b>{p.name}</b>{title ? <TitleName t={title} /> : 'Noch kein Titel gewählt'}</p></div>
       {group && <p class="hint">Dieses Profil gilt für die ganze Online-Gruppe und ist auf allen ihren Geräten zu sehen{group.at ? `. Zuletzt abgeglichen am ${stamp(group.at)}` : ''}.</p>}
       {p.guest ? <p class="hint">{p.name} zählt nicht zur Statistik, also gibt es hier auch keine Titel, Meilensteine und Trophäen. Unter „Profil bearbeiten“ lässt sich das jederzeit ändern, dann zählen auch alle bisherigen Matches.</p> : <Overview id={id} matches={ratedMatches()} />}
       {!p.guest && <button onClick={() => go('stats-' + id)}><ChartColumn size={20} />Ganze Statistik</button>}
@@ -105,13 +140,18 @@ export function Player({ id }: { id: string }) {
               <i class="meter"><i style={{ width: `${next ? (100 * (x.have - from)) / (next - from) : 100}%` }} /></i></span></li>); })}</ul>
       </section>
       <section><h2>Titel</h2>
-        <p class="hint">{got.length} von {a.titles.length} freigeschaltet. {got.length ? 'Tippe auf einen Titel, um ihn am Profil zu zeigen.' : 'Freigeschaltete Titel kannst du am Profil zeigen.'}</p>
+        <p class="hint">{got.length} von {a.titles.length + kings.length} freigeschaltet. {got.length ? 'Tippe auf einen Titel, um ihn am Profil zu zeigen.' : 'Freigeschaltete Titel kannst du am Profil zeigen.'}</p>
         {got.length > 0 && <div class="pick" role="radiogroup" aria-label="Titel am Profil">
-          {got.map((t) => <button key={t.id} role="radio" aria-checked={p.title === t.id} class={t.hard ? 'hard' : ''} onClick={() => wear(t.id)}>{t.hard && <Star size={22} aria-label="Besonders schwer" />}<span>{t.name}<small>{t.text}</small></span></button>)}
+          {got.map((t) => <button key={t.id} role="radio" aria-checked={p.title === t.id} class={t.kind} onClick={() => wear(t.id)}>{t.kind && <TitleIcon kind={t.kind} size={22} />}<span>{t.name}<small>{t.text}{t.best && `: ${t.best}`}</small></span></button>)}
           <button role="radio" aria-checked={!title} onClick={() => wear()}><span>Keinen Titel zeigen</span></button>
         </div>}
-        {[false, true].map((hard) => { const list = a.titles.filter((t) => !t.done && t.hard === hard); return list.length > 0 && <>{hard && <h3>Besonders schwer</h3>}<ul class="rows locked">{list.map((t) => (
-          <li key={t.id} class={t.hard ? 'hard' : ''}>{t.hard ? <Star size={20} aria-label="Besonders schwer" /> : <Lock size={20} />}<span>{t.name}<small>{t.text}</small></span>{t.goal > 1 && <b>{num(t.have, 0)}/{num(t.goal, 0)}</b>}</li>))}</ul></>; })}
+        <Locked list={a.titles.filter((t) => !t.kind)} />
+        <h3>Nur einer kann sie haben</h3>
+        <p class="hint">Diese Titel gehören dem Besten aller Profile und wechseln, sobald jemand besser ist. Bei Gleichstand teilt man sie sich.</p>
+        <ul class="rows locked">{kings.filter((t) => !t.done).map((t) => (
+          <li key={t.id} class="crown"><TitleIcon kind="crown" size={20} /><span>{t.name}<small>{t.text}</small><small>{t.best ? `Zurzeit ${t.holders!.map((o) => profile(o).name).join(', ')} mit ${t.best}` : 'Noch frei'}</small></span></li>))}</ul>
+        <Locked title="Der Gang gewidmet" hint="Jeder kann sie bekommen, auch wer nicht so heißt." list={a.titles.filter((t) => t.kind === 'special')} />
+        <Locked title="Besonders schwer" list={a.titles.filter((t) => t.kind === 'hard')} />
       </section>
       </>}
       {edit && <ProfileEditor id={id} onClose={() => setEdit(false)} />}

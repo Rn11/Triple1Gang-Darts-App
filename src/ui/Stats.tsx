@@ -127,6 +127,8 @@ export function Statistics({ player }: { player?: string }) {
   const wrong = Object.entries(s.wrong).sort(byCount);
   const wrongTile = (label: string, ring: 'D' | 'T') => <Tile label={label} value={String(wrongs(s, ring))} sub={wrong.filter(([n]) => n[0] === ring).slice(0, 2).map(([n, c]) => `${n} ${c}x`).join(', ')} />;
   const checks = Object.entries(s.checks).sort(byCount);
+  const bulls = Object.entries(s.bulls);
+  const allBulls = bulls.reduce((n, [, c]) => n + c, 0);
   const rated = Math.max(1, list.reduce((n, m) => n + (m.cfg.mode !== 'x01' ? 0 : player ? 1 : m.players.filter(counts).length), 0));
   return (
     <Page title="Statistiken">
@@ -150,7 +152,8 @@ export function Statistics({ player }: { player?: string }) {
           </> : <><Tile label="Matches" value={String(list.length)} /><Tile label="Sätze" value={String(s.sets.hit)} /><Tile label="Legs" value={String(s.legs.hit)} /></>}
           <Tile label="Darts geworfen" value={num(s.darts, 0)} sub={`${num(s.misses, 0)} ohne Punkte (${q(s.misses, s.darts)})`} />
           <Tile label="Triple 0 (drei Fehlwürfe)" value={String(blanks)} sub={x ? `davon ${s.blank.finish} beim Checken` : `${q(blanks, s.fullTurns)} der Aufnahmen`} />
-        </div></section>
+          {x && <Tile label="Taktische Nullen (X01)" value={num(s.tactical, 0)} sub={`${q(s.tactical, s.x01.turns)} der Aufnahmen`} />}
+        </div>{x && <p class="hint">Taktische Null: Eine oder zwei Nullen in einer Aufnahme ab 171 Rest. Zählt immer, auch wenn kein Effekt kommt.</p>}</section>
         {x && <>
           <section><h2>Averages (X01)</h2><div class="tiles">
             <Tile label="3-Dart-Average" value={num(average(s.x01), 2)} sub={`${num(s.x01.points, 0)} Punkte in ${num(s.x01.turns, 0)} Aufnahmen`} />
@@ -184,7 +187,8 @@ export function Statistics({ player }: { player?: string }) {
           {s.checkout.hit > 0 && <section><h2>Finishes</h2><table class="data bars"><tbody>
             {FINISHES.map((n) => <tr key={n}><th scope="row">{n}+</th><td class="bar blue"><i style={{ width: `${(100 * s.finishes[n]) / s.checkout.hit}%` }} /></td><td>{s.finishes[n]}</td><td>{q(s.finishes[n], s.checkout.hit)}</td></tr>)}
           </tbody></table>
-            {checks.length > 0 && <table class="data"><tbody>{checks.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.checkout.hit)} der Checks</td></tr>)}</tbody></table>}</section>}
+            {(checks.length > 0 || bulls.length > 0) && <table class="data"><tbody>{checks.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.checkout.hit)} der Checks</td></tr>)}
+              {bulls.length > 0 && <tr><th scope="row">Nur mit Bulls<small>{bulls.map(([n, c]) => `${n}: ${c}x`).join(', ')}</small></th><td>{allBulls}</td><td>{q(allBulls, s.checkout.hit)} der Checks</td></tr>}</tbody></table>}</section>}
         </>}
         {s.mpr.rounds > 0 && <section><h2>Cricket</h2><div class="tiles"><Tile label="Marks pro Runde" value={num(s.mpr.marks / s.mpr.rounds, 2)} /></div></section>}
         <Totals s={s} />
@@ -203,6 +207,7 @@ export function Statistics({ player }: { player?: string }) {
               {gag > 0 && <tr><th scope="row">106 über D8, D25, D20<small>nur D8: {s.gag106[1]}, D8 + D25: {s.gag106[2]}</small></th><td>{s.gag106[3]}</td><td>von {gag} {gag === 1 ? 'Versuch' : 'Versuchen'}</td></tr>}
               {s.quasi106 > 0 && <tr><th scope="row">Quasi 106 (über zwei Aufnahmen)</th><td>{s.quasi106}</td><td /></tr>}
               {s.tactical > 0 && <tr><th scope="row">Taktische Null</th><td>{s.tactical}</td><td>{q(s.tactical, s.x01.turns)} der Aufnahmen</td></tr>}
+              {s.ditto > 0 && <tr><th scope="row">Zweimal dieselben drei Darts</th><td>{s.ditto}</td><td>{q(s.ditto, s.x01.turns)} der Aufnahmen</td></tr>}
               {Object.entries(s.named).sort(byCount).map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td><td>{q(c, s.fullTurns)} der Aufnahmen</td></tr>)}
             </tbody></table>}</section>
         <section><h2>Spezialwürfe</h2>

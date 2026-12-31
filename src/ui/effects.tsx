@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import { SPECIALS, type PICKABLE, type Special } from '../engine/board';
+import { SPECIALS, dartLabel, type Dart, type PICKABLE, type Special } from '../engine/board';
 import { finishTier, type SpecialTurn } from '../engine/specials';
 import type { TurnView } from '../engine/types';
 import { quality, watch } from '../perf';
@@ -111,6 +111,18 @@ const SOUNDS: Record<Kind, () => void> = {
   // Grillen zirpen
   Warten: () => [0, 0.75, 1.5].forEach((t) => [0, 0.06, 0.12, 0.18].forEach((k) => tone(4300, t + k, 0.045, 'sine', 0.12))),
   Kartoffel: () => { [0, 0.3].forEach((t) => { noise(t, 0.1, 300, 1); tone(130, t, 0.18, 'sine', 0.7, 60); }); [659, 880].forEach((f, i) => tone(f, 0.6 + i * 0.14, 0.4, 'square', 0.1)); },
+  // Knarren, zwei Türen schlagen auf, dann ein Tusch
+  'Double In': () => { tone(95, 0, 0.45, 'sawtooth', 0.1, 210); [0.45, 0.55].forEach((t) => { noise(t, 0.16, 260, 1); tone(85, t, 0.25, 'sine', 0.8, 35); }); [523, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.75 + i * 0.12, i === 4 ? 0.9 : 0.12, 'square', 0.11)); },
+  // Motor heult auf, dann pfeift der Schiedsrichter ab
+  Frühstart: () => { tone(70, 0, 0.9, 'sawtooth', 0.16, 340); noise(0.1, 0.8, 500, 0.4); [0.95, 1.3].forEach((t, i) => { for (let k = 0; k < (i ? 9 : 4); k++) tone(k % 2 ? 2700 : 2450, t + k * 0.05, 0.05, 'square', 0.1); }); },
+  // Boom Bap mit Bass
+  '187': () => {
+    const beat = 0.33;
+    [0, 2.5, 4, 6.5, 8].forEach((b) => tone(130, b * beat, 0.22, 'sine', 0.9, 38));
+    [2, 6, 10].forEach((b) => noise(b * beat, 0.16, 1900, 1));
+    for (let b = 0; b < 11; b++) noise(b * beat, 0.04, 8000, 0.35);
+    [55, 55, 65, 49, 55].forEach((f, i) => tone(f, i * 2 * beat, 0.6, 'sawtooth', 0.12));
+  },
   Chips: crunch,
   Flips: () => [0, 0.14, 0.3].forEach((t) => noise(t, 0.12, 1100, 0.9)),
   Zwiebelringe: () => { crunch(); tone(500, 0.5, 0.35, 'sine', 0.2, 900); },
@@ -156,6 +168,7 @@ const LOOK: Partial<Record<Kind, string>> = {
   'TRIPLE 1 GANG': 'gang', 'TRIPLE 5 GANG': 'gang five',
   ÖLF: 'scene seal', Fabi: 'scene spy', Casino: 'scene casino', 'Mathe-Mann': 'chalk', 'Gut gelegt': 'scene laid', Verwählt: 'scene phone',
   'Single-Allergie': 'scene sneeze', Warten: 'scene snail', Kartoffel: 'scene potato',
+  'Double In': 'doors', Frühstart: 'scene race', '187': 'scene rap',
 };
 const GLASS = <><path d="M9 6h18l-3 25H12Z" fill="#dfeef2" opacity=".55" /><path d="M10 14h16l-2 15H12Z" fill="#e6a93c" /><path d="M9 6h18l-3 25H12Z" fill="none" stroke="#f5efe2" stroke-width="2" /></>;
 const STAR = 'M18 3l4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1Z';
@@ -172,6 +185,7 @@ const SHAPES: Partial<Record<Kind, preact.JSX.Element>> = {
   'Double-Double': tag('D+D', '#7d55b8'),
   'TRIPLE 1 GANG': tag('T1', '#1f7a48'),
   'TRIPLE 5 GANG': tag('T5', '#c8362e'),
+  'Double In': tag('D', '#1f7a48'),
   'Bullseye-Finish': <><circle cx="18" cy="18" r="16" fill="#e8d9b5" /><circle cx="18" cy="18" r="11" fill="#1f7a48" /><circle cx="18" cy="18" r="5.5" fill="#c8362e" /></>,
   Straße: tag('+1', '#4a4a4a'),
   Chips: <><path d="M4 22C2 10 16 2 27 6s9 18-2 23S6 32 4 22Z" fill="#eebc4a" /><path d="M9 21c1-7 8-11 15-9" stroke="#c48a22" stroke-width="2" fill="none" /></>,
@@ -201,8 +215,9 @@ type Art = keyof typeof ART;
 /** Großes Bild in der Mitte */
 const HERO: Partial<Record<Kind, Art>> = {
   ÖLF: 'seal', Fabi: 'spy', Casino: 'slot', 'Gut gelegt': 'hen', Verwählt: 'phone', 'Single-Allergie': 'sneeze', Warten: 'snail', Kartoffel: 'potato',
+  Frühstart: 'flag', '187': 'boombox',
 };
-const BITS: Partial<Record<Kind, Art>> = { 'Gut gelegt': 'egg', Verwählt: 'phone', 'Single-Allergie': 'heart', Warten: 'glass', Kartoffel: 'potato', Beilage: 'cup' };
+const BITS: Partial<Record<Kind, Art>> = { 'Gut gelegt': 'egg', Verwählt: 'phone', 'Single-Allergie': 'heart', Warten: 'glass', Kartoffel: 'potato', Beilage: 'cup', Frühstart: 'flag', '187': 'note' };
 const Picture = ({ art, ...rest }: { art: Art; class?: string }) => <svg viewBox="0 0 36 36" {...rest} dangerouslySetInnerHTML={{ __html: ART[art] }} />;
 /** Kopfrechnen auf der Tafel des Mathe-Manns: Text, links und oben in Prozent */
 const SUMS: [string, number, number][] = [['3 − 19 = ?', 6, 8], ['T20 = 70', 62, 12], ['40 : 2 = D10', 10, 74], ['501 − 60 = 451', 54, 80], ['17 + 17 = 36', 74, 68], ['π · 180', 4, 44]];
@@ -245,6 +260,10 @@ export const dartFx = (x: Special): Fx => ({ title: SPECIALS[x], look: 'small', 
 const CASINO = ['FRÄNKSETÄNK nimmt das Casino aus!', 'Frank sprengt die Bank!', 'Frank hat jetzt Hausverbot im Casino!', 'FRÄNKSETÄNK gehört die 7!', 'Das Casino ruft Frank ein Taxi!'];
 export const casinoFx = (glow?: Glow, sub = 'Schon wieder nur 7er'): Fx => specialFx({ kind: 'Casino', name: pick(CASINO), sub }, glow);
 export const fabiFx = (own: boolean, glow?: Glow): Fx => specialFx({ kind: 'Fabi', name: 'Fabi, bist du es?', sub: own ? 'Signature-Wurf' : undefined }, glow);
+/** Double beim Punkten, lange vor dem ersten möglichen Check */
+export const earlyFx = (name: string, d: Dart): Fx => specialFx({ kind: 'Frühstart', name: `${name} ist schon am checken`, sub: `${dartLabel(d)} beim Scoring` });
+export const kizFx = (): Fx =>
+  ({ ...specialFx({ kind: '187', name: 'Wieso bin ich bei K.I.Z gelandet, ich wär lieber bei 187?', speak: 'Wieso bin ich bei K I Z gelandet, ich wär lieber bei eins acht sieben?' }), ms: 4500 });
 export const misdialedFx = (): Fx => specialFx({ kind: 'Verwählt', name: 'Verwählt!', sub: 'Kein Anschluss unter dieser Nummer' });
 /** `strong`: mit Bild und Herzen statt nur als kurze Zeile */
 export const allergyFx = (strong: boolean): Fx =>
@@ -299,7 +318,7 @@ export function announce(name: string, match: boolean) {
   if (db.settings.voice) say(match ? `${name} gewinnt das Match` : `Leg für ${name}`, true);
 }
 
-const BEAM: Kind[] = ['Shanghai', 'Littler', 'Bullseye-Finish', 'TRIPLE 1 GANG', 'TRIPLE 5 GANG', 'Casino'];
+const BEAM: Kind[] = ['Shanghai', 'Littler', 'Bullseye-Finish', 'TRIPLE 1 GANG', 'TRIPLE 5 GANG', 'Casino', 'Double In'];
 export function Effects() {
   const [s, set] = useState<Show>();
   const [, redraw] = useState(0);
@@ -331,6 +350,8 @@ export function Effects() {
       {kind === 'Big Fish' && <svg class="whopper" viewBox="0 0 36 36">{SHAPES['Big Fish']}</svg>}
       {(kind === 'TRIPLE 1 GANG' || kind === 'TRIPLE 5 GANG') && <div class="crew">{[0, 1, 2].map((i) => <svg key={i} viewBox="0 0 36 36">{SHAPES[kind]}</svg>)}</div>}
       {kind === 'Mathe-Mann' && SUMS.map(([t, x, y], i) => <b key={t} class="sum" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${0.25 + i * 0.22}s` }}>{t}</b>)}
+      {kind === 'Double In' && <><i class="door l" /><i class="door r" /></>}
+      {kind === 'Frühstart' && <i class="checkers" />}
       {kind === 'Fabi' && <i class="torch" />}
       {hero && <Picture art={hero} class="hero" />}
       {kind === 'ÖLF' && <Picture art="seal" class="hero two" />}
