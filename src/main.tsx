@@ -25,6 +25,7 @@ import { Options } from './ui/Options';
 import { Player } from './ui/Player';
 import { Profiles } from './ui/Profiles';
 import { RecordBook } from './ui/RecordBook';
+import { Sizes } from './ui/Sizes';
 import { Saved, openMatches } from './ui/Saved';
 import { Setup } from './ui/Setup';
 import { Planner } from './ui/Planner';
@@ -92,7 +93,7 @@ function App() {
     play: () => <Setup />, game: () => <Game key={id} id={id} />, profiles: () => <Profiles />, stats: () => <Statistics player={id} />,
     player: () => <Player id={id} />, saved: () => <Saved />, compare: () => <Compare />, matches: () => <Matches />, records: () => <RecordBook />,
     options: () => <Options />, tours: () => <Tournaments />, newtour: () => <NewTournament />, tour: () => <TournamentPage id={id} />, plan: () => <Planner id={id} />,
-    training: () => <Trainings key={id} player={id} />, drill: () => <Drill key={id} id={id} />, preview: () => <Preview />, [DEMO]: () => <Game id={DEMO} />,
+    training: () => <Trainings key={id} player={id} />, drill: () => <Drill key={id} id={id} />, preview: () => <Preview />, sizes: () => <Sizes />, [DEMO]: () => <Game id={DEMO} />,
   }[page];
   return <>{view ? view() : <Home />}<Effects /></>;
 }

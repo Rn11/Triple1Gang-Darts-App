@@ -52,9 +52,9 @@ export function Face({ p, size = 40 }: { p: { icon: string; color: string; photo
   );
 }
 
-export function Page({ title, children, actions, foot, broad }: { title: string; broad?: boolean; children: ComponentChildren; actions?: ComponentChildren; foot?: ComponentChildren }) {
+export function Page({ title, children, actions, foot, broad, wide }: { title: string; broad?: boolean; wide?: boolean; children: ComponentChildren; actions?: ComponentChildren; foot?: ComponentChildren }) {
   return (
-    <div class={`page${broad ? ' broad' : ''}`}>
+    <div class={`page${broad ? ' broad' : ''}${wide ? ' wide' : ''}`}>
       <header class="bar">
         <button class="icon" aria-label="Zurück" onClick={() => back()}><ArrowLeft /></button>
         <h1>{title}</h1>
@@ -98,8 +98,8 @@ export function Seg<T extends string | number>({ label, value, options, onChange
   );
 }
 
-export function Stepper({ label, value, min, max, step = 1, onChange, sign }: {
-  label: string; value: number; min: number; max: number; step?: number; onChange: (n: number) => void; sign?: boolean;
+export function Stepper({ label, value, min, max, step = 1, onChange, sign, unit = '' }: {
+  label: string; value: number; min: number; max: number; step?: number; onChange: (n: number) => void; sign?: boolean; unit?: string;
 }) {
   const go = (n: number) => onChange(Math.min(max, Math.max(min, n)));
   return (
@@ -107,7 +107,7 @@ export function Stepper({ label, value, min, max, step = 1, onChange, sign }: {
       <span>{label}</span>
       <div class="stepper">
         <button aria-label={`${label} verringern`} disabled={value <= min} onClick={() => go(value - step)}>−</button>
-        <output>{sign && value > 0 ? '+' : ''}{value}</output>
+        <output>{sign && value > 0 ? '+' : ''}{value}{unit}</output>
         <button aria-label={`${label} erhöhen`} disabled={value >= max} onClick={() => go(value + step)}>+</button>
       </div>
     </div>

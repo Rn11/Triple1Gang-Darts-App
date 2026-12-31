@@ -19,6 +19,7 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 - `src/engine/fit.ts`: verteilt die Spielerfelder auf den Bildschirm und rechnet aus, wie groß die Zahlen werden können.
 - `src/engine/training.ts`: Practice-Mode (Scoring und Check-outs). Trainings sind eine eigene Tabelle und zählen nicht zur Statistik.
 - `src/demo.ts` und `src/ui/Preview.tsx`: Layout-Vorschau im Browser. Sie lädt die App mit Beispieldaten in einem Rahmen, ohne den Speicher anzufassen.
+- `src/ui/Sizes.tsx`: Größen der Spielansicht mit Vorschau, auch in der Android-App. Sie zeigt die echten Bausteine aus `Game.tsx`, verkleinert per `transform`.
 - `src/ui/`: Oberfläche (Preact).
 - `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung. Das Testspiel (`db.test`) liegt bewusst neben den Matches, damit es nirgends mitzählt.
 - Was zur Statistik zählt, entscheiden nur `ratedMatches`, `isRated`, `counts` und `ratedProfiles` in `src/store.ts`: Profile mit `guest` und Matches vor `statsFrom()` fehlen in Statistik, Rekorden, Titeln und Meilensteinen. Turniere und Reihenfolge rechnen weiter mit allen Matches.
@@ -43,6 +44,7 @@ Unter Optionen erstellt ein Gerät eine Gruppe, die anderen treten mit dem Code 
 - **Admin-Mode:** Beim Erstellen legt man eine Admin-PIN fest, in Gruppen ohne Admin tut es das erste Gerät in den Optionen. Der Prüfwert der PIN liegt als `group_admin` bei den Daten, `isAdmin()` in `src/store.ts` sagt, ob ein Gerät alles darf (ohne Gruppe immer). Nur im Admin-Mode gibt es mehr als ein Profil pro Gerät, das Zusammenführen und Löschen von Profilen (sonst entsteht ein Löschantrag, Feld `wish`) und „Statistik zurücksetzen“. Das prüft die App, nicht der Server: Es schützt vor Versehen, nicht vor Angreifern mit Gruppencode, und Versionen vor 0.12.0 kennen es nicht.
 - PIN vergessen und nirgends mehr Admin: in der Konsole unter `groups/<Code>/items/group_admin` das Feld `d` leeren und `u` auf die aktuelle Zeit setzen. Danach kann die Gruppe eine neue PIN festlegen. Den Eintrag nicht löschen, das bemerken die Geräte nicht.
 - Jedes Gerät meldet sich als `devices_<Kennung>` beim Start und dann alle 15 Minuten für die Geräteliste.
+- **Geräten Profile zuordnen:** Der Admin schreibt `devices_<Kennung>-own` mit `own:<Profil>`, das Gerät übernimmt es beim nächsten Abgleich einmal (`takeGiven`). Kein JSON, damit Versionen vor 0.14.0 den Eintrag übergehen.
 - Beim Verlassen bleiben die Daten auf dem Gerät und in der Gruppe. Ganz löschen lässt sich eine Gruppe nur in der Konsole.
 
 Abgleich und Regeln gegen den Emulator testen (braucht Java 21 oder neuer):

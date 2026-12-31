@@ -259,6 +259,46 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
     await both();
     expect(b.ownProfile()).toBeUndefined();
   });
+  it('ordnet Geräten Profile zu, auch solchen, die danach erst aktualisiert werden', async () => {
+    await both();
+    const id = b.db.device.id;
+    expect(await b.assignDevice(a.db.device.id, 'pb')).toMatch(/Admin-Mode/);
+    expect(await a.assignDevice(id, 'pa')).toBeUndefined();
+    expect(a.db.group!.given![id].own).toBe('pa');
+    expect(Object.keys(a.db.group!.devices!)).toHaveLength(2);
+    await both();
+    expect(b.db.device.own).toBe('pa');
+    expect(a.db.group!.devices![id].own).toBe('pa');
+    // Eine übernommene Zuordnung gilt nur einmal, danach darf sich das Gerät wieder ändern
+    b.setDevice({ own: 'pb' });
+    await both();
+    expect(b.db.device.own).toBe('pb');
+    expect(await a.assignDevice(id)).toBeUndefined();
+    await both();
+    expect(b.db.device.own).toBeUndefined();
+    // Neustart nach einem Update: Der Eintrag ist schon gelesen, wurde aber von der alten Version nicht verstanden
+    await a.cutStats(5000);
+    await a.assignDevice(id, 'pb');
+    const c = await device();
+    c.setDevice({ id });
+    c.setGroup({ code, cursor: Date.now() + 1000, app: 'alt', missed: Infinity });
+    await c.sync();
+    expect(c.status.problem).toBeUndefined();
+    expect(c.db.device.own).toBe('pb');
+    expect(c.statsFrom()).toBe(5000);
+  });
+  it('schließt ältere Matches für die ganze Gruppe aus', async () => {
+    expect(await b.cutStats(5000)).toMatch(/Admin-Mode/);
+    expect(await a.cutStats(5000)).toBeUndefined();
+    await both();
+    for (const d of [a, b]) expect(d.statsFrom()).toBe(5000);
+    await a.renameGroup('Neu', 'N');
+    await both();
+    expect(b.db.group).toMatchObject({ name: 'Neu', since: 5000 });
+    await a.cutStats();
+    await both();
+    expect(b.statsFrom()).toBeUndefined();
+  });
   it('weist falsche Codes ab', async () => {
     expect(await b.joinGroup('ABC')).toMatch(/12 Zeichen/);
     expect(await b.joinGroup('ABCD-EFGH-0123')).toMatch(/nicht vor/);
