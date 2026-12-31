@@ -3,12 +3,13 @@ import { BookOpen, ChartLine } from 'lucide-preact';
 import { PICKABLE, SPECIALS, dartLabel } from '../engine/board';
 import { average, computeStats, form, FINISHES, GOOD, GOOD_FROM, OVER, wrongs, type Best, type Rate, type Stats } from '../engine/stats';
 import type { Match } from '../engine/types';
-import { profile, useDb, viewOf, winnerOf } from '../store';
+import { counts, profile, ratedMatches, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, Seg, byCount, day, go, num, pct, swap } from './bits';
 import { Board } from './Board';
 import { Filters, useFilters } from './Filters';
 import { describe } from './Game';
 import { LineChart } from './LineChart';
+import { sinceHint } from './Since';
 
 export function Tile({ label, value, sub, best }: { label: string; value: string; sub?: string; best?: Best }) {
   const body = <><small>{label}</small><b>{value}</b>{sub && <i>{sub}</i>}</>;
@@ -110,10 +111,12 @@ function FieldTable({ s }: { s: Stats }) {
 }
 
 export function Statistics({ player }: { player?: string }) {
-  const { matches, profiles } = useDb();
+  const { profiles } = useDb();
+  const matches = ratedMatches();
+  const guest = !!player && !counts(player);
   const { match, ...filters } = useFilters();
-  const list = useMemo(() => matches.filter((m) => m.done && match(m) && (!player || m.players.includes(player))), [matches, match, player]);
-  const s = useMemo(() => computeStats(list, player, viewOf), [list, player]);
+  const list = useMemo(() => (guest ? [] : matches.filter((m) => match(m) && (player ? m.players.includes(player) : m.players.some(counts)))), [matches, profiles, match, player]);
+  const s = useMemo(() => computeStats(list, player ?? counts, viewOf), [list, player]);
   const points = useMemo(() => (player ? form(list, [player], 20, viewOf) : []), [list, player]);
   const blanks = s.blank.scoring + s.blank.finish;
   const gag = s.gag106.reduce((a, b) => a + b, 0);
@@ -126,19 +129,20 @@ export function Statistics({ player }: { player?: string }) {
   const checks = Object.entries(s.checks).sort(byCount);
   const bulls = Object.entries(s.bulls);
   const allBulls = bulls.reduce((n, [, c]) => n + c, 0);
-  const rated = Math.max(1, list.reduce((n, m) => n + (m.cfg.mode !== 'x01' ? 0 : player ? 1 : m.players.length), 0));
+  const rated = Math.max(1, list.reduce((n, m) => n + (m.cfg.mode !== 'x01' ? 0 : player ? 1 : m.players.filter(counts).length), 0));
   return (
     <Page title="Statistiken">
       <div class="chips who" role="radiogroup" aria-label="Spieler">
         <button role="radio" aria-checked={!player} onClick={() => swap('stats')}>Gesamt</button>
-        {profiles.filter((p) => !p.gone || p.id === player).map((p) => <button key={p.id} role="radio" aria-checked={p.id === player} onClick={() => swap('stats-' + p.id)}><Avatar id={p.id} size={28} />{p.name}</button>)}
+        {profiles.filter((p) => (!p.gone && !p.guest) || p.id === player).map((p) => <button key={p.id} role="radio" aria-checked={p.id === player} onClick={() => swap('stats-' + p.id)}><Avatar id={p.id} size={28} />{p.name}</button>)}
       </div>
       <div class="seg">
-        {profiles.filter((p) => !p.gone).length > 1 && <button onClick={() => go('compare')}><ChartLine size={20} />Vergleich</button>}
+        {profiles.filter((p) => !p.gone && !p.guest).length > 1 && <button onClick={() => go('compare')}><ChartLine size={20} />Vergleich</button>}
         <button onClick={() => go('records')}><BookOpen size={20} />Rekordbuch</button>
       </div>
       <Filters {...filters} />
-      {!list.length ? <p class="empty">{matches.some((m) => m.done) ? 'Keine Matches mit diesen Filtern.' : 'Sobald ein Match beendet ist, erscheinen hier die Zahlen dazu.'}</p> : <>
+      {sinceHint()}
+      {guest ? <p class="empty">{profile(player).name} zählt nicht zur Statistik. Das lässt sich im Profil unter „Profil bearbeiten“ ändern, dann zählen auch alle bisherigen Matches wieder.</p> : !list.length ? <p class="empty">{matches.length ? 'Keine Matches mit diesen Filtern.' : 'Sobald ein Match beendet ist, erscheinen hier die Zahlen dazu.'}</p> : <>
         <section><h2>Bilanz</h2><div class="tiles">
           {player ? <>
             <Tile label="Matches gewonnen" value={pct(s.matches)} sub={`${s.matches.hit} Siege, ${s.matches.of - s.matches.hit} Niederlagen`} />

@@ -3,7 +3,7 @@ import { ChartColumn, Pencil, Plus } from 'lucide-preact';
 import { activeProfiles, canMerge, db, doubles, isAdmin, mergeProfiles, ownProfile, remove, save, setDevice, uid, useDb, type Profile } from '../store';
 import { AdminAccess } from './Group';
 import { TitleName, awardsOf, titleOf, wonTitles } from './Player';
-import { Avatar, COLORS, Face, ICONS, Page, Sheet, go, stamp } from './bits';
+import { Avatar, COLORS, Face, ICONS, Page, Sheet, Toggle, go, stamp } from './bits';
 
 async function shrink(file: File): Promise<string> {
   const img = await createImageBitmap(file);
@@ -99,6 +99,7 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: 
           if (!f) return;
           try { const photo = await shrink(f); setP((x) => ({ ...x, photo })); } catch { setErr('Dieses Bild lässt sich nicht öffnen.'); }
         }} /></label>
+        <Toggle label="Zählt zur Statistik" hint="Aus: fehlt in Statistik, Vergleich, Rekorden und Titeln, etwa für Gäste. Lässt sich jederzeit ändern, auch rückwirkend." value={!p.guest} onChange={(on) => setP({ ...p, guest: on ? undefined : true })} />
         <button class="primary" onClick={submit}>Speichern</button>
         {old && (old.wish && !isAdmin() ? <>
           <p class="hint">Die Löschung ist beantragt und wartet auf den Admin.</p>
@@ -142,7 +143,7 @@ const cups = (id: string) => {
 /** Zweite Zeile in der Liste: Titel, Matches und Trophäen */
 function About({ p }: { p: Profile }) {
   const title = titleOf(p.id);
-  return <small>{p.wish && 'Löschung beantragt, '}{title && <><TitleName t={title} />, </>}{[`${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small>;
+  return <small>{p.wish && 'Löschung beantragt, '}{p.guest && 'zählt nicht zur Statistik, '}{title && <><TitleName t={title} />, </>}{[`${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small>;
 }
 
 export function Profiles() {
@@ -157,7 +158,7 @@ export function Profiles() {
       <ul class="rows">
         {list.map((p) => (
           <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<About p={p} /></span></button>
-            <button class="icon" aria-label={`Statistik von ${p.name}`} onClick={() => go('stats-' + p.id)}><ChartColumn /></button>
+            {!p.guest && <button class="icon" aria-label={`Statistik von ${p.name}`} onClick={() => go('stats-' + p.id)}><ChartColumn /></button>}
             <button class="icon" aria-label={`${p.name} bearbeiten`} onClick={() => setEdit(p.id)}><Pencil /></button></li>
         ))}
       </ul>

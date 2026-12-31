@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'preact/hooks';
 import { average, computeStats, form, GOOD_FROM, OVER, type Stats } from '../engine/stats';
-import { activeProfiles, profile, useDb, viewOf, winnerOf } from '../store';
+import { profile, ratedMatches, ratedProfiles, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, Toggle, num, pct } from './bits';
 import { LineChart, type Series } from './LineChart';
 import { Filters, useFilters } from './Filters';
+import { sinceHint } from './Since';
 
 const COLORS = ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)'];
 interface Row {
@@ -50,13 +51,14 @@ const MORE: Row[] = [
 ];
 
 export function Compare() {
-  const { matches } = useDb();
+  useDb();
+  const matches = ratedMatches();
   const { match, ...filters } = useFilters();
   const [direct, setDirect] = useState(false);
   // Feste Plätze: Wer abgewählt wird, macht nur seinen Platz frei, die anderen behalten ihre Farbe
   const [slots, setSlots] = useState<(string | undefined)[]>(() => {
-    const n = (id: string) => matches.filter((m) => m.done && m.players.includes(id)).length;
-    return activeProfiles().map((p) => ({ id: p.id, n: n(p.id) })).filter((p) => p.n).sort((a, b) => b.n - a.n).slice(0, 2).map((p) => p.id);
+    const n = (id: string) => matches.filter((m) => m.players.includes(id)).length;
+    return ratedProfiles().map((p) => ({ id: p.id, n: n(p.id) })).filter((p) => p.n).sort((a, b) => b.n - a.n).slice(0, 2).map((p) => p.id);
   });
   const series = useMemo(() => COLORS.map((color, i) => ({ color, id: slots[i] })).filter((s): s is Series => !!s.id), [slots]);
   const ids = series.map((s) => s.id);
@@ -67,7 +69,7 @@ export function Compare() {
     else if (next.includes(undefined)) next[next.indexOf(undefined)] = id;
     return next;
   });
-  const list = useMemo(() => matches.filter((m) => m.done && match(m) && (direct ? ids.every((p) => m.players.includes(p)) : ids.some((p) => m.players.includes(p)))), [matches, match, direct, series]);
+  const list = useMemo(() => matches.filter((m) => match(m) && (direct ? ids.every((p) => m.players.includes(p)) : ids.some((p) => m.players.includes(p)))), [matches, match, direct, series]);
   const stats = useMemo(() => ids.map((p) => computeStats(list, p, viewOf)), [list]);
   const points = useMemo(() => form(list, ids, 20, viewOf), [list]);
   const shared = list.filter((m) => ids.every((p) => m.players.includes(p)));
@@ -82,11 +84,12 @@ export function Compare() {
       <section>
         <p class="hint">Zwei bis vier Spieler antippen.</p>
         <div class="chips who" role="group" aria-label="Spieler">
-          {activeProfiles().map((p) => { const s = series.find((x) => x.id === p.id); return (
+          {ratedProfiles().map((p) => { const s = series.find((x) => x.id === p.id); return (
             <button key={p.id} class={s ? 'pickd' : ''} aria-pressed={!!s} disabled={!s && ids.length === 4} onClick={() => toggle(p.id)}>
               <Avatar id={p.id} size={28} />{p.name}{s && <i class="dot" style={{ background: s.color }} />}</button>); })}
         </div>
         <Filters {...filters} />
+        {sinceHint()}
         <Toggle label="Nur gemeinsame Matches" hint="Zählt nur Matches, in denen alle ausgewählten Spieler dabei waren" value={direct} onChange={setDirect} />
       </section>
       {ids.length < 2 ? <p class="empty">Wähle mindestens zwei Spieler aus.</p> : !list.length ? <p class="empty">Keine beendeten Matches mit dieser Auswahl.</p> : <>

@@ -6,7 +6,7 @@ import { isTraining, type Training } from './engine/training';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
-  TABLES, addPlace, changed, db, enterGroup, isAdmin, leaveGroup, pending, receive, removeMatches, setGroup, setRefreshToken, settle, switchPlace, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
+  TABLES, addPlace, changed, db, enterGroup, isAdmin, leaveGroup, pending, receive, removeMatches, setGroup, setRefreshToken, setSince, settle, switchPlace, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
 } from './store';
 
 // Direkt über die REST-Schnittstelle statt mit dem Firebase-SDK: Das SDK nennt keine Mindestversion für alte
@@ -124,14 +124,14 @@ function parse(doc: Doc): Remote | undefined {
 
 // Name und Kürzel liegen als eigener Eintrag bei den Daten: So kommen sie mit dem normalen Abgleich und kosten keine zusätzliche Abfrage.
 const INFO = 'group_info';
-const infoWrite = (code: string, name: string, tag: string) => ({
-  update: { name: `${ROOT}/groups/${code}/items/${INFO}`, fields: { d: { stringValue: JSON.stringify({ name, tag }) }, m: { integerValue: String(Date.now()) } } },
+const infoWrite = (code: string, { name = '', tag = '', since }: Pick<Group, 'name' | 'tag' | 'since'>) => ({
+  update: { name: `${ROOT}/groups/${code}/items/${INFO}`, fields: { d: { stringValue: JSON.stringify({ name, tag, since }) }, m: { integerValue: String(Date.now()) } } },
   updateTransforms: serverTime,
 });
-function readInfo(doc?: Doc): { name?: string; tag?: string } {
+function readInfo(doc?: Doc): Pick<Group, 'name' | 'tag' | 'since'> {
   try {
-    const { name, tag } = JSON.parse(doc!.fields.d.stringValue) as Record<string, unknown>;
-    return { name: String(name ?? '').slice(0, 30), tag: String(tag ?? '').slice(0, 5) };
+    const { name, tag, since } = JSON.parse(doc!.fields.d.stringValue) as Record<string, unknown>;
+    return { name: String(name ?? '').slice(0, 30), tag: String(tag ?? '').slice(0, 5), since: typeof since === 'number' ? since : undefined };
   } catch {
     return {};
   }
@@ -199,7 +199,10 @@ async function report(code: string) {
 
 /** Gruppe, deren Name seit dem Start schon geprüft ist */
 let named = '';
-/** Fehlt der Name auf dem Server, trägt ihn ein Gerät nach, das ihn noch kennt. Kostet einen Lesezugriff je Start. */
+/**
+ * Fehlt der Name auf dem Server, trägt ihn ein Gerät nach, das ihn noch kennt. Kostet einen Lesezugriff je Start.
+ * Holt dabei auch nach, was eine ältere Version beim Abgleich überlesen hat (`since`).
+ */
 async function healInfo(code: string) {
   if (named === code) return;
   let info: ReturnType<typeof readInfo> | undefined;
@@ -209,11 +212,11 @@ async function healInfo(code: string) {
     if (!(e instanceof HttpError) || e.status !== 404) throw e;
   }
   if (!still(code)) return;
-  const { name, tag = '' } = db.group!;
-  if (info?.name) setGroup({ ...db.group!, ...info });
+  const { name } = db.group!;
+  if (info?.name || info?.since) setGroup({ ...db.group!, ...info });
   else if (!info && name) {
     try {
-      await firestore(':commit', { writes: [{ ...infoWrite(code, name, tag), currentDocument: { exists: false } }] });
+      await firestore(':commit', { writes: [{ ...infoWrite(code, db.group!), currentDocument: { exists: false } }] });
     } catch (e) {
       if (!(e instanceof HttpError) || (e.status !== 409 && e.status !== 400)) throw e;
       return; // Ein anderes Gerät war schneller, beim nächsten Abgleich kommt dessen Name
@@ -334,12 +337,13 @@ export async function createGroup(name = '', tag = '', pin = ''): Promise<string
   if (pin && !goodPin(pin)) return PIN_RULE;
   const code = randomCode();
   const admin = pin ? await seal(pin) : undefined;
+  const info = { name, tag, since: db.since };
   try {
-    await firestore(':commit', { writes: [{ update: { name: `${ROOT}/groups/${code}`, fields: {} }, updateTransforms: serverTime, currentDocument: { exists: false } }, infoWrite(code, name, tag), ...(admin ? [adminWrite(code, admin)] : [])] });
+    await firestore(':commit', { writes: [{ update: { name: `${ROOT}/groups/${code}`, fields: {} }, updateTransforms: serverTime, currentDocument: { exists: false } }, infoWrite(code, info), ...(admin ? [adminWrite(code, admin)] : [])] });
   } catch (e) {
     return e instanceof HttpError ? explain(e) : 'Keine Verbindung. Zum Erstellen braucht das Gerät einmal Internet.';
   }
-  enter(code, { name, tag, admin, unlocked: admin?.hash });
+  enter(code, { ...info, admin, unlocked: admin?.hash });
   return undefined;
 }
 
@@ -411,17 +415,25 @@ export function quitGroup() {
   firestore(':commit', { writes: [deviceWrite(code, '')] }).catch(() => undefined);
 }
 
-export async function renameGroup(name: string, tag: string): Promise<string | undefined> {
+async function changeInfo(patch: Pick<Group, 'name' | 'tag' | 'since'>, offline: string): Promise<string | undefined> {
   const { code } = db.group!;
   try {
-    await firestore(':commit', { writes: [infoWrite(code, name, tag)] });
+    await firestore(':commit', { writes: [infoWrite(code, { ...db.group!, ...patch })] });
   } catch (e) {
-    return e instanceof HttpError ? explain(e) : 'Keine Verbindung. Zum Umbenennen braucht das Gerät Internet.';
+    return e instanceof HttpError ? explain(e) : `Keine Verbindung. ${offline}`;
   }
   if (still(code)) {
-    setGroup({ ...db.group!, name, tag });
+    setGroup({ ...db.group!, ...patch });
     changed();
   }
+  return undefined;
+}
+export const renameGroup = (name: string, tag: string) => changeInfo({ name, tag }, 'Zum Umbenennen braucht das Gerät Internet.');
+/** Statistik erst ab diesem Zeitpunkt zählen, `undefined` = alles. In einer Gruppe gilt es für alle Geräte und braucht den Admin-Mode. */
+export async function cutStats(since?: number): Promise<string | undefined> {
+  if (db.group) return isAdmin() ? changeInfo({ since }, 'Damit es für alle Geräte gilt, braucht dieses einmal Internet.') : 'In einer Gruppe geht das nur im Admin-Mode.';
+  setSince(since);
+  changed();
   return undefined;
 }
 

@@ -395,14 +395,14 @@ const fromText = (text: string) =>
     return { counts: counts.slice(), marks };
   });
 
-/** Wertet beendete Matches aus. `player` leer = alle Profile zusammen. */
-export function computeStats(matches: Match[], player?: string, view: (m: Match) => MatchView = replay): Stats {
+/** Wertet beendete Matches aus. `player` leer = alle Profile zusammen, als Funktion = alle, für die sie zutrifft. */
+export function computeStats(matches: Match[], player?: string | ((p: string) => boolean), view: (m: Match) => MatchView = replay): Stats {
   const s = emptyStats();
   const sums: number[] = [];
   const marks = [0, 0, 0, 0, 0, 0];
   for (const m of matches) {
     m.players.forEach((p, i) => {
-      if (player && p !== player) return;
+      if (typeof player === 'function' ? !player(p) : player && p !== player) return;
       const part = partOf(m, i, view);
       add(part.counts, sums);
       for (let j = 0; j < FIRST_BEST; j++) marks[j] += part.marks[j];
