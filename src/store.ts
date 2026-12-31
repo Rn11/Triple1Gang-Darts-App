@@ -24,6 +24,8 @@ export interface Profile {
   into?: string;
   /** Löschung beantragt (Zeitpunkt), in einer Gruppe entscheidet der Admin */
   wish?: number;
+  /** Zählt nicht zur Statistik, siehe `counts`. Matches bleiben, der Status lässt sich jederzeit ändern. */
+  guest?: boolean;
 }
 
 export type PadLayout = 'ring' | 'rows' | 'board';
@@ -90,6 +92,8 @@ export interface Group {
   name?: string;
   /** Kürzel der Gruppe */
   tag?: string;
+  /** Statistik zählt erst ab diesem Zeitpunkt, siehe `statsFrom` */
+  since?: number;
   /** Letzter erfolgreicher Abgleich */
   at?: number;
   /** Prüfwert der Admin-PIN. Fehlt, solange die Gruppe keinen Admin hat. */
@@ -146,7 +150,7 @@ interface Places {
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
 /** `blocked`: Ein anderes Fenster mit einer älteren Version ist noch offen, erst danach darf diese an die Daten. */
-export const db: Data & { ready: boolean; blocked: boolean; persistent: boolean; test?: Match; group?: Group; device: Device; refreshToken?: string; places: Place[]; place: string } = {
+export const db: Data & { ready: boolean; blocked: boolean; persistent: boolean; test?: Match; group?: Group; device: Device; refreshToken?: string; places: Place[]; place: string; since?: number } = {
   matches: [], profiles: [], tours: [], plans: [], trainings: [], settings: DEFAULTS, ready: false, blocked: false, persistent: true, device: { id: uid() }, places: [], place: 'main',
 };
 
@@ -349,6 +353,7 @@ export async function load() {
     db.settings = withDefaults(one<Settings>('settings'));
     db.group = one<Group>('group');
     db.test = one<Match>('test');
+    db.since = one<number>('since');
     setDevice(one<Device>('device') ?? db.device);
     db.refreshToken = one<string>('refreshToken');
     kv.filter((x) => x.id.startsWith('out:')).forEach((x) => pending.set(x.id, x.value as Pending));
@@ -481,6 +486,11 @@ export function setDevice(patch: Partial<Device>) {
   db.device = { ...db.device, ...patch };
   setKv('device', db.device);
 }
+/** Nur für Gruppen ohne Abgleich, sonst gilt `group.since` (`cutStats` in sync.ts). */
+export function setSince(since?: number) {
+  db.since = since;
+  setKv('since', since);
+}
 export function setRefreshToken(token: string | undefined) {
   db.refreshToken = token;
   setKv('refreshToken', token);
@@ -503,6 +513,7 @@ export function enterGroup(group: Group) {
 /** Verlässt die Gruppe. Die Daten bleiben auf dem Gerät. */
 export function leaveGroup() {
   settle([...pending.keys()]);
+  setSince(db.group?.since);
   db.group = undefined;
   setKv('group', undefined);
   notePlace();
@@ -635,6 +646,7 @@ function prepare() {
     }
     if (rows.length) storePacked(rows);
     preparing = at < db.matches.length;
+    if (!preparing) rated = undefined; // hält sonst die ungepackten Matches im Speicher
     if (preparing) setTimeout(step, 30);
     else if (gang() !== shown) changed(); // das Menü zeigt sonst noch den alten Namen
   };
@@ -653,7 +665,7 @@ export function gang(): '1' | '5' {
   let fives = 0;
   let last: { done: number; n: string } | undefined;
   for (const m of db.matches) {
-    const thrown = m.done && results.get(m)?.gang;
+    const thrown = isRated(m) && results.get(m)?.gang;
     if (!thrown) continue;
     for (const n of thrown) if (n === '5') fives++; else ones++;
     if (!last || m.done! >= last.done) last = { done: m.done!, n: thrown[thrown.length - 1] };
@@ -668,6 +680,25 @@ export const endOf = (m: Match): Pick<Sum, 'order' | 'score'> => resultOf(m);
 export const profile = (id: string): Profile =>
   db.profiles.find((p) => p.id === id) ?? { id, name: 'Unbekannt', icon: 'target', color: '#8a8275' };
 export const activeProfiles = () => db.profiles.filter((p) => !p.gone);
+
+// Was zur Statistik zählt. Statistik, Vergleich, Rekorde, Titel und Meilensteine fragen nur hier nach.
+/** Ältere Matches zählen nicht. In einer Online-Gruppe gilt das für alle Geräte. */
+export const statsFrom = () => (db.group ? db.group.since : db.since);
+export const isRated = (m: Match) => !!m.done && m.at >= (statsFrom() ?? 0);
+let rated: { all: Match[]; from?: number; list: Match[] } | undefined;
+/** Alle beendeten Matches, die zählen. Dieselbe Liste, solange sich nichts ändert. */
+export function ratedMatches(): Match[] {
+  const from = statsFrom();
+  if (!rated || rated.all !== db.matches || rated.from !== from) rated = { all: db.matches, from, list: db.matches.filter(isRated) };
+  return rated.list;
+}
+let guests: { all: Profile[]; ids: Set<string> } | undefined;
+/** Zählt dieser Spieler zur Statistik? Seine Gegner zählen auch dann, wenn er es nicht tut. */
+export function counts(id: string): boolean {
+  if (guests?.all !== db.profiles) guests = { all: db.profiles, ids: new Set(db.profiles.filter((p) => p.guest).map((p) => p.id)) };
+  return !guests.ids.has(id);
+}
+export const ratedProfiles = () => activeProfiles().filter((p) => !p.guest);
 /** Nach so langer Pause entscheidet das Bull über die Reihenfolge, nicht mehr das letzte Match. */
 const BREAK = 12 * 3600_000;
 export const longBreak = () => db.matches.length > 0 && Date.now() - Math.max(...db.matches.map((m) => m.last ?? m.done ?? m.at)) > BREAK;
@@ -695,9 +726,9 @@ export const resultsFor = (t: Tournament): Lookup => {
 export const nameOf = (p = db.places.find((x) => x.id === db.place)) => (p?.tag ? `[${p.tag}] ` : '') + (p?.name ?? '') || (p?.code ? 'Online-Gruppe' : 'Bisherige Gruppe');
 /** Enthält nur die offene Gruppe */
 export const backup = () =>
-  JSON.stringify({ app: 'triple1gang', v: 1, from: db.places.length ? nameOf() : undefined, matches: db.matches, profiles: db.profiles, tours: db.tours, plans: db.plans, trainings: db.trainings, settings: db.settings });
+  JSON.stringify({ app: 'triple1gang', v: 1, from: db.places.length ? nameOf() : undefined, matches: db.matches, profiles: db.profiles, tours: db.tours, plans: db.plans, trainings: db.trainings, settings: db.settings, since: statsFrom() });
 
-type Backup = Partial<Data> & Pick<Data, 'matches' | 'profiles' | 'tours'> & { from?: string };
+type Backup = Partial<Data> & Pick<Data, 'matches' | 'profiles' | 'tours'> & { from?: string; since?: number };
 /** Wirft bei unbrauchbarem Inhalt. */
 export function readBackup(text: string): Backup {
   const d = JSON.parse(text) as Backup & { app?: string };
@@ -715,6 +746,7 @@ export function restore(d: Backup): number {
     ...(d.trainings ?? []).map((item) => ({ table: 'trainings' as const, id: item.id, item })),
     ...d.matches.map((item) => ({ table: 'matches' as const, id: item.id, item })),
   ]);
+  if (d.since && !db.group) setSince(d.since); // in einer Gruppe entscheidet der Admin
   if (d.settings) set(withDefaults(d.settings));
   return d.matches.length;
 }

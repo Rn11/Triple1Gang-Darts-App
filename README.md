@@ -21,6 +21,7 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 - `src/demo.ts` und `src/ui/Preview.tsx`: Layout-Vorschau im Browser. Sie lädt die App mit Beispieldaten in einem Rahmen, ohne den Speicher anzufassen.
 - `src/ui/`: Oberfläche (Preact).
 - `src/store.ts`: Speicherung in IndexedDB, Sicherung und Wiederherstellung. Das Testspiel (`db.test`) liegt bewusst neben den Matches, damit es nirgends mitzählt.
+- Was zur Statistik zählt, entscheiden nur `ratedMatches`, `isRated`, `counts` und `ratedProfiles` in `src/store.ts`: Profile mit `guest` und Matches vor `statsFrom()` fehlen in Statistik, Rekorden, Titeln und Meilensteinen. Turniere und Reihenfolge rechnen weiter mit allen Matches.
 - `src/sync.ts`: Abgleich der Online-Gruppe.
 - `src/ui/Places.tsx`: mehrere Gruppen auf einem Gerät, siehe unten.
 - `tests/`: Regeltests und Abgleichtests.
@@ -37,6 +38,7 @@ Unter Optionen erstellt ein Gerät eine Gruppe, die anderen treten mit dem Code 
 - Kostenlos sind 50.000 Lese- und 20.000 Schreibzugriffe am Tag. Ein Beitritt liest jeden Eintrag einmal (bei 5000 Matches rund 5000), danach kommt nur noch Neues. Nach einem App-Update wird darum nur ab dem ersten Eintrag neu geladen, den die alte Version nicht lesen konnte (`missed`).
 - Neue Regeln vor dem Release in der Konsole einfügen: Lehnt der Server einen Eintrag ab, hält das den ganzen Abgleich auf.
 - Fehlt `group_info` auf dem Server, trägt das nächste Gerät, das den Namen noch kennt, ihn nach (`healInfo`, ein Lesezugriff je Start).
+- „Ältere Matches ausschließen“ steht als `since` ebenfalls in `group_info`. Benennt ein Gerät mit einer Version vor 0.14.0 die Gruppe um, geht der Wert verloren.
 - „Statistik zurücksetzen“ in den Optionen gleicht erst ab und legt dann für jedes Match einen Löscheintrag an. So bleiben die Matches auch weg, wenn ein Gerät mit alten Daten neu beitritt. Einträge nur in der Konsole zu löschen reicht nicht, die Geräte laden ihre Kopien beim Beitritt wieder hoch.
 - **Admin-Mode:** Beim Erstellen legt man eine Admin-PIN fest, in Gruppen ohne Admin tut es das erste Gerät in den Optionen. Der Prüfwert der PIN liegt als `group_admin` bei den Daten, `isAdmin()` in `src/store.ts` sagt, ob ein Gerät alles darf (ohne Gruppe immer). Nur im Admin-Mode gibt es mehr als ein Profil pro Gerät, das Zusammenführen und Löschen von Profilen (sonst entsteht ein Löschantrag, Feld `wish`) und „Statistik zurücksetzen“. Das prüft die App, nicht der Server: Es schützt vor Versehen, nicht vor Angreifern mit Gruppencode, und Versionen vor 0.12.0 kennen es nicht.
 - PIN vergessen und nirgends mehr Admin: in der Konsole unter `groups/<Code>/items/group_admin` das Feld `d` leeren und `u` auf die aktuelle Zeit setzen. Danach kann die Gruppe eine neue PIN festlegen. Den Eintrag nicht löschen, das bemerken die Geräte nicht.
