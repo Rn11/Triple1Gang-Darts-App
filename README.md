@@ -16,6 +16,8 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 
 - `src/engine/`: Spielregeln ohne Oberfläche. Gespeichert werden nur die Eingaben, Stand, Sieger und Statistik werden immer daraus berechnet. Darum sind Zurücknehmen und Korrigieren jederzeit möglich, auch nach dem Matchende.
 - `src/engine/plan.ts`: freie Tage und Termine für Turniere. Ein Termin gehört zu Turnier, Spiel und Paarung und gilt nicht mehr, wenn sich die Paarung ändert.
+- `src/engine/draw.ts`: Turniere nachträglich ändern (tauschen, neu auslosen, Teilnehmer ersetzen). Ergebnisse gelten weiter, solange Spielnummer und Paarung stimmen. `open` im Turnier sind freigehaltene Plätze mit Namen, `draw` festgelegte Paarungen im Schweizer System. Versionen vor 0.15.0 kennen beides nicht: Sie zeigen „Unbekannt“ und die ursprünglichen Paarungen.
+- Reihenfolge fürs nächste Spiel: `saveMatch` legt sie beim Matchende in `settings.setup` ab (`planNext`), `startMatch` beim Start. So bleibt sie auch nach einem Abbruch stehen.
 - `src/engine/fit.ts`: verteilt die Spielerfelder auf den Bildschirm und rechnet aus, wie groß die Zahlen werden können.
 - `src/engine/training.ts`: Practice-Mode (Scoring und Check-outs). Trainings sind eine eigene Tabelle und zählen nicht zur Statistik.
 - `src/engine/practice.ts`: Statistik nur aus Trainings.
