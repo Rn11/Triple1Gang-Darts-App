@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from 'lucide-preact';
 import { CLASSES, CLASS_IDS, SKILLS, SKILL_IDS, skillsOf, type SkillId } from '../engine/dartpg-data';
-import { applyBull, firstOrder, newLeg, ragequit, startFor } from '../engine/match';
+import { applyBull, firstOrder, keepTies, newLeg, ragequit, startFor } from '../engine/match';
 import { DEFAULT_CONFIG, MODE_NAMES, OUT_NAMES, type Config, type Hero, type LegOrder, type Match, type Mode, type OutMode } from '../engine/types';
-import { TEST, activeProfiles, db, lastMatch, longBreak, profile, saveMatch, set, uid, useDb } from '../store';
+import { UNIT } from './Game';
+import { TEST, activeProfiles, db, endOf, lastMatch, longBreak, profile, saveMatch, set, sortedProfiles, uid, useDb, winnerOf } from '../store';
 import { Avatar, Page, Seg, Sheet, Stepper, Toggle, swap } from './bits';
 import { NewProfile } from './Profiles';
 
@@ -142,6 +143,8 @@ export function startMatch(cfg: Config, order: string[], tour?: Match['tour'], b
   const quit = last && ragequit(last, order);
   const m: Match = { id: test ? TEST : uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bulls)], ...(tour ? { tour } : {}), ...(quit ? { quit } : {}) };
   saveMatch(m);
+  // Wird das Spiel abgebrochen, steht diese Reihenfolge noch in „Neues Spiel“
+  if (!tour && !test) set({ setup: { ...db.settings.setup, players: order, after: lastMatch()?.id, ties: undefined } });
   return m.id;
 }
 
@@ -206,7 +209,7 @@ function useSort(onMove: (from: number, to: number) => void) {
   return { list, drag, grab, shift };
 }
 
-export function PlayerPicker({ players, onChange }: { players: string[]; onChange: (p: string[]) => void }) {
+export function PlayerPicker({ players, onChange, note }: { players: string[]; onChange: (p: string[]) => void; note?: (p: string) => string | undefined }) {
   const [adding, setAdding] = useState(false);
   const move = (i: number, by: number) => {
     const n = [...players];
@@ -218,7 +221,7 @@ export function PlayerPicker({ players, onChange }: { players: string[]; onChang
     n.splice(to, 0, ...n.splice(from, 1));
     onChange(n);
   });
-  const free = activeProfiles().filter((p) => !players.includes(p.id));
+  const free = sortedProfiles().filter((p) => !players.includes(p.id));
   return (
     <section>
       <h2>Spieler</h2>
@@ -226,7 +229,7 @@ export function PlayerPicker({ players, onChange }: { players: string[]; onChang
         {players.map((p, i) => (
           <li key={p} class={drag?.from === i ? 'held' : ''} style={shift(i)}>
             {players.length > 1 && <span class="grip" title="Ziehen zum Sortieren" aria-hidden="true" onPointerDown={grab(i)}><GripVertical size={22} /></span>}
-            <Avatar id={p} size={36} /><span>{profile(p).name}</span>
+            <Avatar id={p} size={36} /><span>{profile(p).name}{note?.(p) && <small>{note(p)}</small>}</span>
             <button class="icon" aria-label={`${profile(p).name} nach oben`} disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={20} /></button>
             <button class="icon" aria-label={`${profile(p).name} nach unten`} disabled={i === players.length - 1} onClick={() => move(i, 1)}><ArrowDown size={20} /></button>
             <button class="icon" aria-label={`${profile(p).name} entfernen`} onClick={() => onChange(players.filter((x) => x !== p))}><X size={20} /></button>
@@ -251,7 +254,7 @@ export function Setup() {
   // Beides gilt nur für dieses eine Spiel und wird nicht gemerkt
   const [rest, setRest] = useState(longBreak);
   const [test, setTestGame] = useState(false);
-  const put = (x: Partial<typeof settings.setup>) => set({ setup: { cfg, players, ...x } });
+  const put = (x: Partial<typeof settings.setup>) => set({ setup: { ...settings.setup, players, ...x } });
   const min = cfg.mode === 'killer' || cfg.mode === 'dartpg' ? 2 : 1;
   const max = cfg.mode === 'killer' ? 20 : 16;
   const begin = (order: string[], bulls?: string[][]) => {
@@ -261,15 +264,28 @@ export function Setup() {
   };
   const last = lastMatch();
   const how = rest ? 'bull' : settings.start;
+  // Nach einem Match steht seine Reihenfolge schon in der Liste, auch wenn danach jemand geht oder ein Spiel abgebrochen wird
+  const planned = !!last && settings.setup.after === last.id;
+  const ties = planned ? keepTies(settings.setup.ties ?? [], settings.setup.players, players) : [];
+  const fresh = players.filter((p) => !last?.players.includes(p));
+  const change = (p: string[]) => put({ players: p, after: settings.setup.after, ties: keepTies(ties, players, p) });
+  const end = last && last.players.length > 1 ? { ...endOf(last), winner: winnerOf(last) } : undefined;
+  const note = (p: string) => {
+    const unit = last && UNIT[last.cfg.mode];
+    if (!end || !unit || !(p in end.score)) return undefined;
+    return `Letztes Match: ${p === end.winner ? 'gewonnen' : `${unit} ${end.score[p]}`}`;
+  };
   const start = () => {
-    const f = firstOrder(players, players.length > 1 ? how : 'list', settings.newcomers, last);
+    const f = planned && how === 'last' ? firstOrder([...fresh, ...players.filter((p) => !fresh.includes(p))], 'list', settings.newcomers, last, Math.random, ties)
+      : firstOrder(players, players.length > 1 ? how : 'list', settings.newcomers, last, Math.random, ties);
     if (f.bull.length) setBull(f);
     else begin(f.order);
   };
   const problem = players.length < min ? (min === 2 ? 'Mindestens 2 Spieler wählen' : 'Spieler wählen') : players.length > max ? `Höchstens ${max} Spieler` : '';
   return (
     <Page title="Neues Spiel" foot={<button class="primary" disabled={!!problem} onClick={start}>{problem || (test ? 'Testspiel starten' : 'Spiel starten')}</button>}>
-      <PlayerPicker players={players} onChange={(p) => put({ players: p })} />
+      <PlayerPicker players={players} onChange={change} note={note} />
+      {ties.length > 0 && how !== 'bull' && how !== 'random' && <p class="hint">Gleicher Rest im letzten Match: {ties.map((g) => g.map((p) => profile(p).name).join(' und ')).join(', ')}. Vor dem Start wird darum ausgebullt, außer du sortierst selbst um.</p>}
       {cfg.mode === 'dartpg' && players.length > 0 && <section>
         <h2>Klassen</h2>
         <div class="pick">
@@ -289,7 +305,7 @@ export function Setup() {
             <option value="bull">ausbullen</option>
             <option value="last">schlechtester Stand im letzten Match</option>
           </select></label>
-        {rest && <p class="hint">Das letzte Spiel ist über 12 Stunden her, darum wird ausgebullt. {last && last.players.length > 1 && <>Nach dem letzten Match wäre die Reihenfolge: {firstOrder(last.players, 'last', false, last).order.map((p) => profile(p).name).join(', ')}. </>}Du kannst es hier umstellen.</p>}
+        {rest && <p class="hint">Das letzte Spiel ist über 12 Stunden her, darum wird ausgebullt. {last && last.players.length > 1 && <>Nach dem letzten Match wäre die Reihenfolge: {firstOrder(last.players, 'last', false, last).order.map((p) => profile(p).name + (end && p !== end.winner && UNIT[last.cfg.mode] ? ` (${UNIT[last.cfg.mode]} ${end.score[p]})` : '')).join(', ')}. </>}Du kannst es hier umstellen.</p>}
         <Toggle label="Neueinsteiger fängt an" hint="Bei mehreren wird ausgebullt" value={settings.newcomers} onChange={(newcomers) => set({ newcomers })} />
       </section>}
       <section>

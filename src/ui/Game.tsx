@@ -5,8 +5,8 @@ import { checkouts, isDoubleDouble } from '../engine/checkout';
 import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
 import { TEXT_LINE, TURN_LINE, fit } from '../engine/fit';
-import { CRICKET, addAction, bullFor, canUndo, firstOrder, isHole8Check, newLeg, nextOrder, outFor, replaceDart, replay, startFor, undo, type LegResult, type MatchView } from '../engine/match';
-import { blankCheck, callRest, isSignature, canCheck, detectInLeg, earlyDouble, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
+import { CRICKET, addAction, bullFor, canUndo, firstOrder, isHole8Check, newLeg, nextOrder, orderByScore, outFor, replaceDart, replay, startFor, undo, type LegResult, type MatchView } from '../engine/match';
+import { blankCheck, callRest, canCheck, isSignature, detectInLeg, earlyDouble, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia, type TurnView } from '../engine/types';
 import { TEST, db, findMatch, longBreak, profile, removeMatch, saveMatch, useDb, viewOf, type Sizes } from '../store';
@@ -16,6 +16,9 @@ import { TestSetup } from './TestSetup';
 import { Highlights } from './Highlights';
 import { Pad } from './Pad';
 import { Bulls, startMatch } from './Setup';
+
+/** Was der Stand im Leg je Modus bedeutet. „Rund um die Uhr“ hat keinen Rest. */
+export const UNIT: Partial<Record<Match['cfg']['mode'], string>> = { x01: 'Rest', cricket: 'Punkte', killer: 'Leben', dartpg: 'SP' };
 
 export const describe = (m: Match) => {
   const c = m.cfg;
@@ -152,6 +155,8 @@ function Score({ m, v, p, compact, lines, sizes, rest, cur, still }: { m: Match;
   useEffect(() => { if (active && !still) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active]);
   const mine = leg.turns.filter((t) => t.p === p);
   const last = [...mine].reverse().find((t) => !t.open);
+  // Steht die letzte Aufnahme schon in den Feldern darüber, zeigt die Zeile „Vorige Aufnahme“ die davor
+  const prev = lines.includes('turn') && cur.p !== p ? mine.filter((t) => !t.open).slice(-2, -1)[0] : last;
   const pts = mine.reduce((s, t) => ({ points: s.points + t.scored, darts: s.darts + (t.bust ? 3 : t.darts.length) }), { points: 0, darts: 0 });
   const thrown = mine.reduce((n, t) => n + t.darts.length, 0);
   const mode = m.cfg.mode;
@@ -166,12 +171,12 @@ function Score({ m, v, p, compact, lines, sizes, rest, cur, still }: { m: Match;
         <span class="won">{m.cfg.sets > 1 && <i title="Sätze">{v.sets[p]}</i>}{(m.cfg.legs > 1 || m.cfg.sets > 1) && <i class="l" title="Legs">{v.setLegs[p]}</i>}</span></div>
       <output class="rest" style={{ fontSize: `${rest}px` }}>{bigOf(mode, leg.score[p])}</output>
       {lines.includes('turn') && (cur.p === p ? <TurnRow cur={cur} size={sizeOf('turn')} />
-        // Ohne Platz für die vorige Aufnahme steht sie bei allen, die gerade warten, in den leeren Feldern
-        : last && db.settings.showLast && !lines.includes('last') ? <TurnRow past size={sizeOf('turn')} cur={{ slots: Math.max(3, last.darts.length), darts: last.darts, values: [], sum: last.scored, bust: last.bust }} /> : <TurnRow size={sizeOf('turn')} />)}
+        // Wer wartet, sieht hier seine letzte Aufnahme, bis er wieder dran ist
+        : last ? <TurnRow past size={sizeOf('turn')} cur={{ slots: Math.max(3, last.darts.length), darts: last.darts, values: [], sum: last.scored, bust: last.bust }} /> : <TurnRow size={sizeOf('turn')} />)}
       {lines.includes('last') && <div class="sub" style={sub('last')}>
         {mode === 'killer' ? <>Zahl {leg.numbers[p]}, {dead ? 'ausgeschieden' : `noch ${leg.score[p]} Leben`}</>
           : mode === 'dartpg' && hero ? <span class="mana"><em style={{ width: `${(100 * (leg.mana[p] ?? 0)) / CLASSES[hero.cls].maxMp}%` }} /><b>{CLASSES[hero.cls].name}</b><b>{leg.mana[p]}/{CLASSES[hero.cls].maxMp} MP</b></span>
-            : last ? <><b class={last.bust ? 'bust' : ''}>{last.bust ? 'Überworfen' : mode === 'x01' ? last.scored : `${last.scored} Treffer`}</b> <span class="darts">{last.darts.map(dartLabel).join(' ')}</span></> : 'Noch kein Wurf'}
+            : prev ? <><b class={prev.bust ? 'bust' : ''}>{prev.bust ? 'Überworfen' : mode === 'x01' ? prev.scored : `${prev.scored} Treffer`}</b> <span class="darts">{prev.darts.map(dartLabel).join(' ')}</span></> : last ? 'Erste Aufnahme' : 'Noch kein Wurf'}
       </div>}
       {hell && <Purgatory />}
       {lines.includes('info') && <div class="sub info" style={sub('info')}>{mode === 'x01' && db.settings.showAvg && <span>Ø {pts.darts ? num(average(pts)) : '–'}</span>}{db.settings.showDarts && <span>{thrown === 1 ? '1 Dart' : `${thrown} Darts`}</span>}</div>}
@@ -276,14 +281,18 @@ function Log({ m, v, onClose }: { m: Match; v: MatchView; onClose: () => void })
 }
 
 function Summary({ m, v }: { m: Match; v: MatchView }) {
-  const rows = [...m.players].sort((a, b) => +(b === v.winner) - +(a === v.winner) || v.sets[b] - v.sets[a] || v.legWins[b] - v.legWins[a])
+  const { score } = v.leg;
+  const unit = m.players.length > 1 && UNIT[m.cfg.mode];
+  // Bei gleichen Legs der bessere Stand zuerst
+  const rank = orderByScore(m.cfg, m.players, v.leg).reverse();
+  const rows = [...m.players].sort((a, b) => +(b === v.winner) - +(a === v.winner) || v.sets[b] - v.sets[a] || v.legWins[b] - v.legWins[a] || rank.indexOf(a) - rank.indexOf(b))
     .map((p) => ({ p, s: computeStats([m], p, viewOf) }));
   const x = m.cfg.mode === 'x01';
   return (
     <div class="scroll"><p class="thrown">Geworfene Darts: <b>{rows.reduce((n, { s }) => n + s.darts, 0)}</b></p><table class="data">
-      <thead><tr><th>Spieler</th>{m.cfg.sets > 1 && <th>Sätze</th>}<th>Legs</th><th>Darts</th>{x ? <><th>Average</th><th>First 9</th><th>Check-out</th><th>100+</th><th>140+</th><th>180</th></> : m.cfg.mode === 'cricket' && <th>MPR</th>}</tr></thead>
+      <thead><tr><th>Spieler</th>{m.cfg.sets > 1 && <th>Sätze</th>}<th>Legs</th>{unit && <th>{unit}</th>}<th>Darts</th>{x ? <><th>Average</th><th>First 9</th><th>Check-out</th><th>100+</th><th>140+</th><th>180</th></> : m.cfg.mode === 'cricket' && <th>MPR</th>}</tr></thead>
       <tbody>{rows.map(({ p, s }) => (
-        <tr key={p}><th scope="row">{profile(p).name}{p === v.winner && <Crown size={16} aria-label="Sieger" />}</th>{m.cfg.sets > 1 && <td>{v.sets[p]}</td>}<td>{v.legWins[p]}</td><td>{s.darts}</td>
+        <tr key={p}><th scope="row">{profile(p).name}{p === v.winner && <Crown size={16} aria-label="Sieger" />}</th>{m.cfg.sets > 1 && <td>{v.sets[p]}</td>}<td>{v.legWins[p]}</td>{unit && <td>{score[p]}</td>}<td>{s.darts}</td>
           {x ? <><td>{num(average(s.x01), 2)}</td><td>{num(average(s.first9), 2)}</td><td>{pct(s.checkout)}</td><td>{s.over[100]}</td><td>{s.over[140]}</td><td>{s.over[180]}</td></>
             : m.cfg.mode === 'cricket' && <td>{num(s.mpr.rounds ? s.mpr.marks / s.mpr.rounds : undefined, 2)}</td>}</tr>
       ))}</tbody>
@@ -571,6 +580,7 @@ export function Game({ id }: { id: string }) {
       {leg.winner && !hold && !log && !bull && <Sheet title={v.winner ? `${profile(leg.winner).name} gewinnt das Match` : `Leg für ${profile(leg.winner).name}`} onClose={() => undefined} must>
         {mode === 'x01' && last && <p>{last.before} gecheckt mit {last.darts.map(dartLabel).join(' ')}. Leg mit {leg.turns.filter((t) => t.p === leg.winner).reduce((n, t) => n + t.darts.length, 0)} Darts gewonnen.</p>}
         {v.winner ? <Summary m={m} v={v} /> : <p>Stand: {order.map((p) => `${profile(p).name} ${m.cfg.sets > 1 ? v.sets[p] + ':' : ''}${v.setLegs[p]}`).join(', ')}</p>}
+        {!v.winner && order.length > 1 && UNIT[mode] && <p>{UNIT[mode]}: {order.map((p) => `${profile(p).name} ${leg.score[p]}`).join(', ')}</p>}
         {!v.winner && <p>Darts im Leg: {order.map((p) => `${profile(p).name} ${leg.turns.reduce((n, t) => n + (t.p === p ? t.darts.length : 0), 0)}`).join(', ')}</p>}
         {v.winner ? <button class="primary" onClick={() => saveMatch({ ...m, done: Date.now() })}>Match beenden</button>
           : <button class="primary" onClick={() => { const who = bullFor(m, v); if (who.length) setBull(who); else nextLeg(nextOrder(m, v)); }}>Nächstes Leg</button>}
@@ -585,6 +595,7 @@ export function Game({ id }: { id: string }) {
       {quit && <Sheet title="Spiel unterbrechen" onClose={() => setQuit(false)}>
         <p>Jeder Dart ist schon gespeichert, auch wenn die App geschlossen wird. Weiter geht es im Menü unter „Weiterspielen“.</p>
         <button class="primary" onClick={() => swap(m.tour ? 'tour-' + m.tour.id : 'home')}>Speichern und später fortsetzen</button>
+        {m.id !== TEST && !m.tour && order.length > 1 && <p class="hint">Auch wenn du das Match löschst, bleibt die Reihenfolge für „Neues Spiel“ erhalten.</p>}
         <button class="quiet danger" onClick={() => { removeMatch(m); swap(m.tour ? 'tour-' + m.tour.id : 'home'); }}>{m.id === TEST ? 'Testspiel löschen' : 'Match löschen, ohne Statistik'}</button>
       </Sheet>}
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { version } from '../package.json';
-import { replay, type MatchView } from './engine/match';
+import { orderByScore, replay, sameRest, type MatchView } from './engine/match';
 import { fromRow, pack, same, toRow, type Row, type Sum } from './engine/pack';
 import { keepStats, loadStats, prepareStats, saveStats } from './engine/stats';
 import type { Arrange } from './engine/fit';
@@ -62,13 +62,22 @@ export interface Settings extends Layout {
   newcomers: boolean;
   /** Wer dieses Gerät im Terminplaner zuletzt benutzt hat */
   me?: string;
-  setup: { cfg: Config; players: string[] };
+  setup: {
+    cfg: Config;
+    players: string[];
+    /** Nach diesem Match stehen die Spieler schon in der Reihenfolge fürs nächste, siehe `planNext` */
+    after?: string;
+    /** Gleicher Rest in diesem Match: Diese Gruppen bullen vor dem Start noch aus */
+    ties?: string[][];
+  };
+  /** Sortierung der Spielerprofile */
+  sort: 'created' | 'name' | 'games';
   /** Zuletzt gewähltes Training. `fields` leer = alle Felder */
   train: { player?: string; kind: TrainingKind; rounds: number; per: number; out: OutMode; fields: string[]; mix: boolean };
 }
 const DEFAULTS: Settings = {
   pad: 'rows', under: true, perRow: 5, arrange: 'auto', turnAt: 'pad', keepTurn: false, size: NORMAL, showLast: true, showAvg: true, showDarts: true, rev: 1,
-  effects: true, sound: true, voice: false, vibrate: true, freeSkills: false, start: 'list', newcomers: false,
+  effects: true, sound: true, voice: false, vibrate: true, freeSkills: false, start: 'list', newcomers: false, sort: 'created',
   setup: { cfg: DEFAULT_CONFIG, players: [] },
   train: { kind: 'scoring', rounds: 20, per: 2, out: 'double', fields: [], mix: false },
 };
@@ -216,7 +225,7 @@ const withDefaults = (s?: Partial<Settings>): Settings => ({
   ...oldDefaults(s),
   size: { ...NORMAL, ...s?.size },
   train: { ...DEFAULTS.train, ...s?.train },
-  setup: { players: s?.setup?.players ?? [], cfg: { ...DEFAULT_CONFIG, ...s?.setup?.cfg } },
+  setup: { ...s?.setup, players: s?.setup?.players ?? [], cfg: { ...DEFAULT_CONFIG, ...s?.setup?.cfg } },
 });
 
 /** Die erste Gruppe behält die Datenbank aus der Zeit, als es nur eine gab. */
@@ -445,7 +454,19 @@ export function setTest(m?: Match) {
   changed();
 }
 export const findMatch = (id: string) => (id === TEST ? db.test : db.matches.find((m) => m.id === id));
-export const saveMatch = (m: Match) => (m.id === TEST ? setTest(m) : save('matches', m));
+export function saveMatch(m: Match) {
+  if (m.id === TEST) return setTest(m);
+  save('matches', m);
+  if (m.done && !m.tour && lastMatch()?.id === m.id) planNext(m);
+}
+/** Legt nach einem Match gleich die Reihenfolge fürs nächste fest, der schlechteste Stand beginnt. In „Neues Spiel“ muss man dann nur noch ändern, wer dabei ist. */
+function planNext(m: Match) {
+  const { winner } = resultOf(m);
+  const { order, score } = endOf(m);
+  const players = orderByScore(m.cfg, order, { score, winner });
+  const ties = sameRest(m.cfg, players, { score, winner });
+  set({ setup: { ...db.settings.setup, players, after: m.id, ties: ties.length ? ties : undefined } });
+}
 export const removeMatch = (m: Match) => (m.id === TEST ? setTest() : remove('matches', m.id));
 export const removeMatches = () => change(db.matches.map(({ id }) => ({ table: 'matches', id })));
 export const removeTour = (id: string) =>
@@ -581,7 +602,7 @@ function followMerges() {
   const changes = [...list('matches'), ...list('tours'), ...list('plans'), ...list('trainings')];
   if (changes.length) change(changes);
   const { setup } = db.settings;
-  if (setup.players.some((id) => to.has(id))) set({ setup: { ...setup, players: [...new Set(setup.players.map((id) => to.get(id) ?? id))] } });
+  if (setup.players.some((id) => to.has(id))) set({ setup: { ...setup, players: [...new Set(setup.players.map((id) => to.get(id) ?? id))], ties: setup.ties?.map((g) => g.map((id) => to.get(id) ?? id)) } });
 }
 
 const views = new Map<Match, MatchView>();
@@ -700,6 +721,24 @@ export const samples: Profile[] = [];
 export const profile = (id: string): Profile =>
   db.profiles.find((p) => p.id === id) ?? samples.find((p) => p.id === id) ?? { id, name: 'Unbekannt', icon: 'target', color: '#8a8275' };
 export const activeProfiles = () => db.profiles.filter((p) => !p.gone);
+
+let played: { all: Match[]; by: Map<string, number> } | undefined;
+/** Beendete Matches eines Profils */
+export function gamesOf(id: string): number {
+  if (played?.all !== db.matches) {
+    const by = new Map<string, number>();
+    for (const m of db.matches) if (m.done) for (const p of m.players) by.set(p, (by.get(p) ?? 0) + 1);
+    played = { all: db.matches, by };
+  }
+  return played.by.get(id) ?? 0;
+}
+/** Aktive Profile, sortiert wie in den Spielerprofilen eingestellt. Die Kennung beginnt mit dem Zeitpunkt der Erstellung. */
+export function sortedProfiles(): Profile[] {
+  const { sort } = db.settings;
+  const list = activeProfiles().sort((a, b) => (a.id < b.id ? -1 : 1));
+  if (sort === 'name') return list.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  return sort === 'games' ? list.sort((a, b) => gamesOf(b.id) - gamesOf(a.id)) : list;
+}
 
 // Was zur Statistik zählt. Statistik, Vergleich, Rekorde, Titel und Meilensteine fragen nur hier nach.
 /** Ältere Matches zählen nicht. In einer Online-Gruppe gilt das für alle Geräte. */
