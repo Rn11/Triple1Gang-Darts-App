@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'preact/hooks';
+import { precision } from '../engine/aim';
 import { average, computeStats, form, GOOD_FROM, OVER, type Stats } from '../engine/stats';
 import { profile, ratedMatches, ratedProfiles, useDb, viewOf, winnerOf } from '../store';
-import { Avatar, Page, Toggle, num, pct } from './bits';
+import { Avatar, Page, Toggle, mm, num, pct } from './bits';
 import { LineChart, type Series } from './LineChart';
 import { Filters, useFilters } from './Filters';
 import { sinceHint } from './Since';
@@ -32,7 +33,14 @@ const MAIN: Row[] = [
   rate('Legs gewonnen', (s) => s.legs),
   value('Marks pro Runde (Cricket)', (s) => share(s.mpr.marks, s.mpr.rounds), 2),
 ];
+const aim = (s: Stats) => precision(s.aim);
 const MORE: Row[] = [
+  value('First 3', (s) => x01(s) && average(s.first3), 2),
+  ...[0, 1, 2].map((i) => value(`${i + 1}. Dart (Ø Punkte)`, (s) => share(s.nth.points[i], s.nth.darts[i]), 2)),
+  rate('Ziel getroffen beim Punkten', (s) => ({ hit: aim(s)?.hit ?? 0, of: aim(s)?.darts ?? 0 })),
+  { label: 'Streuung beim Punkten', v: (s) => aim(s)?.spread, show: (s) => mm(aim(s)?.spread), low: true },
+  rate('Check beim ersten Versuch', (s) => s.tries.first),
+  value('Versuche pro Check', (s) => share(s.tries.darts, Object.values(s.tries.need).reduce((a, b) => a + b, 0)), 2, true),
   value('Bestes Match (Average)', (s) => s.bestMatch?.value, 2),
   value('Höchste Aufnahme', (s) => s.bestTurn?.value, 0),
   value('Höchstes Finish', (s) => s.highestCheckout?.value, 0),

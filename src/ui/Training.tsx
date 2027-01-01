@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { ArrowLeft, Check, ChevronRight, Trash2, Undo2 } from 'lucide-preact';
+import { ArrowLeft, ChartColumn, Check, ChevronRight, Trash2, Undo2 } from 'lucide-preact';
 import { dartLabel, points, type Dart } from '../engine/board';
 import { detectTurn } from '../engine/specials';
 import { addDart, fieldsFor, isHit, newTraining, progress, trainingResult, trainingValue, undoDart, type Training, type TrainingKind } from '../engine/training';
@@ -68,6 +68,7 @@ export function Trainings({ player }: { player?: string }) {
         <List list={past.slice(0, n)} />
         {past.length > n && <button onClick={() => setN(n + 20)}>Weitere anzeigen ({past.length - n})</button>}
       </section>}
+      {trainings.some((t) => t.done) && <button onClick={() => go(who && mine.some((t) => t.done) ? 'practice-' + who : 'practice')}><ChartColumn size={20} />Trainingsstatistik</button>}
       <p class="hint">Trainings zählen nicht zur Statistik der Matches, zu Titeln oder Rekorden.</p>
     </Page>
   );
