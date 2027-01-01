@@ -52,7 +52,7 @@ const MORE: Row[] = [
   rate('Gelegt', (s) => s.setup),
   rate('Korrigiert', (s) => s.fix),
   rate('Überworfen', (s) => ({ hit: s.busts, of: s.x01.turns }), true),
-  { label: 'Triple 0', v: (s) => share(s.blank.scoring + s.blank.finish, s.fullTurns), show: (s) => String(s.blank.scoring + s.blank.finish), low: true },
+  { label: 'Triple 0', v: (s) => share(s.blank.scoring, s.fullTurns), show: (s) => String(s.blank.scoring), low: true },
   rate('Taktische Nullen', (s) => ({ hit: s.tactical, of: s.x01.turns })),
   rate('Ausbullen gewonnen', (s) => ({ hit: s.bull.won, of: s.bull.of })),
   { label: 'Spezielle Aufnahmen', v: (s) => share(Object.values(s.named).reduce((a, b) => a + b, 0), s.fullTurns), show: (s) => String(Object.values(s.named).reduce((a, b) => a + b, 0)) },

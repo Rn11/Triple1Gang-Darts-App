@@ -124,7 +124,8 @@ export function Statistics({ player }: { player?: string }) {
   const list = useMemo(() => (guest ? [] : matches.filter((m) => match(m) && (player ? m.players.includes(player) : m.players.some(counts)))), [matches, profiles, match, player]);
   const s = useMemo(() => computeStats(list, player ?? counts, viewOf), [list, player]);
   const points = useMemo(() => (player ? form(list, [player], 20, viewOf) : []), [list, player]);
-  const blanks = s.blank.scoring + s.blank.finish;
+  // Wer aussteigt, spielt das Match danach nicht mit, darum nicht aus computeStats
+  const quits = guest ? 0 : matches.filter((m) => m.quit && match(m) && (player ? m.quit === player : counts(m.quit))).length;
   const gag = s.gag106.reduce((a, b) => a + b, 0);
   const most = Math.max(1, ...Object.values(s.fields).flat());
   const x = s.x01.turns > 0;
@@ -157,7 +158,8 @@ export function Statistics({ player }: { player?: string }) {
             {s.bull.of > 0 && <Tile label="Ausbullen gewonnen" value={String(s.bull.won)} sub={`von ${s.bull.of} (${q(s.bull.won, s.bull.of)}), im Schnitt Platz ${num(s.bull.places / s.bull.of)}`} />}
           </> : <><Tile label="Matches" value={String(list.length)} /><Tile label="Sätze" value={String(s.sets.hit)} /><Tile label="Legs" value={String(s.legs.hit)} /></>}
           <Tile label="Darts geworfen" value={num(s.darts, 0)} sub={`${num(s.misses, 0)} ohne Punkte (${q(s.misses, s.darts)})`} />
-          <Tile label="Triple 0 (drei Fehlwürfe)" value={String(blanks)} sub={x ? `davon ${s.blank.finish} beim Checken` : `${q(blanks, s.fullTurns)} der Aufnahmen`} />
+          <Tile label="Triple 0 (drei Fehlwürfe)" value={String(s.blank.scoring)} sub={s.blank.finish ? `beim Punkten, dazu ${s.blank.finish} beim Checken` : `${q(s.blank.scoring, s.fullTurns)} der Aufnahmen`} />
+          {quits > 0 && <Tile label="Ragequits" value={String(quits)} sub="höchster Rest und dann weg" />}
           {x && <Tile label="Taktische Nullen (X01)" value={num(s.tactical, 0)} sub={`${q(s.tactical, s.x01.turns)} der Aufnahmen`} />}
         </div>{x && <p class="hint">Taktische Null: Eine oder zwei Nullen in einer Aufnahme ab 171 Rest. Zählt immer, auch wenn kein Effekt kommt.</p>}</section>
         {x && <>
@@ -189,7 +191,7 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Gelegt" value={pct(s.setup)} sub={`${s.setup.hit} von ${s.setup.of}`} />
             <Tile label="Korrigiert" value={pct(s.fix)} sub={`${s.fix.hit} von ${s.fix.of}`} />
             <Tile label="Überworfen" value={q(s.busts, s.x01.turns)} sub={`${s.busts} Aufnahmen`} />
-          </div><p class="hint">Gelegt: Aufnahme ab höchstens 170 Rest, nach der ein Finish mit einem Dart steht. Triple 0 beim Checken: Der Spieler stand schon auf einem Finish mit einem Dart. Korrigiert: Finish verfehlt, aber in derselben Aufnahme wieder eines gestellt oder gecheckt. Falsches Double: Ein Double stand zum Check bereit, getroffen wurde ein anderes. Auch beim ersten Dart eines Double-Double zählt das Nachbarfeld, etwa D1 statt D20 bei 80 Rest.{wrongs(s, 'T') > 0 && ' Falsches Triple: bei Master Out das Nachbarfeld, etwa T1 statt T20 bei 60 Rest.'} Single zum Legen: Eine Single hätte ein Finish gestellt, etwa die 9 bei 25 Rest.</p>
+          </div><p class="hint">Gelegt: Aufnahme ab höchstens 170 Rest, nach der ein Finish mit einem Dart steht. Triple 0 beim Checken: Aufnahme ab höchstens 60 Rest. Korrigiert: Finish verfehlt, aber in derselben Aufnahme wieder eines gestellt oder gecheckt. Falsches Double: Ein Double stand zum Check bereit, getroffen wurde das direkt daneben. Auch beim ersten Dart eines Double-Double zählt das Nachbarfeld, etwa D1 statt D20 bei 80 Rest.{wrongs(s, 'T') > 0 && ' Falsches Triple: bei Master Out das Nachbarfeld, etwa T1 statt T20 bei 60 Rest.'} Single zum Legen: Eine Single hätte ein Finish gestellt, etwa die 9 bei 25 Rest.</p>
             {wrong.length > 2 && <details><summary>Alle falschen Doubles und Triples</summary><table class="data"><tbody>{wrong.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td></tr>)}</tbody></table></details>}</section>
           <Tries s={s} />
           {s.checkout.of > 0 && <CheckFields s={s} />}

@@ -592,7 +592,8 @@ function followMerges() {
   const to = new Map(merged.map((p) => [p.id, target(p.id)]));
   // Spieler-IDs sind eindeutig und stehen auch als Schlüssel in den Daten, darum über den Text ersetzen
   const rewrite = <T extends { players: string[] }>(x: T): T | undefined => {
-    const old = x.players.filter((id) => to.has(id) && to.get(id) !== id && !together(x, id, to.get(id)!));
+    const quit = (x as { quit?: string }).quit; // steht nicht unter den Spielern
+    const old = [...x.players, ...(quit ? [quit] : [])].filter((id) => to.has(id) && to.get(id) !== id && !together(x, id, to.get(id)!));
     if (!old.length || new Set(x.players.map((id) => to.get(id) ?? id)).size < x.players.length) return undefined;
     return JSON.parse(old.reduce((s, id) => s.split(`"${id}"`).join(`"${to.get(id)}"`), JSON.stringify(x))) as T;
   };

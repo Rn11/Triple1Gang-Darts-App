@@ -130,6 +130,7 @@ export const RECORDS: [string, RecordDef[]][] = [
     count('Meiste Tonnen', (s) => named(s, /tonne/i), 'aller Art'),
     count('Meiste Shanghais', (s) => named(s, /^(\d+er-)?Shanghai/)),
     count('Meiste Triple 0', (s) => s.blank.scoring, 'beim Punkten'),
+    { label: 'Meiste Ragequits', hint: 'höchster Rest und dann weg', value: (r) => many(r.quits), kind: 'count' },
     count('Meiste taktische Nullen', (s) => s.tactical),
     count('Meiste Littler', (s) => s.littler.hit),
     count('Am öftesten zweimal dieselben drei Darts', (s) => s.ditto),

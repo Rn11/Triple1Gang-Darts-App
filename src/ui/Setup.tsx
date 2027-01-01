@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from 'lucide-preact';
 import { CLASSES, CLASS_IDS, SKILLS, SKILL_IDS, skillsOf, type SkillId } from '../engine/dartpg-data';
-import { applyBull, firstOrder, keepTies, newLeg, startFor } from '../engine/match';
+import { applyBull, firstOrder, keepTies, newLeg, ragequit, startFor } from '../engine/match';
 import { DEFAULT_CONFIG, MODE_NAMES, OUT_NAMES, type Config, type Hero, type LegOrder, type Match, type Mode, type OutMode } from '../engine/types';
 import { UNIT } from './Game';
 import { TEST, activeProfiles, db, endOf, lastMatch, longBreak, profile, saveMatch, set, sortedProfiles, uid, useDb, winnerOf } from '../store';
@@ -139,7 +139,9 @@ export function Bulls({ order, groups, title, onDone, onClose }: { order: string
 }
 
 export function startMatch(cfg: Config, order: string[], tour?: Match['tour'], bulls?: string[][], test?: boolean): string {
-  const m: Match = { id: test ? TEST : uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bulls)], ...(tour ? { tour } : {}) };
+  const last = tour || test || longBreak() ? undefined : lastMatch();
+  const quit = last && ragequit(last, order);
+  const m: Match = { id: test ? TEST : uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bulls)], ...(tour ? { tour } : {}), ...(quit ? { quit } : {}) };
   saveMatch(m);
   // Wird das Spiel abgebrochen, steht diese Reihenfolge noch in „Neues Spiel“
   if (!tour && !test) set({ setup: { ...db.settings.setup, players: order, after: lastMatch()?.id, ties: undefined } });

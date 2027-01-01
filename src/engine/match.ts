@@ -354,6 +354,19 @@ export function nextOrder(m: Match, v: MatchView): string[] {
   return [...base.slice(shift), ...base.slice(0, shift)];
 }
 
+/**
+ * Ragequit: Wer im letzten Match als Einziger den höchsten Rest hatte und jetzt als Einziger fehlt. Nur wenn sonst alle geblieben sind
+ * und der Nächste nach Rest anfängt, sonst hätte der Ausstieg nichts geändert.
+ */
+export function ragequit(last: Match, order: string[]): string | undefined {
+  const gone = last.players.filter((p) => !order.includes(p));
+  if (last.cfg.mode !== 'x01' && last.cfg.mode !== 'dartpg') return;
+  if (gone.length !== 1 || order.length < 2 || order.length !== last.players.length - 1) return;
+  const { leg } = replay(last);
+  const [worst, next] = orderByScore(last.cfg, last.players, leg);
+  return worst === gone[0] && leg.score[worst] > leg.score[next] && leg.score[order[0]] === leg.score[next] ? worst : undefined;
+}
+
 /** Reihenfolge fürs erste Leg. `bull` = Gruppen, die um ihre Plätze ausbullen müssen, siehe applyBull. */
 export function firstOrder(
   players: string[],

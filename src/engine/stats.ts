@@ -49,7 +49,7 @@ export interface Stats {
   over: Record<number, number>;
   /** Dasselbe für überworfene Aufnahmen, mit den geworfenen Punkten */
   overBust: Record<number, number>;
-  /** Triple 0: drei Darts ohne Treffer, getrennt nach „stand auf einem Ein-Dart-Finish“ */
+  /** Triple 0: drei Darts ohne Treffer, getrennt nach Punkten und Checken, siehe blankCheck */
   blank: { scoring: number; finish: number };
   littler: Rate;
   /** 106 über D8, D25, D20: Versuche nach Anzahl der Treffer in Folge, [0, nur D8, D8 + D25, geschafft] */
@@ -244,7 +244,7 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       if (misdialed(t.darts)) count('Verwählt!');
       if (t.darts.length === 3) {
         s.fullTurns++;
-        if (isBlank(t)) s.blank[m.cfg.mode === 'x01' && blankCheck(t, out) ? 'finish' : 'scoring']++;
+        if (isBlank(t)) s.blank[blankCheck(t, m.cfg.mode) ? 'finish' : 'scoring']++;
       }
       if (m.cfg.mode === 'cricket') {
         s.mpr.marks += t.scored;

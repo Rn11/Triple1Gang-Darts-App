@@ -6,12 +6,12 @@ import { CLASSES, SKILLS, type SkillId } from '../engine/dartpg-data';
 import { castNeeds, castState } from '../engine/dartpg';
 import { TEXT_LINE, TURN_LINE, fit } from '../engine/fit';
 import { CRICKET, addAction, bullFor, canUndo, firstOrder, isHole8Check, newLeg, nextOrder, orderByScore, outFor, replaceDart, replay, startFor, undo, type LegResult, type MatchView } from '../engine/match';
-import { blankCheck, callRest, canCheck, detectInLeg, earlyDouble, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
+import { blankCheck, callRest, canCheck, isSignature, detectInLeg, earlyDouble, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia, type TurnView } from '../engine/types';
 import { TEST, db, findMatch, longBreak, profile, removeMatch, saveMatch, useDb, viewOf, type Sizes } from '../store';
 import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
-import { allergyFx, announce, blankFx, casinoFx, checkFx, checkGlow, dartFx, earlyFx, fabiFx, kizFx, misdialedFx, play, scoreFx, scoreGlow, specialFx, waitFx, type Fx } from './effects';
+import { allergyFx, announce, blankFx, casinoFx, checkFx, checkGlow, dartFx, deuxFx, ragequitFx, earlyFx, fabiFx, kizFx, misdialedFx, play, scoreFx, scoreGlow, specialFx, waitFx, type Fx } from './effects';
 import { TestSetup } from './TestSetup';
 import { Highlights } from './Highlights';
 import { Pad } from './Pad';
@@ -447,6 +447,8 @@ export function Game({ id }: { id: string }) {
     const t = setTimeout(() => setHold(0), hold);
     return () => clearTimeout(t);
   }, [hold]);
+  const fresh = m?.quit && m.legs.length === 1 && !m.legs[0].turns.length ? { gone: profile(m.quit).name, first: profile(m.legs[0].order[0]).name } : undefined;
+  useEffect(() => { if (fresh) play([ragequitFx(fresh.gone, fresh.first)]); }, [id]);
   if (!m) return <Page title="Spiel"><p class="empty">Dieses Match gibt es nicht mehr.</p></Page>;
   const v = viewOf(m);
   if (m.done && v.winner) return <Finished m={m} v={v} />;
@@ -482,9 +484,11 @@ export function Game({ id }: { id: string }) {
     const story = x01 ? detectInLeg(mine, mine.length - 1, out, () => canCheck(nl.score, p, (o) => outFor(m.cfg, o))) : [];
     const told = (kind: string) => story.find((s) => s.kind === kind);
     const laid = told('Gut gelegt');
-    const math = told('Mathe-Mann');
-    const fabi = /fabi|hellchoseme/i.test(name);
-    const isFabi = !!told('Fabi') && (fabi || Math.random() < 0.3);
+    const math = told('Mathe-Mann') ?? told('Verlesen');
+    const single = told('Single Out');
+    // Bei Fabi immer, egal in welcher Aufnahme und Reihenfolge. Alle anderen müssen ihn genau treffen und sehen ihn nur ab und zu.
+    const fabi = /fabi|hellcho+se?me/i.test(name.replace(/[^a-z]/gi, ''));
+    const isFabi = fabi ? isSignature(t) : story.some((s) => s.name === 'Fabi, bist du es?') && Math.random() < 0.3;
     const allergic = x01 && t.darts.slice(thrown).some((d, i) => laySingle(d, t.rests[thrown + i], out) === 'miss') ? allergy(t, out, /lars/i.test(name)) : undefined;
     // Nur beim Wurf selbst, nicht noch einmal bei den nächsten Darts der Aufnahme
     const doubleIn = thrown ? undefined : told('Double In');
@@ -503,6 +507,8 @@ export function Game({ id }: { id: string }) {
     else if (check && quasi106(mine, mine.length - 1)) fx.push(specialFx({ kind: '106', name: 'Quasi 106!' }, glow));
     else if (told('Casino')) fx.push(casinoFx(glow, check ? `${t.before} gecheckt` : named?.name));
     else if (isFabi) fx.push(fabiFx(fabi, glow));
+    else if (single) fx.push(specialFx(single));
+    else if (named?.kind === 'Deuxty-deux' && !t.bust) fx.push(deuxFx(glow));
     else if (named) fx.push(specialFx(named, glow, check ? `${t.before} gecheckt` : named.sub), ...(laid ? [specialFx(laid)] : []));
     else if (check) fx.push(checkFx(t));
     else if (math) fx.push(specialFx(math));
@@ -510,7 +516,7 @@ export function Game({ id }: { id: string }) {
     else if (doubleIn) fx.push(specialFx(doubleIn));
     else if (allergic) fx.push(allergic);
     else if (a.x) fx.push(dartFx(a.x));
-    else if (isBlank(t)) { if (!x01 || !blankCheck(t, out)) fx.push(blankFx()); }
+    else if (isBlank(t)) { if (!blankCheck(t, mode)) fx.push(blankFx()); }
     else if (misdialed(t.darts) && Math.random() < 0.3) fx.push(misdialedFx());
     else if (glow) fx.push(scoreFx(t.scored, glow));
     // Kommt oft vor, darum nur ab und zu. Bei Nils immer, auch nach einem anderen Effekt.
@@ -565,7 +571,7 @@ export function Game({ id }: { id: string }) {
         {!slim && (kept ? <PadTurn by={profile(kept.p).name} cur={{ p: kept.p, slots: Math.max(3, kept.darts.length), darts: kept.darts, values: [], sum: kept.scored, bust: kept.bust }} /> : <PadTurn cur={cur} />)}
         {routes[0] ? <button class="route" aria-label={`${routes[0].darts.map(dartLabel).join(' ')}, andere Wege zeigen`} onClick={() => setWays(true)}>
           <b>{routes[0].darts.map(dartLabel).join('  ')}</b>{routes.slice(1).map((r, i) => <span key={i}>{r.darts.map(dartLabel).join(' ')}</span>)}<em>Wege<ChevronRight size={18} /></em></button>
-          : (mode === 'x01' || mode === 'dartpg') && <p class="route">{last && !last.open && last.notes.length ? last.notes.join('. ') : `${profile(leg.current).name} wirft`}</p>}
+          : (mode === 'x01' || mode === 'dartpg') && <p class="route">{last && !last.open && last.notes.length ? last.notes.join('. ') : fresh ? `Durch den RAGEQUIT von ${fresh.gone} fängt nun ${fresh.first} an` : `${profile(leg.current).name} wirft`}</p>}
         {pg && <Skills leg={leg} act={act} />}
         <div class="padbox"><Pad layout={db.settings.pad} under={db.settings.under} perRow={db.settings.perRow} onDart={dart} onSpecial={() => setSpecial(true)} onUndo={back1}
           blanks={left} onBlank={() => act(...Array.from({ length: left }, () => ({ s: 0, m: 1 as const })))} disabled={!!leg.winner || !!pg?.finished} mark={mark} /></div>

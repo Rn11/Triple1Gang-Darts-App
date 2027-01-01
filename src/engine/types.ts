@@ -109,6 +109,8 @@ export interface Match {
   cfg: Config;
   legs: Leg[];
   tour?: { id: string; game: string };
+  /** Ragequit: Wer dieses Match angefangen hätte, aber nach dem vorigen ausgestiegen ist */
+  quit?: string;
 }
 
 /** Berechnetes Ergebnis einer Aufnahme. */
