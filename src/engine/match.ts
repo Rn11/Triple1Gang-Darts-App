@@ -361,10 +361,12 @@ export function firstOrder(
   newcomersFirst: boolean,
   last: Match | undefined,
   rnd = Math.random,
+  /** Noch offenes Ausbullen zur Liste, siehe keepTies */
+  ties: string[][] = [],
 ): { order: string[]; bull: string[][] } {
   if (how === 'bull') return { order: players, bull: players.length > 1 ? [players] : [] };
   let order = [...players];
-  let tied: string[][] = [];
+  let tied = how === 'list' ? ties : [];
   if (how === 'random')
     for (let i = order.length - 1; i > 0; i--) {
       const j = Math.floor(rnd() * (i + 1));
@@ -380,6 +382,14 @@ export function firstOrder(
   const fresh = order.filter((p) => !last.players.includes(p));
   if (!fresh.length || fresh.length === order.length) return { order, bull: tied };
   return { order: [...fresh, ...order.filter((p) => !fresh.includes(p))], bull: fresh.length > 1 ? [fresh, ...tied] : tied };
+}
+
+/** Was vom Ausbullen übrig bleibt, wenn sich die Spielerliste von `from` zu `to` ändert. Wer von Hand umsortiert, hat selbst entschieden. */
+export function keepTies(ties: string[][], from: string[], to: string[]): string[][] {
+  const stay = from.filter((p) => to.includes(p));
+  const sorted = to.filter((p) => from.includes(p));
+  if (stay.some((p, i) => p !== sorted[i])) return [];
+  return ties.map((g) => g.filter((p) => to.includes(p))).filter((g) => g.length > 1);
 }
 
 /** Beide Löcher der 8 bei 16 Rest: Der zweite Treffer darf als Check bestätigt werden. */
