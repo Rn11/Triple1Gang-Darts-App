@@ -20,6 +20,9 @@ npm run ci       # Typprüfung, Tests und Build (lokal, keine GitHub Actions)
 - Reihenfolge fürs nächste Spiel: `saveMatch` legt sie beim Matchende in `settings.setup` ab (`planNext`), `startMatch` beim Start. So bleibt sie auch nach einem Abbruch stehen.
 - `src/engine/fit.ts`: verteilt die Spielerfelder auf den Bildschirm und rechnet aus, wie groß die Zahlen werden können.
 - `src/engine/training.ts`: Practice-Mode (Scoring und Check-outs). Trainings sind eine eigene Tabelle und zählen nicht zur Statistik.
+- `src/engine/practice.ts`: Statistik nur aus Trainings.
+- `src/engine/aim.ts`: schätzt aus den getroffenen Feldern das Ziel (wahrscheinlichste Folge je Leg) und den typischen Abstand davon in mm. In einer Simulation mit bekannten Zielen lag die Streuung bei guten Spielern unter 1 mm daneben, bei sehr breiter Streuung schätzt sie gut 1 cm zu niedrig.
+- `src/engine/records.ts`: Rekordbuch. Quoten und Durchschnitte haben eine Mindestanzahl (`min`), die mit den Matches aller Spieler wächst (`needed`), sie gilt auch für die Kronen.
 - `src/demo.ts` und `src/ui/Preview.tsx`: Layout-Vorschau im Browser. Sie lädt die App mit Beispieldaten in einem Rahmen, ohne den Speicher anzufassen.
 - `src/ui/Sizes.tsx`: Größen der Spielansicht mit Vorschau, auch in der Android-App. Sie zeigt die echten Bausteine aus `Game.tsx`, verkleinert per `transform`.
 - `src/ui/`: Oberfläche (Preact).
