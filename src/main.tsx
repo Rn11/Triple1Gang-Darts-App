@@ -18,6 +18,7 @@ import { Effects } from './ui/effects';
 import { groupName } from './ui/Group';
 import { PlaceButton } from './ui/Places';
 import { Game, standing } from './ui/Game';
+import { Practice } from './ui/Practice';
 import { Drill, Trainings } from './ui/Training';
 import { Preview } from './ui/Preview';
 import { Matches } from './ui/Matches';
@@ -93,7 +94,7 @@ function App() {
     play: () => <Setup />, game: () => <Game key={id} id={id} />, profiles: () => <Profiles />, stats: () => <Statistics player={id} />,
     player: () => <Player id={id} />, saved: () => <Saved />, compare: () => <Compare />, matches: () => <Matches />, records: () => <RecordBook />,
     options: () => <Options />, tours: () => <Tournaments />, newtour: () => <NewTournament />, tour: () => <TournamentPage id={id} />, plan: () => <Planner id={id} />,
-    training: () => <Trainings key={id} player={id} />, drill: () => <Drill key={id} id={id} />, preview: () => <Preview />, sizes: () => <Sizes />, [DEMO]: () => <Game id={DEMO} />,
+    training: () => <Trainings key={id} player={id} />, practice: () => <Practice key={id} player={id} />, drill: () => <Drill key={id} id={id} />, preview: () => <Preview />, sizes: () => <Sizes />, [DEMO]: () => <Game id={DEMO} />,
   }[page];
   return <>{view ? view() : <Home />}<Effects /></>;
 }

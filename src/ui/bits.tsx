@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'preact/hooks';
 import {
   Anchor, ArrowLeft, Axe, Beer, Cat, Crosshair, Crown, Dog, Flame, Ghost, Guitar, Pizza, Rocket, Skull, Swords, Target, Trophy, X, Zap,
 } from 'lucide-preact';
+import type { Kind } from '../engine/records';
 import { profile } from '../store';
 import { Carrot, Custard, Octopus } from './emoji';
 
@@ -145,9 +146,11 @@ const format = (digits: number) =>
   (formats[digits] = formats[digits] ?? new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }));
 export const num = (n: number | undefined, digits = 1) => (n === undefined ? '–' : format(digits).format(n));
 export const pct = (r: { hit: number; of: number }) => (r.of ? `${num((r.hit / r.of) * 100, r.hit === r.of ? 0 : 1)} %` : '–');
+/** Abstand auf der Scheibe, gerechnet in mm, gezeigt in cm */
+export const mm = (n: number | undefined) => (n === undefined ? '–' : `${num(n / 10, 1)} cm`);
 /** Zahl für Rekorde und Rekordbuch */
-export const amount = (kind: 'count' | 'avg' | 'rate' | 'darts', n: number) =>
-  kind === 'avg' ? num(n, 2) : kind === 'rate' ? `${num(n * 100, 1)} %` : kind === 'darts' ? `${n} Darts` : num(n, 0);
+export const amount = (kind: Kind, n: number) =>
+  kind === 'avg' ? num(n, 2) : kind === 'rate' ? `${num(n * 100, 1)} %` : kind === 'darts' ? `${n} Darts` : kind === 'mean' ? `${num(n, 2)} Darts` : kind === 'mm' ? mm(n) : num(n, 0);
 /** Häufigste zuerst, gleich häufige immer in derselben Reihenfolge */
 export const byCount = (a: readonly [string, number], b: readonly [string, number]) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1);
 // Von Hand statt mit Intl, dessen Datumsformate belegen fast 1 MB

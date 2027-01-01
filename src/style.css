@@ -386,8 +386,15 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .nextup li::before { content: counter(n) '.'; margin-right: 8px; font: 700 24px var(--num); color: var(--hot); }
 .nextup .avatar { margin-right: 8px; }
 .fame li { border-bottom: 1px solid var(--line); }
-.fame button { width: 100%; justify-content: flex-start; text-align: left; background: none; border: 0; padding: 10px 0; }
-.fame span:not(.avatar) { flex: 1; font-size: 18px; word-break: break-word; overflow-wrap: anywhere; }
+.fame .row { width: 100%; justify-content: flex-start; text-align: left; background: none; border: 0; padding: 10px 0; }
+.fame div.row { display: flex; align-items: center; grid-gap: 12px; gap: 12px; }
+.fame .faces { display: flex; flex-wrap: wrap; align-items: center; width: 44px; flex: none; }
+.fame .faces.several { width: 68px; }
+.fame .faces.several .avatar { margin: 1px; }
+.fame .faces i { width: 34px; text-align: center; font-style: normal; font-weight: 700; color: var(--muted); }
+.fame .sharers { display: flex; flex-wrap: wrap; }
+.fame .sharers button { min-height: 44px; padding: 4px 0; margin-right: 18px; background: none; border: 0; text-decoration: underline; text-decoration-color: var(--wire); text-underline-offset: 5px; }
+.fame .row > span:not(.faces) { flex: 1; font-size: 18px; word-break: break-word; overflow-wrap: anywhere; }
 .fame b { font: 700 34px/1 var(--num); color: var(--hot); white-space: nowrap; }
 .stage { display: inline-flex; align-items: center; margin-left: 10px; white-space: nowrap; }
 .stage svg { margin-right: 3px; }
@@ -595,7 +602,7 @@ summary { padding: 12px 0; cursor: pointer; font-weight: 600; }
 .nogap .bar > * + *, .nogap .foot > * + *, .nogap .who > * + *, .nogap .field > * + * { margin-left: 8px; }
 .nogap button:not(.icon):not(.key) > svg:first-child, .nogap .key.spec > svg, .nogap .chips .avatar, .nogap .pick .avatar { margin-right: 8px; }
 .nogap .icons button > svg:first-child, .nogap .resume > svg:first-child { margin-right: 0; }
-.nogap .fame button > * + * { margin-left: 12px; }
+.nogap .fame .row > * + * { margin-left: 12px; }
 .nogap .turn > * + * { margin-left: 6px; }
 .nogap .order li > * + *, .nogap .won > * + * { margin-left: 4px; }
 .nogap .rows li > * + *, .nogap .rows li > button > * + *, .nogap .resume > * + *, .nogap .namerow > * + *, .nogap .champion > * + *, .nogap .route > * + * { margin-left: 14px; }

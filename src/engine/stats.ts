@@ -1,3 +1,4 @@
+import { aimedDouble, countAim, countScoring, noAim, placed, type AimCount } from './aim';
 import { dartLabel, points, type Dart, type Special } from './board';
 import { oneDartFinish } from './checkout';
 import { blankCheck, bullsOnly, canCheck, detectInLeg, detectTurn, ditto, finishesOf, gag106, isBlank, isFinish, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111, wrongField } from './specials';
@@ -91,6 +92,31 @@ export interface Stats {
   named: Record<string, number>;
   /** Vollständige Aufnahmen aller Modi */
   fullTurns: number;
+  /** Alle geworfenen Punkte aller Modi, auch die aus überworfenen Aufnahmen */
+  thrown: number;
+  /** Davon überworfen, nur X01 */
+  bustPoints: number;
+  /** X01-Matches, in denen der Spieler geworfen hat */
+  x01Matches: number;
+  /** Punkte und Darts je Position in der Aufnahme, nur X01. Überworfene Aufnahmen bringen wie beim Average 0 Punkte. */
+  nth: { points: [number, number, number]; darts: [number, number, number]; highPoints: [number, number, number]; highDarts: [number, number, number] };
+  tries: {
+    /** Darts auf ein Finish und Checks, je nach Position in der Aufnahme */
+    of: [number, number, number];
+    hit: [number, number, number];
+    /** Aufnahmen mit mindestens einem Dart auf ein Finish */
+    turns: Rate;
+    /** Legs mit mindestens einem Dart auf ein Finish, und wie oft schon der erste davon saß */
+    first: Rate;
+    /** Gecheckte Legs nach der Anzahl der Darts auf ein Finish, 6 = 6 oder mehr */
+    need: Record<number, number>;
+    /** Summe dieser Darts */
+    darts: number;
+  };
+  /** So oft hat sich der Spieler dieses Feld zum Check gestellt, „D16“ */
+  left: Record<string, number>;
+  /** Geschätzte Ziele und Abstände, siehe aim.ts */
+  aim: AimCount;
   mpr: { marks: number; rounds: number };
 }
 
@@ -111,6 +137,9 @@ export const emptyStats = (): Stats => ({
   good: Object.fromEntries(GOOD.map((n) => [n, 0])),
   checkout: rate(), aimed: {}, checkedOn: {}, bull: { of: 0, won: 0, places: 0 }, setup: rate(), fix: rate(),
   busts: 0, darts: 0, misses: 0, fields: {}, specials: {}, holes: {}, named: {}, fullTurns: 0,
+  thrown: 0, bustPoints: 0, x01Matches: 0,
+  nth: { points: [0, 0, 0], darts: [0, 0, 0], highPoints: [0, 0, 0], highDarts: [0, 0, 0] },
+  tries: { of: [0, 0, 0], hit: [0, 0, 0], turns: rate(), first: rate(), need: {}, darts: 0 }, left: {}, aim: noAim(),
   mpr: { marks: 0, rounds: 0 },
 });
 
@@ -140,6 +169,22 @@ export function targetOf(rest: number, out: OutMode, hit?: Dart): string {
   if (hit) return hit.c ? 'Loch 8' : dartLabel(hit);
   if (out === 'single' && (rest <= 20 || rest === 25)) return String(rest);
   return dartLabel(oneDartFinish(rest, 'double') ? { s: rest / 2, m: 2 } : { s: rest / 3, m: 3 });
+}
+
+/** Über diesem Rest wird gepunktet, darunter könnte ein Dart schon dem Check gelten */
+export const SCORING = 170;
+/**
+ * Felder, die sich ein Spieler in einer Aufnahme zum Check gestellt hat. Wer von einem Finish auf ein anderes rutscht (S16 statt D16),
+ * hat sich nichts ausgesucht. 50 Rest zählt nur, wenn er am Ende steht: Mit Darts in der Hand ist er meist nur Durchgang.
+ */
+function laidFields(t: MatchView['legs'][number]['turns'][number], out: OutMode): string[] {
+  return t.darts.flatMap((_, i) => {
+    const from = t.rests[i];
+    const end = i === t.darts.length - 1;
+    const to = end ? t.after : t.rests[i + 1];
+    if (to <= 0 || to === from || (to === 50 && !end) || !oneDartFinish(to, out) || (oneDartFinish(from, out) && from !== 50)) return [];
+    return [targetOf(to, out)];
+  });
 }
 
 /** Wertet ein Match für einen Spieler aus. `mpr.rounds` zählt hier noch Darts. */
@@ -179,9 +224,13 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       }
       return t.p === p;
     });
+    const scoring: Dart[] = [];
+    /** Darts auf ein Finish in diesem Leg */
+    let chances = 0;
     turns.forEach((t, ti) => {
       t.darts.forEach((d) => {
         s.darts++;
+        s.thrown += points(d);
         if (d.x) {
           const x = d.x === 'curse' ? 'oops' : d.x;
           s.specials[x] = (s.specials[x] ?? 0) + 1;
@@ -212,6 +261,7 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       if (ti < 1) { s.first3.points += t.scored; s.first3.darts += darts; }
       if (ti < 3) { s.first9.points += t.scored; s.first9.darts += darts; }
       const thrown = t.bust ? t.darts.reduce((a, d) => a + points(d), 0) : t.scored;
+      if (t.bust) s.bustPoints += thrown;
       if (thrown >= OVER[0]) for (const n of OVER) if (thrown >= n) (t.bust ? s.overBust : s.over)[n]++;
       s.bestTurn = top(s.bestTurn, t.scored, m.id);
       for (const { name } of detectInLeg(turns, ti, out, () => canCheck(stands[ti], p, (o) => outFor(m.cfg, o)))) count(name);
@@ -221,6 +271,17 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       if (row) count(row.name);
       if (ditto(turns, ti)) s.ditto++;
       if (tacticalZero(t)) s.tactical++;
+      t.darts.forEach((d, i) => {
+        const n = t.bust ? 0 : points(d);
+        s.nth.points[i] += n;
+        s.nth.darts[i]++;
+        if (t.rests[i] <= SCORING) return;
+        s.nth.highPoints[i] += n;
+        s.nth.highDarts[i]++;
+        scoring.push(d);
+      });
+      if (!t.bust) for (const field of laidFields(t, out)) s.left[field] = (s.left[field] ?? 0) + 1;
+      const had = chances;
       const gag = gag106(t);
       if (gag !== undefined) s.gag106[gag]++;
       t.darts.forEach((d, i) => {
@@ -240,6 +301,12 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
         if (!oneDartFinish(t.rests[i], out) && !hole) return;
         const last = i === t.darts.length - 1;
         s.checkout.of++;
+        chances++;
+        s.tries.of[i]++;
+        if (last && t.won) s.tries.hit[i]++;
+        const double = t.rests[i] / 2;
+        const close = out !== 'single' && t.rests[i] <= 40 && double % 1 === 0 && !hole && placed(d) && aimedDouble(double, d);
+        if (close) countAim(s.aim, 'D', close);
         const field = targetOf(t.rests[i], out, last && t.won ? d : undefined);
         s.aimed[field] = (s.aimed[field] ?? 0) + 1;
         if (last && t.won) {
@@ -252,6 +319,10 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
           if (!t.bust && (t.won || t.rests.slice(i + 2).concat(t.after).some((r) => oneDartFinish(r, out)))) s.fix.hit++;
         }
       });
+      if (chances > had) {
+        s.tries.turns.of++;
+        if (t.won) s.tries.turns.hit++;
+      }
       if (t.before <= 170 && !oneDartFinish(t.before, out) && !t.won && !t.open) {
         s.setup.of++;
         if (!t.bust && oneDartFinish(t.after, out)) s.setup.hit++;
@@ -264,6 +335,15 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
       if (bullsOnly(t)) s.bulls[t.before] = (s.bulls[t.before] ?? 0) + 1;
       if (quasi106(turns, ti)) s.quasi106++;
     });
+    if (scoring.length) countScoring(s.aim, scoring);
+    if (chances) {
+      s.tries.first.of++;
+      if (leg.winner === p) {
+        if (chances === 1) s.tries.first.hit++;
+        s.tries.need[Math.min(chances, 6)] = (s.tries.need[Math.min(chances, 6)] ?? 0) + 1;
+        s.tries.darts += chances;
+      }
+    }
     if (!legSum.darts) return;
     total.points += legSum.points;
     total.darts += legSum.darts;
@@ -279,6 +359,7 @@ function matchStats(m: Match, p: string, v: MatchView): Part {
     }
   });
   if (!total.darts) return toPart(s, avgs);
+  s.x01Matches++;
   s.x01.points += total.points;
   s.x01.darts += total.darts;
   push(avgs.m, avg3(total));
