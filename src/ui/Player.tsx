@@ -74,6 +74,7 @@ function Overview({ id, matches }: { id: string; matches: Match[] }) {
   const points = useMemo(() => form(list, [id], 20, viewOf), [list, id]);
   if (!list.length) return <><p class="hint">{db.matches.some((m) => m.done && m.players.includes(id)) ? 'Kein Match, das zur Statistik zählt.' : 'Noch kein beendetes Match.'}</p>{sinceHint()}</>;
   const x = s.x01.turns > 0;
+  const [laid] = Object.entries(s.left).sort(byCount);
   const known = [
     ...Object.entries(s.named),
     ['Taktische Null', s.tactical] as const,
@@ -92,6 +93,8 @@ function Overview({ id, matches }: { id: string; matches: Match[] }) {
           <Tile label="Höchstes Finish" value={num(s.highestCheckout?.value, 0)} best={s.highestCheckout} />
           <Tile label="180er" value={String(s.over[180])} sub={`${s.over[140]} Aufnahmen ab 140`} />
         </>}
+        <Tile label="Geworfene Punkte" value={num(s.thrown, 0)} sub={x ? `${num(s.bustPoints, 0)} überworfen` : undefined} />
+        {laid && <Tile label="Lieblingsfeld zum Checken" value={laid[0]} sub={`${laid[1]}-mal gestellt, ${s.checkedOn[laid[0]] ?? 0} Checks`} />}
         {s.mpr.rounds > 0 && <Tile label="Marks pro Runde (Cricket)" value={num(s.mpr.marks / s.mpr.rounds, 2)} />}
       </div>{rated.length < list.length && <p class="hint">Ohne DartPG, das steht in der Statistik für sich.</p>}</section>}
       {points.length > 1 && <section><h2>Average im Verlauf (X01)</h2><LineChart points={points} series={[{ id, color: 'var(--s1)' }]} /></section>}

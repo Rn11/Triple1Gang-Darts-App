@@ -32,6 +32,10 @@ const named = (r: Career, re: RegExp) => Object.entries(r.s.named).reduce((n, [k
 
 const SNACKS = /^(?!Leere).*(Chips|Flips|Zwiebelringe)/;
 
+const DOUBLES = [...Array.from({ length: 20 }, (_, i) => `D${i + 1}`), 'D25'];
+/** Doubles, die beim üblichen Weg über 40 und 32 drankommen, und das Bullseye */
+const USUAL = /^D(20|10|5|16|8|4|2|1|25)$/;
+
 /** Die Schlüssel stehen in den Profilen und dürfen sich nicht ändern. */
 export const TITLES: Record<string, TitleDef> = {
   gang: { name: 'Ehrenmitglied der Gang', text: 'Wirf 111-mal die Triple 1', goal: 111, have: (r) => r.s.fields[1]?.[2] ?? 0 },
@@ -106,6 +110,22 @@ export const TITLES: Record<string, TitleDef> = {
   royal1: { name: 'Chips Royal', text: 'Wirf T20, T5 und T1 in einer Aufnahme', goal: 1, have: (r) => named(r, /^Chips Royal/), kind: 'medium' },
   royal2: { name: 'Flips Royal', text: 'Wirf T19, T7 und T3 in einer Aufnahme', goal: 1, have: (r) => named(r, /^Flips Royal/), kind: 'medium' },
   royal3: { name: 'Herr der Zwiebelringe', text: 'Wirf Zwiebelringe Royal: Bullseye mit T5 und T1 oder mit T7 und T3', goal: 1, have: (r) => named(r, /^Zwiebelringe Royal/), kind: 'medium' },
+  // Totale und Lieblingsfelder
+  points1: { name: 'Punktesammler', text: 'Wirf insgesamt 50.000 Punkte', goal: 50000, have: (r) => r.s.thrown },
+  points2: { name: 'Punktehamster', text: 'Wirf insgesamt 250.000 Punkte', goal: 250000, have: (r) => r.s.thrown, kind: 'medium' },
+  points3: { name: 'Punktemillionär', text: 'Wirf insgesamt 1.000.000 Punkte', goal: 1000000, have: (r) => r.s.thrown, kind: 'hard' },
+  bust1: { name: 'Übers Ziel hinaus', text: 'Überwirf insgesamt 1000 Punkte', goal: 1000, have: (r) => r.s.bustPoints },
+  bust2: { name: 'Fass ohne Boden', text: 'Überwirf insgesamt 10.000 Punkte', goal: 10000, have: (r) => r.s.bustPoints, kind: 'hard' },
+  first50: { name: 'Nicht lang schnacken', text: 'Checke 50 Legs gleich mit dem ersten Dart auf ein Finish', goal: 50, have: (r) => r.s.tries.first.hit, kind: 'medium' },
+  on20: { name: 'Tops-Liebhaber', text: 'Checke 100-mal auf D20', goal: 100, have: (r) => r.s.checkedOn.D20 ?? 0 },
+  on16: { name: 'Sweet Sixteen', text: 'Checke 100-mal auf D16', goal: 100, have: (r) => r.s.checkedOn.D16 ?? 0 },
+  on18: { name: 'Volljährig', text: 'Checke 18-mal auf D18', goal: 18, have: (r) => r.s.checkedOn.D18 ?? 0 },
+  on15: { name: 'Viertelstunde', text: 'Checke 15-mal auf D15', goal: 15, have: (r) => r.s.checkedOn.D15 ?? 0 },
+  on14: { name: 'Valentinstag', text: 'Checke 14-mal auf D14', goal: 14, have: (r) => r.s.checkedOn.D14 ?? 0 },
+  on13: { name: 'Freitag, der 13.', text: 'Checke 13-mal auf D13', goal: 13, have: (r) => r.s.checkedOn.D13 ?? 0 },
+  on1: { name: 'Raus aus dem Irrenhaus', text: 'Checke 11-mal auf D1, das „Madhouse“', goal: 11, have: (r) => r.s.checkedOn.D1 ?? 0 },
+  onodd: { name: 'Gegen den Strom', text: 'Checke 100-mal auf Doubles abseits von 40, 32 und Bullseye, etwa D18 oder D14', goal: 100, have: (r) => DOUBLES.reduce((n, k) => (USUAL.test(k) ? n : n + (r.s.checkedOn[k] ?? 0)), 0), kind: 'medium' },
+  onall: { name: 'Einmal rundherum', text: 'Checke auf jedes Double von D1 bis D20 und das Bullseye', goal: 21, have: (r) => DOUBLES.filter((k) => r.s.checkedOn[k]).length, kind: 'hard' },
   // Gewidmet, aber jeder kann sie bekommen
   frank: { name: 'FRÄNKSETÄNK', text: 'Nimm das Casino aus: zwei Aufnahmen nur in der 7 im selben Leg', goal: 1, have: (r) => r.s.named['FRÄNKSETÄNK'] ?? 0, kind: 'special' },
   fabi: { name: 'Fabi, bist du es?', text: 'Wirf 10-mal 20, 5, 19 oder 5, 20, 19 zu Beginn eines Legs', goal: 10, have: (r) => r.s.named['Fabi, bist du es?'] ?? 0, kind: 'special' },
@@ -134,6 +154,7 @@ const MILESTONES: Record<string, MilestoneDef> = {
   high: { name: 'Finishes ab 100', steps: [5, 25, 100, 500], have: (r) => r.s.finishes[100] },
   wins: { name: 'Gewonnene Matches', steps: [100, 500, 1000, 2500], have: (r) => r.duels.hit },
   darts: { name: 'Geworfene Darts', steps: [1000, 10000, 50000, 100000], have: (r) => r.s.darts },
+  points: { name: 'Geworfene Punkte', steps: [10000, 100000, 500000, 1000000], have: (r) => r.s.thrown },
   zero: { name: 'Triple 0', steps: [25, 100, 500, 1000], have: (r) => r.s.blank.scoring },
 };
 export interface Milestone {

@@ -8,6 +8,7 @@ import { Avatar, Page, Seg, byCount, day, go, num, pct, swap } from './bits';
 import { Board } from './Board';
 import { Filters, useFilters } from './Filters';
 import { describe } from './Game';
+import { Favourites, NthDart, Precise, Tries } from './Precise';
 import { LineChart } from './LineChart';
 import { sinceHint } from './Since';
 
@@ -47,6 +48,7 @@ function Spread({ s }: { s: Stats }) {
   );
 }
 
+const nth = (points: number[], darts: number[]) => points.map((n, i) => ({ points: n, darts: darts[i] }));
 const checkCount = (n: number) => `${n} ${n === 1 ? 'Check' : 'Checks'}`;
 /** Ab so vielen Darts auf ein Feld sagt die Quote etwas aus */
 const MIN_AIMED = 10;
@@ -82,7 +84,11 @@ function Totals({ s }: { s: Stats }) {
     ['Alle Triples', all(3)], ['Alle Doubles', all(2)], ['D25 (Bullseye)', at(25, 2)], ['25', at(25, 1)], ['Kein Treffer', s.misses],
   ];
   return (
-    <section><h2>Totale</h2>
+    <section><h2>Totale</h2><div class="tiles">
+      <Tile label="Geworfene Punkte" value={num(s.thrown, 0)} sub="alle Darts zusammen" />
+      {s.x01.turns > 0 && <Tile label="Überworfene Punkte (X01)" value={num(s.bustPoints, 0)} sub={`in ${num(s.busts, 0)} Aufnahmen`} />}
+      <Tile label="Geworfene Strecke" value={`${num((s.darts * 2.37) / 1000, 1)} km`} sub="2,37 m pro Dart" />
+    </div>
       <table class="data"><thead><tr><th>Wurf</th><th>Anzahl</th><th>Anteil an allen Darts</th></tr></thead>
         <tbody>{rows.map(([name, n]) => <tr key={name}><th scope="row">{name}</th><td>{num(n, 0)}</td><td>{pct({ hit: n, of: s.darts })}</td></tr>)}</tbody></table>
     </section>
@@ -164,7 +170,10 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Bestes Match" value={num(s.bestMatch?.value, 2)} sub={`im Schnitt ${num(s.avgMatch, 2)}`} best={s.bestMatch} />
             <Tile label="Bester Satz" value={num(s.bestSet?.value, 2)} sub={`im Schnitt ${num(s.avgSet, 2)}`} best={s.bestSet} />
             <Tile label="Bestes gewonnenes Leg" value={num(s.bestLeg?.value, 2)} sub={`im Schnitt ${num(s.avgLeg, 2)}`} best={s.bestLeg} />
-          </div></section>
+          </div>
+            <h3>Erster, zweiter und dritter Dart</h3>
+            <NthDart all={nth(s.nth.points, s.nth.darts)} high={nth(s.nth.highPoints, s.nth.highDarts)} />
+            <p class="hint">Darts überworfener Aufnahmen zählen wie beim Average mit 0 Punkten. Ab 171 Rest wird nur gepunktet, das zeigt den reinen Wurf ohne Legen und Checken.</p></section>
           {player && points.length > 1 && <section><h2>Average im Verlauf (X01)</h2><LineChart points={points} series={[{ id: player, color: 'var(--s1)' }]} /></section>}
           <section><h2>Gute Matches (X01)</h2><table class="data bars"><tbody>
             {GOOD.map((n) => <tr key={n}><th scope="row">Average {n}+</th><td class="bar"><i style={{ width: `${(100 * s.good[n]) / rated}%` }} /></td><td>{s.good[n]}</td><td>{q(s.good[n], rated)}</td></tr>)}
@@ -176,7 +185,6 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Check-out-Quote" value={pct(s.checkout)} sub={`${s.checkout.hit} von ${s.checkout.of} Darts`} />
             <Tile label="Höchstes Finish" value={num(s.highestCheckout?.value, 0)} best={s.highestCheckout} />
             <Tile label="Kürzestes Leg" value={s.shortestLeg ? `${s.shortestLeg.value} Darts` : '–'} sub={([['301', s.short301], ['501', s.short501], ['701', s.short701]] as const).filter((x) => x[1]).map(([k, b]) => `${k}: ${b!.value}`).join(', ')} best={s.shortestLeg} />
-            <Tile label="Mit dem dritten Dart" value={String(s.finish3)} sub={`von ${checkCount(s.checkout.hit)}`} />
             {wrongTile('Falsches Double', 'D')}
             {wrongs(s, 'T') > 0 && wrongTile('Falsches Triple', 'T')}
             {s.lay.of > 0 && <Tile label="Single zum Legen" value={pct(s.lay)} sub={`${s.lay.hit} von ${s.lay.of} Darts`} />}
@@ -185,7 +193,10 @@ export function Statistics({ player }: { player?: string }) {
             <Tile label="Überworfen" value={q(s.busts, s.x01.turns)} sub={`${s.busts} Aufnahmen`} />
           </div><p class="hint">Gelegt: Aufnahme ab höchstens 170 Rest, nach der ein Finish mit einem Dart steht. Triple 0 beim Checken: Aufnahme ab höchstens 60 Rest. Korrigiert: Finish verfehlt, aber in derselben Aufnahme wieder eines gestellt oder gecheckt. Falsches Double: Ein Double stand zum Check bereit, getroffen wurde das direkt daneben. Auch beim ersten Dart eines Double-Double zählt das Nachbarfeld, etwa D1 statt D20 bei 80 Rest.{wrongs(s, 'T') > 0 && ' Falsches Triple: bei Master Out das Nachbarfeld, etwa T1 statt T20 bei 60 Rest.'} Single zum Legen: Eine Single hätte ein Finish gestellt, etwa die 9 bei 25 Rest.</p>
             {wrong.length > 2 && <details><summary>Alle falschen Doubles und Triples</summary><table class="data"><tbody>{wrong.map(([n, c]) => <tr key={n}><th scope="row">{n}</th><td>{c}</td></tr>)}</tbody></table></details>}</section>
+          <Tries s={s} />
           {s.checkout.of > 0 && <CheckFields s={s} />}
+          <Favourites s={s} />
+          <Precise aim={s.aim} x01 />
           {s.checkout.hit > 0 && <section><h2>Finishes</h2><table class="data bars"><tbody>
             {FINISHES.map((n) => <tr key={n}><th scope="row">{n}+</th><td class="bar blue"><i style={{ width: `${(100 * s.finishes[n]) / s.checkout.hit}%` }} /></td><td>{s.finishes[n]}</td><td>{q(s.finishes[n], s.checkout.hit)}</td></tr>)}
           </tbody></table>
