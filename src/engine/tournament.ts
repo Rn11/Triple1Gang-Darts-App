@@ -23,6 +23,10 @@ export interface Tournament {
   walkovers: Record<string, string>;
   /** Spieltage der Turnierleitung als JJJJ-MM-TT, leer = jeder Tag ist möglich */
   days?: string[];
+  /** Freigehaltene Plätze in `players`: Kennung und Name, bis ein Profil sie übernimmt */
+  open?: Record<string, string>;
+  /** Schweizer System: festgelegte Paarungen einer Runde, sonst ergeben sie sich aus der Tabelle. Siehe draw.ts */
+  draw?: Record<number, [string, string][]>;
 }
 
 export interface Result {
@@ -196,6 +200,12 @@ export function buildTournament(t: Tournament, results: Lookup): TournamentView 
     }
   } else {
     for (let r = 1; r <= t.rounds; r++) {
+      const drawn = t.draw?.[r];
+      if (drawn) {
+        drawn.forEach(([a, b], i) => { if (t.players.includes(a) && (b === BYE || t.players.includes(b))) add(r, i, a, b); });
+        if (games.some((g) => g.round === r && !g.winner)) break;
+        continue;
+      }
       const order = table(t.players, games, look).map((x) => x.p);
       let bye: string | undefined;
       if (order.length % 2) {

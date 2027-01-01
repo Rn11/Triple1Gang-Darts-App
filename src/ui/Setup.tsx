@@ -1,3 +1,4 @@
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from 'lucide-preact';
 import { CLASSES, CLASS_IDS, SKILLS, SKILL_IDS, skillsOf, type SkillId } from '../engine/dartpg-data';
@@ -207,7 +208,7 @@ function useSort(onMove: (from: number, to: number) => void) {
   return { list, drag, grab, shift };
 }
 
-export function PlayerPicker({ players, onChange, note }: { players: string[]; onChange: (p: string[]) => void; note?: (p: string) => string | undefined }) {
+export function PlayerPicker({ players, onChange, note, children }: { players: string[]; onChange: (p: string[]) => void; note?: (p: string) => string | undefined; children?: ComponentChildren }) {
   const [adding, setAdding] = useState(false);
   const move = (i: number, by: number) => {
     const n = [...players];
@@ -237,6 +238,7 @@ export function PlayerPicker({ players, onChange, note }: { players: string[]; o
       <div class="chips">
         {free.map((p) => <button key={p.id} onClick={() => onChange([...players, p.id])}><Avatar id={p.id} size={28} />{p.name}</button>)}
         <button onClick={() => setAdding(true)}><Plus size={20} />Neuer Spieler</button>
+        {children}
       </div>
       {adding && <NewProfile onClose={(id) => { setAdding(false); if (id) onChange([...players, id]); }} />}
     </section>

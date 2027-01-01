@@ -5,7 +5,7 @@ import { buildTournament, type Game, type Tournament } from '../engine/tournamen
 import { addToCalendar } from '../native';
 import { profile, remove, resultsFor, save, saveFree, set, useDb } from '../store';
 import { Avatar, Page, Seg, Sheet, day, stamp } from './bits';
-import { playable } from './Tournaments';
+import { ready } from './Tournaments';
 
 const WEEK = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -25,10 +25,11 @@ export function Planner({ id }: { id: string }) {
   if (!t) return <Page title="Terminplaner"><p class="empty">Dieses Turnier gibt es nicht mehr.</p></Page>;
 
   const today = dayKey(Date.now());
-  const me = settings.me && t.players.includes(settings.me) ? settings.me : undefined;
+  const people = t.players.filter((p) => !t.open?.[p]);
+  const me = settings.me && people.includes(settings.me) ? settings.me : undefined;
   const allowed = t.days ?? [];
-  const free = new Map(t.players.map((p) => [p, freeDays(plans, p)]));
-  const whoIsFree = (d: string) => t.players.filter((p) => free.get(p)!.includes(d));
+  const free = new Map(people.map((p) => [p, freeDays(plans, p)]));
+  const whoIsFree = (d: string) => people.filter((p) => free.get(p)!.includes(d));
   const flip = (list: string[], d: string) => (list.includes(d) ? list.filter((x) => x !== d) : [...list, d]).filter((x) => x >= today).sort();
   const tap = (d: string) => {
     if (mode === 'days') save('tours', { ...t, days: flip(allowed, d) });
@@ -40,7 +41,7 @@ export function Planner({ id }: { id: string }) {
   const calendar = async (e: Parameters<typeof addToCalendar>[0]) => setMsg(await addToCalendar(e));
 
   const upcoming = (allowed.length ? allowed : [...new Set([...free.values()].flat())].sort()).filter((d) => d >= today);
-  const games = buildTournament(t, resultsFor(t)).games.filter((g) => playable(g) && !g.winner)
+  const games = buildTournament(t, resultsFor(t)).games.filter((g) => ready(t, g) && !g.winner)
     .map((g) => ({ g, f: fixtureOf(plans, t.id, g.id, g.a!, g.b!) }))
     .sort((a, b) => (a.f?.at ?? Infinity) - (b.f?.at ?? Infinity) || 0);
 
@@ -51,7 +52,7 @@ export function Planner({ id }: { id: string }) {
         {mode === 'free' ? <>
           <p class="hint">{me ? 'Tippe die Tage an, an denen du Zeit hast.' : 'Wähle zuerst, wer du bist.'} Deine freien Tage gelten für alle Turniere.</p>
           <div class="chips who" role="radiogroup" aria-label="Wer bist du?">
-            {t.players.map((p) => <button key={p} role="radio" aria-checked={p === me} onClick={() => set({ me: p })}><Avatar id={p} size={28} />{profile(p).name}</button>)}
+            {people.map((p) => <button key={p} role="radio" aria-checked={p === me} onClick={() => set({ me: p })}><Avatar id={p} size={28} />{profile(p).name}</button>)}
           </div>
         </> : <p class="hint">Hier legt die Turnierleitung fest, an welchen Tagen gespielt werden kann. Ohne Spieltage ist jeder Tag möglich.</p>}
         <div class="month">
@@ -74,7 +75,7 @@ export function Planner({ id }: { id: string }) {
       <section><h2>{allowed.length ? 'Spieltage' : 'Freie Tage'}</h2>
         {!upcoming.length && <p class="hint">Noch hat niemand einen freien Tag eingetragen.</p>}
         <ul class="rows">{upcoming.map((d) => { const who = whoIsFree(d); return (
-          <li key={d}><span>{long(d)}<small>{!who.length ? 'Noch niemand eingetragen' : who.length === t.players.length ? 'Alle haben Zeit' : `Zeit: ${names(who)}`}</small></span>
+          <li key={d}><span>{long(d)}<small>{!who.length ? 'Noch niemand eingetragen' : who.length === people.length ? 'Alle haben Zeit' : `Zeit: ${names(who)}`}</small></span>
             <button class="icon" aria-label={`${long(d)} in den Kalender`} onClick={() => void calendar({ id: `${t.id}-${d}`, title: `Darts: ${t.name}`, at: dayStart(d), allDay: true })}><CalendarPlus /></button></li>); })}
         </ul>
         {msg && <p role="status">{msg}</p>}

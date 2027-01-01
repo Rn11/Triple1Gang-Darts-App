@@ -4,7 +4,7 @@ import { orderByScore, replay, sameRest, type MatchView } from './engine/match';
 import { fromRow, pack, same, toRow, type Row, type Sum } from './engine/pack';
 import { keepStats, loadStats, prepareStats, saveStats } from './engine/stats';
 import type { Arrange } from './engine/fit';
-import type { Plan } from './engine/plan';
+import type { Fixture, Plan } from './engine/plan';
 import type { Lookup, Result, Tournament } from './engine/tournament';
 import type { Training, TrainingKind } from './engine/training';
 import { DEFAULT_CONFIG, type Config, type Match, type OutMode } from './engine/types';
@@ -469,6 +469,17 @@ function planNext(m: Match) {
 }
 export const removeMatch = (m: Match) => (m.id === TEST ? setTest() : remove('matches', m.id));
 export const removeMatches = () => change(db.matches.map(({ id }) => ({ table: 'matches', id })));
+/** Speichert ein geändertes Turnier. `moves` = neue Spielnummern für seine Matches und Termine, siehe `reshape` in engine/draw.ts */
+export function saveTour(t: Tournament, moves = new Map<string, string>()) {
+  const fixtures = db.plans.filter((p): p is Fixture => 'game' in p && p.tour === t.id && moves.has(p.game));
+  change([
+    { table: 'tours', id: t.id, item: t },
+    ...db.matches.filter((m) => m.tour?.id === t.id && moves.has(m.tour.game)).map((m) => ({ table: 'matches' as const, id: m.id, item: { ...m, tour: { id: t.id, game: moves.get(m.tour!.game)! } } })),
+    // Die Kennung enthält die Spielnummer. Erst alle weg, dann neu, sonst überschreiben sie sich gegenseitig.
+    ...fixtures.map((p) => ({ table: 'plans' as const, id: p.id })),
+    ...fixtures.map((p) => { const game = moves.get(p.game)!; const id = `${t.id}-${game}`; return { table: 'plans' as const, id, item: { ...p, id, game } }; }),
+  ]);
+}
 export const removeTour = (id: string) =>
   change([{ table: 'tours', id }, ...db.plans.filter((p) => 'tour' in p && p.tour === id).map((p) => ({ table: 'plans' as const, id: p.id }))]);
 /** Nach dem Zusammenführen von Profilen kann es mehrere Einträge für eine Person geben, dann bleibt einer. */
@@ -717,8 +728,11 @@ export const endOf = (m: Match): Pick<Sum, 'order' | 'score'> => resultOf(m);
 
 /** Beispielspieler für die Vorschau der Größen, stehen in keiner Liste */
 export const samples: Profile[] = [];
+/** Freigehaltene Plätze eines Turniers, das gerade erst angelegt oder bearbeitet wird */
+export const spots = new Map<string, string>();
+const spotName = (id: string) => db.tours.find((t) => t.open?.[id])?.open![id] ?? spots.get(id);
 export const profile = (id: string): Profile =>
-  db.profiles.find((p) => p.id === id) ?? samples.find((p) => p.id === id) ?? { id, name: 'Unbekannt', icon: 'target', color: '#8a8275' };
+  db.profiles.find((p) => p.id === id) ?? samples.find((p) => p.id === id) ?? { id, name: spotName(id) ?? 'Unbekannt', icon: 'target', color: '#8a8275' };
 export const activeProfiles = () => db.profiles.filter((p) => !p.gone);
 
 let played: { all: Match[]; by: Map<string, number> } | undefined;
@@ -774,7 +788,9 @@ export const lastMatch = () => db.matches.filter((m) => m.done && !m.tour).sort(
 export const resultsFor = (t: Tournament): Lookup => {
   const own = db.matches.filter((x) => x.done && x.tour?.id === t.id);
   return (game, a, b) => {
-    const m = own.find((x) => x.tour!.game === game && x.players.includes(a) && x.players.includes(b));
+    const pair = own.filter((x) => x.players.includes(a) && x.players.includes(b));
+    // Ein Match kann noch die Spielnummer von vor einer neuen Auslosung haben. In der einfachen Liga ist es trotzdem eindeutig.
+    const m = pair.find((x) => x.tour!.game === game) ?? (t.format === 'league' && !t.double && !game.startsWith('p-') ? pair.find((x) => !x.tour!.game.startsWith('p-')) : undefined);
     const r = m && resultOf(m);
     return r?.winner ? (r as Result) : undefined;
   };
