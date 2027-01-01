@@ -4,7 +4,7 @@ import { BYE, FORMAT_NAMES, buildTournament, type Format, type Game, type Tourna
 import { busy, movable, redraw, replacePlayer, reshape, swapPlayers } from '../engine/draw';
 import { fixtureOf } from '../engine/plan';
 import { DEFAULT_CONFIG, type Config } from '../engine/types';
-import { activeProfiles, db, profile, removeTour, resultsFor, save, saveTour, sortedProfiles, spots, uid, useDb } from '../store';
+import { activeProfiles, db, isAdmin, profile, removeTour, resultsFor, save, saveTour, sortedProfiles, spots, uid, useDb } from '../store';
 import { Avatar, Page, Seg, Sheet, Stepper, Toggle, back, day, go, stamp, swap } from './bits';
 import { NewProfile } from './Profiles';
 import { Bulls, ConfigEditor, HeroPicker, PlayerPicker, heroOf, startMatch } from './Setup';
@@ -41,7 +41,7 @@ function Spots({ t, onAdd, onClose }: { t: Tournament; onAdd: (names: string[]) 
   );
 }
 
-const running = (t: Tournament) => (g: Game) => db.matches.some((m) => !m.done && m.tour?.id === t.id && m.tour.game === g.id && m.players.includes(g.a!) && m.players.includes(g.b!));
+const running = (t: Tournament) => (g: Game) => db.matches.some((m) => (!m.done || m.wait) && m.tour?.id === t.id && m.tour.game === g.id && m.players.includes(g.a!) && m.players.includes(g.b!));
 
 export const NewTournament = () => <TournamentForm />;
 export function EditTournament({ id }: { id: string }) {
@@ -212,7 +212,8 @@ export function TournamentPage({ id }: { id: string }) {
   const free = t.players.filter((p) => t.open?.[p]);
   const canDraw = movable(t, v, running(t)).players.length > 0;
   const spotsIn = open ? [open.a!, open.b!].filter((p) => t.open?.[p]) : [];
-  const matchOf = (g: Game) => matches.find((m) => m.tour?.id === t.id && m.tour.game === g.id && m.players.includes(g.a!) && m.players.includes(g.b!));
+  const unchecked = (g: Game) => !g.winner && matches.some((m) => m.done && m.wait && m.tour?.id === t.id && m.tour.game === g.id && m.players.includes(g.a!) && m.players.includes(g.b!));
+  const matchOf = (g: Game) => matches.find((m) => (!m.wait || m.wait === db.device.id || isAdmin()) && m.tour?.id === t.id && m.tour.game === g.id && m.players.includes(g.a!) && m.players.includes(g.b!));
   const start = (order: string[], bulls?: string[][]) => go('game-' + startMatch(t.cfg, order, { id: t.id, game: open!.id }, bulls));
   const tap = (g: Game) => {
     const m = matchOf(g);
@@ -227,6 +228,7 @@ export function TournamentPage({ id }: { id: string }) {
     return (
       <button key={g.id} class={`pair${can && !g.winner ? ' ready' : ''}`} disabled={!known} onClick={() => tap(g)}>
         {[g.a, g.b].map((s, i) => <span key={i} class={!s || s === BYE ? 'none' : g.winner ? (g.winner === s ? 'win' : 'lose') : ''}>{name(s)}<b>{s && legs ? legs[s] ?? '' : g.winner && g.winner === s && known ? 'k. S.' : ''}</b></span>)}
+        {known && unchecked(g) && <small>Wartet auf Prüfung</small>}
         {date && date.ok && <small>{stamp(date.at)}</small>}
       </button>
     );
@@ -256,6 +258,7 @@ export function TournamentPage({ id }: { id: string }) {
         <div class="chips">{t.players.map((p) => <button key={p} onClick={() => setPlace(p)}><Avatar id={p} size={28} />{profile(p).name}{t.open?.[p] && ' (frei)'}</button>)}</div></section>
       <button class="quiet danger" onClick={() => { if (!sure) return setSure(true); removeTour(t.id); back(); }}><Trash2 size={20} />{sure ? 'Wirklich löschen? Die Trophäe geht verloren, die Matches bleiben in der Statistik.' : 'Turnier löschen'}</button>
       {open && !bull && <Sheet title={`${name(open.a)} gegen ${name(open.b)}`} onClose={() => setOpen(undefined)}>
+        {unchecked(open) && <p>Dieses Match wurde schon auf einem anderen Gerät gespielt. Es zählt, sobald der Admin es geprüft hat.</p>}
         {open.winner && <p>Kampflos für {name(open.winner)} gewertet.</p>}
         {spotsIn.length > 0 && <p>Dieses Match lässt sich erst spielen, wenn beide ein Profil haben.</p>}
         {spotsIn.map((p) => <button key={p} class="primary" onClick={() => { setOpen(undefined); setPlace(p); }}>{profile(p).name} besetzen</button>)}

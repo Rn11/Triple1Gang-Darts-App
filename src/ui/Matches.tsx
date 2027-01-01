@@ -2,8 +2,9 @@ import { useMemo, useState } from 'preact/hooks';
 import { orderByScore, sameRest } from '../engine/match';
 import type { Match } from '../engine/types';
 import { computeStats } from '../engine/stats';
-import { activeProfiles, db, endOf, profile, useDb, viewOf, winnerOf } from '../store';
+import { activeProfiles, db, endOf, profile, shownMatches, useDb, viewOf, winnerOf } from '../store';
 import { Avatar, Page, day, go, stamp } from './bits';
+import { Checks } from './Checks';
 import { UNIT, describe } from './Game';
 import { openMatches } from './Saved';
 
@@ -22,7 +23,8 @@ const dartsOf = (m: Match, p: string) => computeStats([m], p, viewOf).darts;
 
 /** Verlauf aller beendeten Matches, das neueste zuerst */
 export function Matches() {
-  const { matches } = useDb();
+  useDb();
+  const matches = shownMatches();
   const [who, setWho] = useState('');
   const [n, setN] = useState(STEP);
   const all = useMemo(() => matches.filter((m) => m.done).sort((a, b) => b.done! - a.done!), [matches]);
@@ -37,6 +39,7 @@ export function Matches() {
   return (
     <Page title="Matches">
       {open > 0 && <button onClick={() => go('saved')}>{open === 1 ? 'Ein offenes Spiel' : `${open} offene Spiele`} ansehen</button>}
+      <Checks />
       {!latest ? <p class="empty">Noch kein beendetes Match. Hier steht später, wer wann gegen wen gespielt hat und in welcher Reihenfolge.</p> : <>
         {latest.players.length > 1 && <section><h2>Nächstes Spiel</h2>
           <ol class="nextup">{next.map((p) => <li key={p}><Avatar id={p} size={32} /><span>{profile(p).name}{restOf(p)}</span></li>)}</ol>
@@ -54,6 +57,7 @@ export function Matches() {
               (i === 0 || day(list[i - 1].done!) !== date) && <li key={date} class="date"><h3>{date}</h3></li>,
               <li key={m.id}><button onClick={() => go('game-' + m.id)}><Avatar id={won} /><span>{profile(won).name} gewinnt{order.length > 1 && ` gegen ${foes(order.filter((p) => p !== won))}`} {darts(dartsOf(m, won))}
                 <small>{stamp(m.done!).split(', ')[1]}, {describe(m)}{m.tour && `, Turnier ${db.tours.find((t) => t.id === m.tour!.id)?.name ?? ''}`}</small>
+                {m.wait && <small class="waits">Wartet auf Prüfung, zählt noch nicht zur Statistik</small>}
                 {order.length > 1 && <small>Wurfreihenfolge zuletzt: {names(order)}</small>}
                 <small>Geworfene Darts: {order.map((p) => `${profile(p).name} ${dartsOf(m, p)}`).join(', ')}</small>
                 {order.length > 1 && unit && <small>{unit}: {order.map((p) => `${profile(p).name} ${score[p]}`).join(', ')}</small>}</span></button></li>,

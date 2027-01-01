@@ -20,7 +20,7 @@ export function SinceSection() {
     setBusy(false);
     setDraft(undefined);
   };
-  const done = matches.filter((m) => m.done).length;
+  const done = matches.filter((m) => m.done && !m.wait).length;
   const out = done - ratedMatches().length;
   return (
     <section><h2>Ältere Matches ausschließen</h2>

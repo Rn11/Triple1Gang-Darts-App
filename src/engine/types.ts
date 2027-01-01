@@ -109,6 +109,8 @@ export interface Match {
   cfg: Config;
   legs: Leg[];
   tour?: { id: string; game: string };
+  /** Kennung des Geräts, auf dem es gespielt wurde, solange der Admin es noch nicht geprüft hat. Es gibt dann ein Hauptgerät, und das war es nicht. */
+  wait?: string;
   /** Ragequit: Wer dieses Match angefangen hätte, aber nach dem vorigen ausgestiegen ist */
   quit?: string;
 }

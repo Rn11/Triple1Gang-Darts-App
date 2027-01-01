@@ -10,7 +10,7 @@ import { ChartColumn, ChevronRight, Dumbbell, FlaskConical, History, Play, Save,
 import { device, installed, ios, setupNative } from './native';
 import { quality } from './perf';
 import { DEMO, startDemo } from './demo';
-import { TEST, activeProfiles, db, gang, isAdmin, load, postpone, useDb } from './store';
+import { TEST, activeProfiles, db, gang, isAdmin, load, postpone, shownMatches, useDb, waiting } from './store';
 import { startSync } from './sync';
 import { Board } from './ui/Board';
 import { back, go } from './ui/bits';
@@ -37,7 +37,8 @@ import { EditTournament, NewTournament, TournamentPage, Tournaments } from './ui
 function Home() {
   const { matches, persistent, group, places } = useDb();
   const several = places.length > 1;
-  const open = openMatches(matches);
+  const open = openMatches(shownMatches());
+  const checks = isAdmin() ? waiting().length : 0;
   const wishes = group && isAdmin() ? activeProfiles().filter((p) => p.wish).length : 0;
   return (
     <div class={several ? 'home multi' : 'home'}>
@@ -65,7 +66,7 @@ function Home() {
           {db.test && !db.test.done && <button onClick={() => go('game-' + TEST)}><FlaskConical />Testspiel fortsetzen</button>}
           <button onClick={() => go('training')}><Dumbbell />Training</button>
           <button onClick={() => go('tours')}><Trophy />Turniere</button>
-          <button onClick={() => go('matches')}><History />Matches</button>
+          <button onClick={() => go('matches')}><History />{checks ? <span>Matches<small>{checks === 1 ? 'Ein Match wartet auf Prüfung' : `${checks} Matches warten auf Prüfung`}</small></span> : 'Matches'}</button>
           <button onClick={() => go('profiles')}><Users />{wishes ? <span>Spielerprofile<small>{wishes === 1 ? 'Ein Löschantrag wartet' : `${wishes} Löschanträge warten`}</small></span> : 'Spielerprofile'}</button>
           <button onClick={() => go('stats')}><ChartColumn />Statistiken</button>
           <button onClick={() => go('options')}><Settings />Optionen</button>

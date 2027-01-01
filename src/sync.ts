@@ -6,7 +6,7 @@ import { isTraining, type Training } from './engine/training';
 import { buildTournament, type Tournament } from './engine/tournament';
 import type { Match } from './engine/types';
 import {
-  TABLES, addPlace, changed, db, enterGroup, isAdmin, leaveGroup, pending, receive, removeMatches, setDevice, setGroup, setRefreshToken, setSince, settle, switchPlace, type Given, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
+  TABLES, addPlace, changed, db, enterGroup, holdBack, isAdmin, leaveGroup, pending, receive, removeMatches, setDevice, setGroup, setRefreshToken, setSince, settle, switchPlace, type Given, type Group, type Peer, type Pending, type Profile, type Remote, type Table,
 } from './store';
 
 // Direkt über die REST-Schnittstelle statt mit dem Firebase-SDK: Das SDK nennt keine Mindestversion für alte
@@ -138,11 +138,12 @@ async function readItem(code: string, entry: string): Promise<(Doc & { updateTim
 
 // Name und Kürzel liegen als eigener Eintrag bei den Daten: So kommen sie mit dem normalen Abgleich und kosten keine zusätzliche Abfrage.
 const INFO = 'group_info';
-const infoWrite = (code: string, { name = '', tag = '', since }: Pick<Group, 'name' | 'tag' | 'since'>) => itemWrite(code, INFO, JSON.stringify({ name, tag, since }));
-function readInfo(doc?: Doc): Pick<Group, 'name' | 'tag' | 'since'> {
+type Info = Pick<Group, 'name' | 'tag' | 'since' | 'mains'>;
+const infoWrite = (code: string, { name = '', tag = '', since, mains }: Info) => itemWrite(code, INFO, JSON.stringify({ name, tag, since, mains }));
+function readInfo(doc?: Doc): Info {
   try {
-    const { name, tag, since } = JSON.parse(doc!.fields.d.stringValue) as Record<string, unknown>;
-    return { name: String(name ?? '').slice(0, 30), tag: String(tag ?? '').slice(0, 5), since: typeof since === 'number' ? since : undefined };
+    const { name, tag, since, mains } = JSON.parse(doc!.fields.d.stringValue) as Record<string, unknown>;
+    return { name: String(name ?? '').slice(0, 30), tag: String(tag ?? '').slice(0, 5), since: typeof since === 'number' ? since : undefined, mains: Array.isArray(mains) ? mains.map(String) : undefined };
   } catch {
     return {};
   }
@@ -236,7 +237,7 @@ async function report(code: string) {
 let named = '';
 /**
  * Fehlt der Name auf dem Server, trägt ihn ein Gerät nach, das ihn noch kennt. Kostet einen Lesezugriff je Start.
- * Holt dabei auch nach, was eine ältere Version beim Abgleich überlesen hat (`since` und die Zuordnung des Geräts).
+ * Holt dabei auch nach, was eine ältere Version beim Abgleich überlesen hat (`since`, `mains` und die Zuordnung des Geräts).
  */
 async function healInfo(code: string) {
   if (named === code) return;
@@ -248,7 +249,7 @@ async function healInfo(code: string) {
   const given = mine && readGiven(mine);
   if (given) setGroup({ ...db.group!, given: { ...db.group!.given, [db.device.id]: given } });
   const { name } = db.group!;
-  if (info?.name || info?.since) setGroup({ ...db.group!, ...info });
+  if (info?.name || info?.since || info?.mains) setGroup({ ...db.group!, ...info });
   else if (!info && name) {
     try {
       await firestore(':commit', { writes: [{ ...infoWrite(code, db.group!), currentDocument: { exists: false } }] });
@@ -331,9 +332,11 @@ export async function sync(): Promise<void> {
   status.busy = true;
   changed();
   try {
+    const had = !!db.group!.mains?.length;
     await pull(code);
-    if (still(code)) await push(code);
     if (still(code)) await healInfo(code);
+    if (still(code) && !had) holdBack(); // vor dem Hochladen, sonst sehen alle ungeprüfte Matches
+    if (still(code)) await push(code);
     if (still(code)) takeGiven();
     if (still(code)) await report(code);
     if (still(code)) setGroup({ ...db.group!, at: Date.now() });
@@ -443,18 +446,27 @@ export function quitGroup() {
   firestore(':commit', { writes: [deviceWrite(code, '')] }).catch(() => undefined);
 }
 
-async function changeInfo(patch: Pick<Group, 'name' | 'tag' | 'since'>, offline: string): Promise<string | undefined> {
+async function changeInfo(patch: Info, offline: string): Promise<string | undefined> {
   const { code } = db.group!;
+  let next: Info;
   try {
-    await firestore(':commit', { writes: [infoWrite(code, { ...db.group!, ...patch })] });
+    // Frisch lesen, sonst setzt ein Gerät mit altem Stand die anderen Angaben zurück
+    const doc = await readItem(code, INFO);
+    next = { ...(doc ? readInfo(doc) : db.group!), ...patch };
+    await firestore(':commit', { writes: [infoWrite(code, next)] });
   } catch (e) {
     return e instanceof HttpError ? explain(e) : `Keine Verbindung. ${offline}`;
   }
   if (still(code)) {
-    setGroup({ ...db.group!, ...patch });
+    const { name, tag, since, mains } = next;
+    setGroup({ ...db.group!, name, tag, since, mains });
     changed();
   }
   return undefined;
+}
+/** Legt die Hauptgeräte fest, leer = Matches aller Geräte zählen sofort. */
+export async function setMains(mains: string[]): Promise<string | undefined> {
+  return isAdmin() ? changeInfo({ mains: mains.length ? mains : undefined }, 'Zum Festlegen der Hauptgeräte braucht das Gerät Internet.') : 'Das geht nur im Admin-Mode.';
 }
 export const renameGroup = (name: string, tag: string) => changeInfo({ name, tag }, 'Zum Umbenennen braucht das Gerät Internet.');
 /** Statistik erst ab diesem Zeitpunkt zählen, `undefined` = alles. In einer Gruppe gilt es für alle Geräte und braucht den Admin-Mode. */
