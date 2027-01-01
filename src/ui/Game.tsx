@@ -9,9 +9,10 @@ import { CRICKET, addAction, bullFor, canUndo, firstOrder, isHole8Check, newLeg,
 import { blankCheck, callRest, canCheck, isSignature, detectInLeg, earlyDouble, detectTurn, isBlank, laySingle, littler, misdialed, quasi106, street, tacticalZero, thrown111 } from '../engine/specials';
 import { average, computeStats } from '../engine/stats';
 import { MODE_NAMES, OUT_NAMES, isDart, type Action, type Cast, type Match, type OutMode, type RedoVia, type TurnView } from '../engine/types';
-import { TEST, db, findMatch, longBreak, profile, removeMatch, saveMatch, useDb, viewOf, type Sizes } from '../store';
+import { TEST, db, findMatch, isAdmin, isMain, longBreak, profile, removeMatch, saveMatch, useDb, viewOf, type Sizes } from '../store';
 import { Avatar, Page, Sheet, Stepper, back, num, pct, swap } from './bits';
 import { allergyFx, announce, blankFx, casinoFx, checkFx, checkGlow, dartFx, deuxFx, ragequitFx, earlyFx, fabiFx, kizFx, misdialedFx, play, scoreFx, scoreGlow, specialFx, waitFx, type Fx } from './effects';
+import { CheckButtons } from './Checks';
 import { TestSetup } from './TestSetup';
 import { Highlights } from './Highlights';
 import { Pad } from './Pad';
@@ -257,7 +258,7 @@ function Log({ m, v, onClose }: { m: Match; v: MatchView; onClose: () => void })
       {v.legs.length > 1 && <label class="field"><span>Leg</span><select value={li} onChange={(e) => setLi(Number(e.currentTarget.value))}>
         {v.legs.map((l, i) => <option key={i} value={i}>{m.cfg.sets > 1 ? `Satz ${v.setOf[i] + 1}, ` : ''}Leg {i + 1}{l.winner ? ` (${profile(l.winner).name})` : ''}</option>)}
       </select></label>}
-      <p class="hint">Tippe auf einen Dart, um ihn zu korrigieren.</p>
+      <p class="hint">Tippe auf einen Dart, um ihn zu korrigieren.{m.done && !isMain() && !isAdmin() && ' Auf diesem Gerät muss der Admin das Match danach prüfen, bis dahin zählt es nicht.'}</p>
       {!leg.turns.length && <p class="empty">In diesem Leg wurde noch nicht geworfen.</p>}
       <ol class="log">
         {leg.turns.map((t, ti) => {
@@ -307,6 +308,7 @@ function Finished({ m, v }: { m: Match; v: MatchView }) {
   const test = m.id === TEST;
   const solo = m.players.length < 2;
   const begin = (order: string[], bulls?: string[][]) => swap('game-' + startMatch(m.cfg, order, undefined, bulls, test));
+  const check = !!m.wait && isAdmin();
   const again = () => {
     const base = m.legs[0].order;
     begin([...base.slice(1), base[0]]);
@@ -322,6 +324,7 @@ function Finished({ m, v }: { m: Match; v: MatchView }) {
       ? <button class="primary" onClick={() => swap('tour-' + m.tour!.id)}>Zum Turnier</button>
       : <>{solo ? <button class="primary" onClick={again}>Nochmal</button> : <><button class="primary" onClick={next}>Nächstes Spiel</button><button onClick={again}>Revanche</button></>}<button onClick={() => swap('home')}>Menü</button></>}>
       <p class="hint">{describe(m)}. {test ? 'Testspiel, zählt nirgends mit.' : !m.tour && !solo && '„Nächstes Spiel“ lässt den schlechtesten Stand beginnen, bei gleichem Rest wird ausgebullt. „Revanche“ gibt den Anwurf reihum weiter.'}</p>
+      {m.wait && (check ? <CheckButtons list={[m]} onGone={back} /> : <p class="waits">Wartet auf die Prüfung durch den Admin und zählt bis dahin nicht zur Statistik.</p>)}
       {test ? <Summary m={m} v={v} /> : <Highlights m={m} v={v}><Summary m={m} v={v} /></Highlights>}
       <div class="actions">
         <button onClick={() => setLog(true)}><ListOrdered size={20} />Würfe ansehen und korrigieren</button>

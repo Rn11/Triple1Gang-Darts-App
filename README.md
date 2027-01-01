@@ -50,6 +50,7 @@ Unter Optionen erstellt ein Gerät eine Gruppe, die anderen treten mit dem Code 
 - PIN vergessen und nirgends mehr Admin: in der Konsole unter `groups/<Code>/items/group_admin` das Feld `d` leeren und `u` auf die aktuelle Zeit setzen. Danach kann die Gruppe eine neue PIN festlegen. Den Eintrag nicht löschen, das bemerken die Geräte nicht.
 - Jedes Gerät meldet sich als `devices_<Kennung>` beim Start und dann alle 15 Minuten für die Geräteliste.
 - **Geräten Profile zuordnen:** Der Admin schreibt `devices_<Kennung>-own` mit `own:<Profil>`, das Gerät übernimmt es beim nächsten Abgleich einmal (`takeGiven`). Kein JSON, damit Versionen vor 0.14.0 den Eintrag übergehen.
+- **Hauptgeräte:** Ihre Kennungen stehen als `mains` in `group_info`. Ist die Liste nicht leer, bekommt jedes Match, das auf einem anderen Gerät gespielt oder korrigiert wird, das Feld `wait` mit der Gerätekennung (`judge` in `src/store.ts`). Es wird normal hochgeladen, aber andere Geräte zeigen es nicht (`shownMatches`), und es zählt weder zur Statistik noch im Turnier, bis ein Admin `wait` entfernt (`accept`). Versionen vor 0.15.0 kennen das nicht: Ihre Matches zählen sofort, und sie zeigen auch ungeprüfte an. Benennt eine alte Version die Gruppe um, gehen die Hauptgeräte verloren.
 - Beim Verlassen bleiben die Daten auf dem Gerät und in der Gruppe. Ganz löschen lässt sich eine Gruppe nur in der Konsole.
 
 Abgleich und Regeln gegen den Emulator testen (braucht Java 21 oder neuer):

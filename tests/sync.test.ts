@@ -299,6 +299,34 @@ describe.skipIf(!import.meta.env.VITE_FIREBASE_EMULATOR)('Online-Gruppe', () => 
     await both();
     expect(b.statsFrom()).toBeUndefined();
   });
+  it('hält Matches von Geräten zurück, die keine Hauptgeräte sind, bis der Admin sie wertet', async () => {
+    expect(await b.setMains(['x'])).toMatch(/Admin-Mode/);
+    const done = (id: string) => ({ ...match(id, ['pb', 'y']), done: 2 });
+    // b hat offline gespielt und weiß noch nichts vom Hauptgerät
+    b.saveMatch(done('m3'));
+    expect(await a.setMains([a.db.device.id])).toBeUndefined();
+    await both();
+    expect(b.isMain()).toBe(false);
+    b.saveMatch(done('m4'));
+    a.saveMatch(done('m5'));
+    await both();
+    for (const d of [a, b]) {
+      expect(ids(d.waiting())).toEqual(['m3', 'm4']);
+      expect(ids(d.ratedMatches())).toEqual(['m5']);
+    }
+    expect(ids(a.shownMatches())).toEqual(['m1', 'm2', 'm5']);
+    a.accept(a.waiting());
+    await both();
+    for (const d of [a, b]) expect(ids(d.ratedMatches())).toEqual(['m3', 'm4', 'm5']);
+    // Umbenennen auf einem Gerät mit altem Stand lässt die Hauptgeräte stehen
+    b.setGroup({ ...b.db.group!, mains: undefined });
+    expect(await b.renameGroup('Neu', 'N')).toBeUndefined();
+    await both();
+    for (const d of [a, b]) expect(d.db.group).toMatchObject({ name: 'Neu', mains: [a.db.device.id] });
+    expect(await a.setMains([])).toBeUndefined();
+    await both();
+    expect(b.isMain()).toBe(true);
+  });
   it('weist falsche Codes ab', async () => {
     expect(await b.joinGroup('ABC')).toMatch(/12 Zeichen/);
     expect(await b.joinGroup('ABCD-EFGH-0123')).toMatch(/nicht vor/);

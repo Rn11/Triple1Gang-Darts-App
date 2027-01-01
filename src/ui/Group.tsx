@@ -1,7 +1,9 @@
 import { useState } from 'preact/hooks';
-import { activeProfiles, db, isAdmin, nameOf, ownProfile, pending, setDevice, useDb, type Group } from '../store';
-import { REPORT, assignDevice, createGroup, joinApart, joinGroup, lockAdmin, quitGroup, renameGroup, setPin, showCode, status, sync, unlockAdmin } from '../sync';
+import { Check } from 'lucide-preact';
+import { activeProfiles, db, isAdmin, isMain, nameOf, ownProfile, pending, setDevice, useDb, type Group } from '../store';
+import { REPORT, assignDevice, createGroup, joinApart, joinGroup, lockAdmin, quitGroup, renameGroup, setMains, setPin, showCode, status, sync, unlockAdmin } from '../sync';
 import { Sheet, stamp } from './bits';
+import { NOT_MAIN } from './Checks';
 import { restart } from './Places';
 
 export const groupName = (g: Group) => (g.tag ? `[${g.tag}] ` : '') + (g.name ?? '');
@@ -42,8 +44,11 @@ export function AdminAccess({ change, onDone }: { change?: boolean; onDone?: () 
   );
 }
 
+const since = (minor: number) => (app: string) => { const [a, b] = app.split('.').map(Number); return a > 0 || b >= minor; };
 /** Ältere Versionen übernehmen keine Zuordnung */
-const canAssign = (app: string) => { const [a, b] = app.split('.').map(Number); return a > 0 || b >= 14; };
+const canAssign = since(14);
+/** Ältere Versionen wissen nichts von Hauptgeräten, ihre Matches zählen sofort */
+const knowsMain = since(15);
 const DAY = 24 * 60 * 60_000;
 function Devices({ group }: { group: Group }) {
   // Serverzeit des letzten Abgleichs, die Uhr alter Geräte geht oft falsch
@@ -54,6 +59,13 @@ function Devices({ group }: { group: Group }) {
     setErr('');
     setBusy(id);
     setErr((await assignDevice(id, own)) ?? '');
+    setBusy('');
+  };
+  const mains = group.mains ?? [];
+  const pick = async (next: string[]) => {
+    setErr('');
+    setBusy('main');
+    setErr((await setMains(next)) ?? '');
     setBusy('');
   };
   const list = Object.entries(group.devices ?? {}).filter(([, d]) => now - d.seen < 90 * DAY).sort((a, b) => b[1].seen - a[1].seen);
@@ -73,10 +85,14 @@ function Devices({ group }: { group: Group }) {
             {self ? null : canAssign(d.app) ? <select aria-label={`Profil für ${d.name}`} disabled={!!busy} value={p?.id ?? ''} onChange={(e) => void assign(id, e.currentTarget.value || undefined)}>
               <option value="">niemandem allein</option>
               {activeProfiles().map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select> : <small>Zuordnen geht ab App 0.14.0</small>}</li>;
+            </select> : <small>Zuordnen geht ab App 0.14.0</small>}
+            <button class="main" disabled={!!busy} aria-pressed={mains.includes(id)} onClick={() => void pick(mains.includes(id) ? mains.filter((x) => x !== id) : [...mains, id])}>{mains.includes(id) && <Check size={18} />}Hauptgerät</button>
+            {mains.length > 0 && !mains.includes(id) && !knowsMain(d.app) && <small class="old">Zählt noch ohne Prüfung, bitte auf App 0.15.0 oder neuer aktualisieren</small>}</li>;
         })}
       </ul>
       {err && <p class="error" role="alert">{err}</p>}
+      <p role="status">{!mains.length ? 'Kein Hauptgerät gewählt: Matches aller Geräte zählen sofort.' : `${mains.length === 1 ? 'Ein Hauptgerät' : `${mains.length} Hauptgeräte`}: Nur dort gespielte Matches zählen sofort. Alle anderen sammelt die App unter „Matches“, bis ein Admin sie prüft.`}</p>
+      {mains.length > 0 && <div class="actions"><button disabled={!!busy} onClick={() => void pick([])}>Wieder Matches aller Geräte zählen</button></div>}
       <p class="hint">Wähle rechts, welches Profil zu welchem Gerät gehört. Das Gerät übernimmt es beim nächsten Abgleich. Gespielt wird überall weiter mit allen Profilen, nur neue legt ein zugeordnetes Gerät keine mehr an. Ältere App-Versionen als 0.12.0 tauchen hier nicht auf. Nach 90 Tagen ohne Verbindung verschwindet ein Gerät aus der Liste.</p>
     </>
   );
@@ -89,7 +105,7 @@ function AdminSection({ group }: { group: Group }) {
   return (
     <>
       <h3>Admin-Mode{on ? ' ist an' : ''}</h3>
-      <p class="hint">Nur im Admin-Mode lassen sich beliebig viele Spieler anlegen, Profile löschen, zusammenführen oder Geräten zuordnen, ältere Matches ausschließen und die Statistik zurücksetzen. {on ? 'Er bleibt auf diesem Gerät an, bis du ihn ausschaltest. An einem gemeinsamen Gerät danach besser ausschalten.' : ''}</p>
+      <p class="hint">Nur im Admin-Mode lassen sich beliebig viele Spieler anlegen, Profile löschen, zusammenführen oder Geräten zuordnen, Hauptgeräte wählen, Matches prüfen, ältere Matches ausschließen und die Statistik zurücksetzen. {on ? 'Er bleibt auf diesem Gerät an, bis du ihn ausschaltest. An einem gemeinsamen Gerät danach besser ausschalten.' : ''}</p>
       {!on ? <AdminAccess /> : <>
         {change && <AdminAccess change onDone={() => setChange(false)} />}
         <div class="actions">
@@ -193,6 +209,7 @@ export function GroupSection() {
         <button disabled={status.busy} onClick={() => void sync()}>Jetzt abgleichen</button>
         <button class="quiet danger" onClick={() => { if (!sure) return setSure(true); setSure(false); quitGroup(); }}>{sure ? 'Wirklich verlassen? Die Daten bleiben auf diesem Gerät.' : 'Gruppe verlassen'}</button>
       </div>
+      {!!group.mains?.length && <p class="hint">{isMain() ? 'Dieses Gerät ist ein Hauptgerät, seine Matches zählen sofort.' : NOT_MAIN}</p>}
       <AdminSection group={group} />
     </section>
   );

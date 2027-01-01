@@ -109,6 +109,8 @@ export interface Group {
   tag?: string;
   /** Statistik zählt erst ab diesem Zeitpunkt, siehe `statsFrom` */
   since?: number;
+  /** Hauptgeräte: Nur ihre Matches zählen sofort, alle anderen prüft erst der Admin. Leer = alle Geräte zählen. */
+  mains?: string[];
   /** Letzter erfolgreicher Abgleich */
   at?: number;
   /** Prüfwert der Admin-PIN. Fehlt, solange die Gruppe keinen Admin hat. */
@@ -454,9 +456,43 @@ export function setTest(m?: Match) {
   changed();
 }
 export const findMatch = (id: string) => (id === TEST ? db.test : db.matches.find((m) => m.id === id));
+/** Zählen Matches von diesem Gerät ohne Prüfung? */
+export const isMain = () => !db.group?.mains?.length || db.group.mains.includes(db.device.id);
+function accepted(m: Match): Match {
+  const { wait: _wait, ...rest } = m;
+  return rest;
+}
+/** Entscheidet beim Spielen und Korrigieren, ob der Admin das Match erst prüfen muss. */
+function judge(m: Match): Match {
+  const old = findMatch(m.id);
+  // Korrekturen auf einem Hauptgerät oder durch den Admin ändern nichts daran, ob es schon geprüft ist
+  if (old?.done && (isMain() || isAdmin())) return m;
+  if (!isMain()) return { ...m, wait: db.device.id };
+  return m.wait ? accepted(m) : m;
+}
+/** Beendete Matches, die auf die Prüfung warten */
+export const waiting = () => db.matches.filter((m) => m.done && m.wait);
+/** Der Admin nimmt Matches anderer Geräte in die Wertung auf. */
+export const accept = (list: Match[]) => change(list.map((m) => ({ table: 'matches', id: m.id, item: accepted(m) })));
+/** Hat die Gruppe Hauptgeräte, von denen dieses Gerät gerade erst erfährt, warten auch Matches, die es vorher offline gespielt hat. */
+export function holdBack() {
+  if (isMain()) return;
+  const mine = db.matches.filter((m) => !m.wait && pending.has(keyOf('matches', m.id)));
+  if (mine.length) change(mine.map((m) => ({ table: 'matches', id: m.id, item: { ...m, wait: db.device.id } })));
+}
+let seen: { all: Match[]; list: Match[] } | undefined;
+/** Alle Matches außer denen, die auf anderen Geräten noch auf die Prüfung warten */
+export function shownMatches(): Match[] {
+  if (seen?.all !== db.matches) {
+    const list = db.matches.filter((m) => !m.wait || m.wait === db.device.id);
+    seen = { all: db.matches, list: list.length === db.matches.length ? db.matches : list };
+  }
+  return seen.list;
+}
+
 export function saveMatch(m: Match) {
   if (m.id === TEST) return setTest(m);
-  save('matches', m);
+  save('matches', judge(m));
   if (m.done && !m.tour && lastMatch()?.id === m.id) planNext(m);
 }
 /** Legt nach einem Match gleich die Reihenfolge fürs nächste fest, der schlechteste Stand beginnt. In „Neues Spiel“ muss man dann nur noch ändern, wer dabei ist. */
@@ -696,7 +732,7 @@ function prepare() {
     }
     if (rows.length) storePacked(rows);
     preparing = at < db.matches.length;
-    if (!preparing) rated = undefined; // hält sonst die ungepackten Matches im Speicher
+    if (!preparing) rated = seen = played = undefined; // hält sonst die ungepackten Matches im Speicher
     if (preparing) setTimeout(step, 30);
     else if (gang() !== shown) changed(); // das Menü zeigt sonst noch den alten Namen
   };
@@ -741,7 +777,7 @@ let played: { all: Match[]; by: Map<string, number> } | undefined;
 export function gamesOf(id: string): number {
   if (played?.all !== db.matches) {
     const by = new Map<string, number>();
-    for (const m of db.matches) if (m.done) for (const p of m.players) by.set(p, (by.get(p) ?? 0) + 1);
+    for (const m of db.matches) if (m.done && !m.wait) for (const p of m.players) by.set(p, (by.get(p) ?? 0) + 1);
     played = { all: db.matches, by };
   }
   return played.by.get(id) ?? 0;
@@ -757,7 +793,7 @@ export function sortedProfiles(): Profile[] {
 // Was zur Statistik zählt. Statistik, Vergleich, Rekorde, Titel und Meilensteine fragen nur hier nach.
 /** Ältere Matches zählen nicht. In einer Online-Gruppe gilt das für alle Geräte. */
 export const statsFrom = () => (db.group ? db.group.since : db.since);
-export const isRated = (m: Match) => !!m.done && m.at >= (statsFrom() ?? 0);
+export const isRated = (m: Match) => !!m.done && !m.wait && m.at >= (statsFrom() ?? 0);
 let rated: { all: Match[]; from?: number; list: Match[] } | undefined;
 /** Alle beendeten Matches, die zählen. Dieselbe Liste, solange sich nichts ändert. */
 export function ratedMatches(): Match[] {
@@ -774,7 +810,7 @@ export function counts(id: string): boolean {
 export const ratedProfiles = () => activeProfiles().filter((p) => !p.guest);
 /** Nach so langer Pause entscheidet das Bull über die Reihenfolge, nicht mehr das letzte Match. */
 const BREAK = 12 * 3600_000;
-export const longBreak = () => db.matches.length > 0 && Date.now() - Math.max(...db.matches.map((m) => m.last ?? m.done ?? m.at)) > BREAK;
+export const longBreak = () => shownMatches().length > 0 && Date.now() - Math.max(...shownMatches().map((m) => m.last ?? m.done ?? m.at)) > BREAK;
 /** Darf dieses Gerät alles? Ohne Gruppe immer, in einer Gruppe nur im Admin-Mode. */
 export const isAdmin = () => !db.group || (!!db.group.admin && db.group.unlocked === db.group.admin.hash);
 /** Das Profil dieses Geräts, auch nachdem es mit einem anderen zusammengeführt wurde. */
@@ -783,11 +819,11 @@ export function ownProfile(): Profile | undefined {
   for (let i = 0; p?.into && i < 20; i++) p = db.profiles.find((x) => x.id === p!.into);
   return p?.gone ? undefined : p;
 }
-export const lastMatch = () => db.matches.filter((m) => m.done && !m.tour).sort((a, b) => b.done! - a.done!)[0];
+export const lastMatch = () => shownMatches().filter((m) => m.done && !m.tour).sort((a, b) => b.done! - a.done!)[0];
 
 /** Ein Ergebnis gilt nur, solange die Paarung noch stimmt (z. B. nach einer Korrektur in einer früheren Runde). */
 export const resultsFor = (t: Tournament): Lookup => {
-  const own = db.matches.filter((x) => x.done && x.tour?.id === t.id);
+  const own = db.matches.filter((x) => x.done && !x.wait && x.tour?.id === t.id);
   return (game, a, b) => {
     const pair = own.filter((x) => x.players.includes(a) && x.players.includes(b));
     // Ein Match kann noch die Spielnummer von vor einer neuen Auslosung haben. In der einfachen Liga ist es trotzdem eindeutig.
@@ -819,7 +855,8 @@ export function restore(d: Backup): number {
     ...d.tours.map((item) => ({ table: 'tours' as const, id: item.id, item })),
     ...(d.plans ?? []).map((item) => ({ table: 'plans' as const, id: item.id, item })),
     ...(d.trainings ?? []).map((item) => ({ table: 'trainings' as const, id: item.id, item })),
-    ...d.matches.map((item) => ({ table: 'matches' as const, id: item.id, item })),
+    // Auch eine Sicherung bringt nichts an der Prüfung vorbei in die Gruppe
+    ...d.matches.map((m) => ({ table: 'matches' as const, id: m.id, item: isMain() || isAdmin() || m.wait || (findMatch(m.id) && !findMatch(m.id)!.wait) ? m : { ...m, wait: db.device.id } })),
   ]);
   if (d.since && !db.group) setSince(d.since); // in einer Gruppe entscheidet der Admin
   if (d.settings) set(withDefaults(d.settings));

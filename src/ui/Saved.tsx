@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { Trash2 } from 'lucide-preact';
 import type { Match } from '../engine/types';
-import { db, remove, useDb } from '../store';
+import { db, remove, shownMatches, useDb } from '../store';
 import { Avatar, Page, go, stamp } from './bits';
 import { describe, standing } from './Game';
 
@@ -9,9 +9,9 @@ import { describe, standing } from './Game';
 export const openMatches = (all: Match[]) => all.filter((m) => !m.done).sort((a, b) => (b.last ?? b.at) - (a.last ?? a.at));
 
 export function Saved() {
-  const { matches, tours } = useDb();
+  const { tours } = useDb();
   const [sure, setSure] = useState<string>();
-  const list = openMatches(matches);
+  const list = openMatches(shownMatches());
   return (
     <Page title="Gespeicherte Spiele">
       {!list.length ? <p class="empty">Kein Spiel offen. Ein angefangenes Match wird nach jedem Dart gespeichert und steht dann hier.</p>

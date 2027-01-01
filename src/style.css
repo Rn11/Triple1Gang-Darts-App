@@ -120,7 +120,16 @@ input:not([type=checkbox]):not([type=file]), select { min-height: 48px; padding:
 .devices li { flex-wrap: wrap; }
 .devices li > span { flex: 1 1 200px !important; }
 .devices select { flex: 0 1 190px; }
-.devices .waits { color: var(--hot); }
+.rows.devices li > button.main { flex: 0 0 auto; min-height: 48px; padding: 8px 14px; background: var(--key); border: 1px solid var(--line); }
+.rows.devices li > button.main[aria-pressed=true] { background: var(--sisal); color: var(--black); border-color: var(--sisal); }
+.devices .old { flex: 1 1 100%; color: var(--hot); }
+.waits { color: var(--hot); }
+.checks { border: 1px solid var(--hot); border-radius: 8px; padding: 12px; }
+.checks li { flex-wrap: wrap; }
+.checks li > button { flex: 1 1 260px !important; }
+.checkbtns { display: flex; flex-wrap: wrap; margin: -4px; }
+.checkbtns button { flex: 1 1 130px; margin: 4px; }
+.checks li > .checkbtns { flex: 1 1 260px; }
 .wish { border: 1px solid var(--alert); border-radius: 8px; padding: 12px; }
 .join input::placeholder { color: var(--muted); }
 .code { font: 700 30px var(--num); letter-spacing: .06em; -webkit-user-select: all; user-select: all; }

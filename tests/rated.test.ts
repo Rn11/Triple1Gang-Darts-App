@@ -66,4 +66,37 @@ describe('Was zur Statistik zählt', () => {
     d.leaveGroup();
     expect(d.ratedMatches()).toEqual([]);
   });
+  it('lässt Matches von anderen Geräten als dem Hauptgerät auf die Prüfung warten', async () => {
+    const d = await start();
+    d.setGroup({ code: 'ABCDEFGHJKMN', cursor: 0, app: '', admin: { salt: 's', hash: 'h' }, mains: ['tablet'] });
+    expect(d.isMain()).toBe(false);
+    const { done: _done, ...open } = won('m1', 1000);
+    d.saveMatch(open);
+    expect(d.waiting()).toEqual([]); // erst nach dem Ende gibt es etwas zu prüfen
+    d.saveMatch(won('m1', 1000));
+    d.save('matches', { ...won('fremd', 2000), wait: 'handy' });
+    d.save('matches', won('gut', 3000));
+    expect(d.ratedMatches().map((m) => m.id)).toEqual(['gut']);
+    expect(d.shownMatches().map((m) => m.id)).toEqual(['m1', 'gut']); // das eigene ist hier schon zu sehen
+    expect(d.waiting()).toHaveLength(2);
+    // Auch eine Korrektur an einem gezählten Match muss geprüft werden, außer durch den Admin
+    d.saveMatch(won('gut', 3000));
+    expect(d.ratedMatches()).toEqual([]);
+    d.setGroup({ ...d.db.group!, unlocked: 'h' });
+    d.accept(d.waiting());
+    expect(d.ratedMatches()).toHaveLength(3);
+    d.saveMatch(won('gut', 3000));
+    expect(d.ratedMatches()).toHaveLength(3);
+    // Neu gespielte Matches warten auch beim Admin
+    d.saveMatch(won('m2', 4000));
+    expect(d.waiting().map((m) => m.id)).toEqual(['m2']);
+  });
+  it('wertet auf einem Hauptgerät sofort, auch ein anderswo angefangenes Match', async () => {
+    const d = await start();
+    d.setGroup({ code: 'ABCDEFGHJKMN', cursor: 0, app: '', admin: { salt: 's', hash: 'h' }, mains: [d.db.device.id] });
+    const { done: _done, ...open } = won('m1', 1000);
+    d.save('matches', { ...open, wait: 'handy' });
+    d.saveMatch({ ...won('m1', 1000), wait: 'handy' });
+    expect(d.ratedMatches()).toHaveLength(1);
+  });
 });

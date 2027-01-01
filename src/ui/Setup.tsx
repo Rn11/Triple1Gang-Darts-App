@@ -4,8 +4,9 @@ import { ArrowDown, ArrowUp, GripVertical, Plus, X } from 'lucide-preact';
 import { CLASSES, CLASS_IDS, SKILLS, SKILL_IDS, skillsOf, type SkillId } from '../engine/dartpg-data';
 import { applyBull, firstOrder, keepTies, newLeg, ragequit, startFor } from '../engine/match';
 import { DEFAULT_CONFIG, MODE_NAMES, OUT_NAMES, type Config, type Hero, type LegOrder, type Match, type Mode, type OutMode } from '../engine/types';
+import { NOT_MAIN } from './Checks';
 import { UNIT } from './Game';
-import { TEST, activeProfiles, db, endOf, lastMatch, longBreak, profile, saveMatch, set, sortedProfiles, uid, useDb, winnerOf } from '../store';
+import { TEST, activeProfiles, db, endOf, isMain, lastMatch, longBreak, profile, saveMatch, set, sortedProfiles, uid, useDb, winnerOf } from '../store';
 import { Avatar, Page, Seg, Sheet, Stepper, Toggle, swap } from './bits';
 import { NewProfile } from './Profiles';
 
@@ -286,6 +287,7 @@ export function Setup() {
   const problem = players.length < min ? (min === 2 ? 'Mindestens 2 Spieler wählen' : 'Spieler wählen') : players.length > max ? `Höchstens ${max} Spieler` : '';
   return (
     <Page title="Neues Spiel" foot={<button class="primary" disabled={!!problem} onClick={start}>{problem || (test ? 'Testspiel starten' : 'Spiel starten')}</button>}>
+      {!isMain() && !test && <p class="hint">{NOT_MAIN}</p>}
       <PlayerPicker players={players} onChange={change} note={note} />
       {ties.length > 0 && how !== 'bull' && how !== 'random' && <p class="hint">Gleicher Rest im letzten Match: {ties.map((g) => g.map((p) => profile(p).name).join(' und ')).join(', ')}. Vor dem Start wird darum ausgebullt, außer du sortierst selbst um.</p>}
       {cfg.mode === 'dartpg' && players.length > 0 && <section>
