@@ -78,6 +78,7 @@ Eine einzige APK für alle Geräte ab Android 5 (API 21). Die Hülle in `android
 - Beendete Matches liegen in IndexedDB als kurzer Text (`src/engine/pack.ts`) zusammen mit ihrer fertig gerechneten Statistik, so startet die App auch mit vielen Matches schnell. `prepare` in `src/store.ts` wandelt neue im Hintergrund um, in kurzen Schritten und nie beim Tippen. Jeder Zugriff auf `legs` packt ein Match neu aus. `viewOf` behält nur die letzten 4 Spielverläufe, für Listen reicht `winnerOf`. Sicherung und Online-Gruppe bleiben ungepackt.
 - Die gespeicherte Statistik gilt nur für die `version`, die sie gerechnet hat. Nach einem Update rechnet der erste Start alles neu. Beim Entwickeln an `replay` oder der Statistik darum die Daten der Seite löschen, sonst bleiben die alten Zahlen stehen.
 - In die APK kommt nur `dist/index.html`.
+- `targetSdkVersion` regelmäßig anheben (`android/app/build.gradle`), sonst verweigert ein neues Android stille Updates über Obtainium. Ab Ziel 35 liegt die App hinter Leisten, Kameraloch und Tastatur, ab Ziel 36 entfällt `onBackPressed`. Beides fängt `MainActivity.java` nur auf diesen Android-Versionen ab.
 - Die Adresse `https://localhost` in `MainActivity.java` nie ändern, daran hängen die gespeicherten Daten.
 
 ## Android-Version veröffentlichen
@@ -97,7 +98,7 @@ Der Signaturschlüssel entsteht beim ersten Mal im Benutzerordner unter `.triple
 
 ## Installieren und aktualisieren
 
-- **Android:** In [Obtainium](https://github.com/ImranR98/Obtainium) „App hinzufügen“ wählen und `https://github.com/Rn11/Triple1Gang-Darts-App` eintragen. Neue Releases werden dort als Update angeboten. Obtainium selbst braucht Android 8. Auf älteren Geräten die APK aus dem [neuesten Release](https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest) direkt laden und über die alte Version installieren, die Daten bleiben erhalten.
+- **Android:** In [Obtainium](https://github.com/ImranR98/Obtainium) „App hinzufügen“ wählen und `https://github.com/Rn11/Triple1Gang-Darts-App` eintragen. Neue Releases werden dort als Update angeboten. Ohne Rückfrage im Hintergrund klappt das ab Android 12 nur, wenn die installierte Version zuletzt über Obtainium kam. Obtainium selbst braucht Android 8. Auf älteren Geräten die APK aus dem [neuesten Release](https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest) direkt laden und über die alte Version installieren, die Daten bleiben erhalten.
 - **iPhone und iPad:** https://rn11.github.io/Triple1Gang-Darts-App/ in Safari öffnen, „Teilen“ und „Zum Home-Bildschirm“ wählen, danach immer über das neue Symbol starten. Updates kommen beim Start von selbst. Browser und Home-Bildschirm-App haben getrennte Daten.
 - **Windows:** Die Datei `...-windows.html` aus dem [neuesten Release](https://github.com/Rn11/Triple1Gang-Darts-App/releases/latest) laden und im Browser öffnen. Vor dem Wechsel auf eine neue Datei unter Optionen eine Sicherung erstellen. Danach die alte nicht mehr öffnen, sie kann die Daten der neuen nicht lesen.
 

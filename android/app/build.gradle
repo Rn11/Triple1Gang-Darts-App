@@ -17,8 +17,9 @@ android {
     defaultConfig {
         applicationId "de.triple1gang.darts"
         minSdkVersion 21
-        // Ab 35 erzwingt Android randlose Darstellung, die alte Hüllen ohne AndroidX nicht abfangen
-        targetSdkVersion 34
+        // Obtainium darf nur ohne Rückfrage aktualisieren, wenn das Ziel aktuell genug ist (Android 16: 34, Android 17: 35,
+        // steigt mit jeder Version, siehe PackageInstaller.SessionParams.setRequireUserAction). Darum regelmäßig anheben.
+        targetSdkVersion 36
         versionCode vMajor * 10000 + vMinor * 100 + vPatch
         versionName appVersion
     }
