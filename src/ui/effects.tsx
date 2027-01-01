@@ -111,8 +111,18 @@ const SOUNDS: Record<Kind, () => void> = {
   // Grillen zirpen
   Warten: () => [0, 0.75, 1.5].forEach((t) => [0, 0.06, 0.12, 0.18].forEach((k) => tone(4300, t + k, 0.045, 'sine', 0.12))),
   Kartoffel: () => { [0, 0.3].forEach((t) => { noise(t, 0.1, 300, 1); tone(130, t, 0.18, 'sine', 0.7, 60); }); [659, 880].forEach((f, i) => tone(f, 0.6 + i * 0.14, 0.4, 'square', 0.1)); },
-  // Knarren, zwei Türen schlagen auf, dann ein Tusch
-  'Double In': () => { tone(95, 0, 0.45, 'sawtooth', 0.1, 210); [0.45, 0.55].forEach((t) => { noise(t, 0.16, 260, 1); tone(85, t, 0.25, 'sine', 0.8, 35); }); [523, 523, 659, 784, 1047].forEach((f, i) => tone(f, 0.75 + i * 0.12, i === 4 ? 0.9 : 0.12, 'square', 0.11)); },
+  // Zweimal klopfen, das sieht meist nur, wer eintippt
+  'Double In': () => { [0, 0.16].forEach((t) => noise(t, 0.08, 400, 0.6)); [659, 880].forEach((f, i) => tone(f, 0.3 + i * 0.1, 0.25, 'triangle', 0.18)); },
+  // Lässiger Bass, dann ein Schimmern, wenn die Brille sitzt
+  Souverän: () => { [98, 98, 117, 131, 98].forEach((f, i) => tone(f, i * 0.2, 0.22, 'sawtooth', 0.2)); [0.2, 0.6, 1].forEach((t) => noise(t, 0.06, 2600, 0.6)); [1319, 1568, 1976, 2637].forEach((f, i) => tone(f, 1.05 + i * 0.07, 0.6, 'sine', 0.14)); },
+  // Akkordeon-Walzer
+  'Deuxty-deux': () => [[330, 0], [415, 0.2], [415, 0.4], [330, 0.6], [440, 0.8], [440, 1], [494, 1.2]].forEach(([f, t], i) => [1, 1.01, 1.5].forEach((k) => tone(f * k, t, i === 6 ? 0.8 : 0.18, 'sawtooth', 0.07))),
+  // Anlauf nach oben, dann Absturz und Aufprall
+  'Single Out': () => { [392, 523, 659].forEach((f, i) => tone(f, i * 0.09, 0.1, 'square', 0.1)); tone(880, 0.32, 0.8, 'sawtooth', 0.16, 70); noise(1.1, 0.3, 240, 1); tone(75, 1.1, 0.5, 'sine', 0.8, 34); },
+  // Zwei fragende Töne, dann schnalzt die Brille
+  Verlesen: () => { [[440, 0], [415, 0.22], [440, 0.6], [622, 0.8]].forEach(([f, t]) => tone(f, t, 0.24, 'triangle', 0.25)); noise(1.15, 0.05, 3200, 0.8); },
+  // Schnauben, Schritte, Tür zu
+  Ragequit: () => { tone(160, 0, 0.7, 'sawtooth', 0.2, 320); noise(0, 0.6, 700, 0.5); [0.7, 0.88, 1.06].forEach((t) => noise(t, 0.07, 220, 0.8)); noise(1.3, 0.35, 260, 1); tone(70, 1.3, 0.6, 'sine', 0.9, 32); },
   // Motor heult auf, dann pfeift der Schiedsrichter ab
   Frühstart: () => { tone(70, 0, 0.9, 'sawtooth', 0.16, 340); noise(0.1, 0.8, 500, 0.4); [0.95, 1.3].forEach((t, i) => { for (let k = 0; k < (i ? 9 : 4); k++) tone(k % 2 ? 2700 : 2450, t + k * 0.05, 0.05, 'square', 0.1); }); },
   // Boom Bap mit Bass
@@ -168,7 +178,7 @@ const LOOK: Partial<Record<Kind, string>> = {
   'TRIPLE 1 GANG': 'gang', 'TRIPLE 5 GANG': 'gang five',
   ÖLF: 'scene seal', Fabi: 'scene spy', Casino: 'scene casino', 'Mathe-Mann': 'chalk', 'Gut gelegt': 'scene laid', Verwählt: 'scene phone',
   'Single-Allergie': 'scene sneeze', Warten: 'scene snail', Kartoffel: 'scene potato',
-  'Double In': 'doors', Frühstart: 'scene race', '187': 'scene rap',
+  'Double In': 'knock', Ragequit: 'doors', Souverän: 'scene cool', 'Deuxty-deux': 'scene deux', 'Single Out': 'scene oneout', Verlesen: 'scene chart', Frühstart: 'scene race', '187': 'scene rap',
 };
 const GLASS = <><path d="M9 6h18l-3 25H12Z" fill="#dfeef2" opacity=".55" /><path d="M10 14h16l-2 15H12Z" fill="#e6a93c" /><path d="M9 6h18l-3 25H12Z" fill="none" stroke="#f5efe2" stroke-width="2" /></>;
 const STAR = 'M18 3l4 10 11 1-8 7 3 11-10-6-10 6 3-11-8-7 11-1Z';
@@ -186,6 +196,8 @@ const SHAPES: Partial<Record<Kind, preact.JSX.Element>> = {
   'TRIPLE 1 GANG': tag('T1', '#1f7a48'),
   'TRIPLE 5 GANG': tag('T5', '#c8362e'),
   'Double In': tag('D', '#1f7a48'),
+  Souverän: <path d={STAR} fill="#f0c04a" />,
+  'Single Out': <text x="18" y="32" text-anchor="middle" font-size="38" font-weight="700" fill="#ffe14a">1</text>,
   'Bullseye-Finish': <><circle cx="18" cy="18" r="16" fill="#e8d9b5" /><circle cx="18" cy="18" r="11" fill="#1f7a48" /><circle cx="18" cy="18" r="5.5" fill="#c8362e" /></>,
   Straße: tag('+1', '#4a4a4a'),
   Chips: <><path d="M4 22C2 10 16 2 27 6s9 18-2 23S6 32 4 22Z" fill="#eebc4a" /><path d="M9 21c1-7 8-11 15-9" stroke="#c48a22" stroke-width="2" fill="none" /></>,
@@ -215,12 +227,15 @@ type Art = keyof typeof ART;
 /** Großes Bild in der Mitte */
 const HERO: Partial<Record<Kind, Art>> = {
   ÖLF: 'seal', Fabi: 'spy', Casino: 'slot', 'Gut gelegt': 'hen', Verwählt: 'phone', 'Single-Allergie': 'sneeze', Warten: 'snail', Kartoffel: 'potato',
-  Frühstart: 'flag', '187': 'boombox',
+  Frühstart: 'flag', '187': 'boombox', Souverän: 'cool', 'Deuxty-deux': 'peace', 'Single Out': 'facepalm', Verlesen: 'glasses', Ragequit: 'rage',
 };
-const BITS: Partial<Record<Kind, Art>> = { 'Gut gelegt': 'egg', Verwählt: 'phone', 'Single-Allergie': 'heart', Warten: 'glass', Kartoffel: 'potato', Beilage: 'cup', Frühstart: 'flag', '187': 'note' };
+const BITS: Partial<Record<Kind, Art>> = { 'Gut gelegt': 'egg', Verwählt: 'phone', 'Single-Allergie': 'heart', Warten: 'glass', Kartoffel: 'potato', Beilage: 'cup', Frühstart: 'flag', '187': 'note', 'Deuxty-deux': 'peace', Verlesen: 'glasses', Ragequit: 'rage' };
 const Picture = ({ art, ...rest }: { art: Art; class?: string }) => <svg viewBox="0 0 36 36" {...rest} dangerouslySetInnerHTML={{ __html: ART[art] }} />;
 /** Kopfrechnen auf der Tafel des Mathe-Manns: Text, links und oben in Prozent */
 const SUMS: [string, number, number][] = [['3 − 19 = ?', 6, 8], ['T20 = 70', 62, 12], ['40 : 2 = D10', 10, 74], ['501 − 60 = 451', 54, 80], ['17 + 17 = 36', 74, 68], ['π · 180', 4, 44]];
+
+/** Sehtest hinter „Verlesen!“ */
+const CHART = ['E', 'F P', 'T O Z', 'L P E D', '3 8 4 0 1'];
 
 /** Leuchten am Bildschirmrand: Rot beim Punkten, Blau beim Check. `power` von 0 bis 1 */
 export interface Glow {
@@ -252,7 +267,7 @@ export const specialFx = (t: SpecialTurn, glow?: Glow, sub = t.sub): Fx => {
   if (t.kind === 'Ansage') return { title: t.name, look: 'small', ms: 1300, sound: SOUNDS.Ansage, speak: t.speak ?? t.name };
   return {
     title: t.kind === 'Polizei' ? pick(['Polizei!', 'Pozilei!']) : t.name, sub, kind: t.kind, look: LOOK[t.kind] ?? (glow?.color === 'blue' ? 'check' : ''), glow,
-    ms: LOOK[t.kind] ? 3200 : 2600, sound: SOUNDS[t.kind], speak: t.speak ?? t.name,
+    ms: t.kind === 'Double In' ? 1500 : LOOK[t.kind] ? 3200 : 2600, sound: SOUNDS[t.kind], speak: t.speak ?? t.name,
     bits: t.kind === 'Beilage' && !t.name.includes('Cola') ? 'salt' : undefined,
   };
 };
@@ -260,6 +275,13 @@ export const dartFx = (x: Special): Fx => ({ title: SPECIALS[x], look: 'small', 
 const CASINO = ['FRÄNKSETÄNK nimmt das Casino aus!', 'Frank sprengt die Bank!', 'Frank hat jetzt Hausverbot im Casino!', 'FRÄNKSETÄNK gehört die 7!', 'Das Casino ruft Frank ein Taxi!'];
 export const casinoFx = (glow?: Glow, sub = 'Schon wieder nur 7er'): Fx => specialFx({ kind: 'Casino', name: pick(CASINO), sub }, glow);
 export const fabiFx = (own: boolean, glow?: Glow): Fx => specialFx({ kind: 'Fabi', name: 'Fabi, bist du es?', sub: own ? 'Signature-Wurf' : undefined }, glow);
+export const deuxFx = (glow?: Glow): Fx => {
+  const one = Math.random() < 0.5;
+  return specialFx({ kind: 'Deuxty-deux', name: one ? 'Deuxty-deux' : 'Deux davon: \u270c\ufe0f', sub: one ? '20 + 1 + 1' : undefined, speak: one ? 'Dööti dö' : 'Dö davon' }, glow);
+};
+/** Zum Start eines Matches, wenn der fehlt, der angefangen hätte */
+export const ragequitFx = (gone: string, first: string): Fx =>
+  ({ ...specialFx({ kind: 'Ragequit', name: `Durch den RAGEQUIT von ${gone}`, sub: `fängt nun ${first} an`, speak: `Durch den Ragequit von ${gone} fängt nun ${first} an` }), ms: 4200 });
 /** Double beim Punkten, lange vor dem ersten möglichen Check */
 export const earlyFx = (name: string, d: Dart): Fx => specialFx({ kind: 'Frühstart', name: `${name} ist schon am checken`, sub: `${dartLabel(d)} beim Scoring` });
 export const kizFx = (): Fx =>
@@ -318,7 +340,7 @@ export function announce(name: string, match: boolean) {
   if (db.settings.voice) say(match ? `${name} gewinnt das Match` : `Leg für ${name}`, true);
 }
 
-const BEAM: Kind[] = ['Shanghai', 'Littler', 'Bullseye-Finish', 'TRIPLE 1 GANG', 'TRIPLE 5 GANG', 'Casino', 'Double In'];
+const BEAM: Kind[] = ['Shanghai', 'Littler', 'Bullseye-Finish', 'TRIPLE 1 GANG', 'TRIPLE 5 GANG', 'Casino', 'Souverän'];
 export function Effects() {
   const [s, set] = useState<Show>();
   const [, redraw] = useState(0);
@@ -341,7 +363,7 @@ export function Effects() {
       {quality.level > 1 && kind && (BEAM.includes(kind) || (top && kind !== 'Big Fish')) && <svg class="beam" viewBox="-100 -100 200 200">{Array.from({ length: 10 }, (_, i) => <path key={i} d="M0 0L-16 -100H16Z" transform={`rotate(${i * 36})`} />)}</svg>}
       {kind === 'Taktische Null' && <svg class="scope" viewBox="-50 -50 100 100"><path d="M0 0V-46A46 46 0 0 1 40 -23Z" /><circle r="46" /><circle r="30" /><path d="M-50 0H-12M12 0H50M0 -50V-12M0 12V50" /></svg>}
       {kind === 'Straße' && <i class="lane" />}
-      {kind && Array.from({ length: [10, 24, 44][quality.level] }, (_, i) => (
+      {kind && Array.from({ length: kind === 'Double In' ? 6 : [10, 24, 44][quality.level] }, (_, i) => (
         <svg key={i} class="bit" viewBox="0 0 36 36" style={{
           left: `${(i * 37) % 100}%`, '--y': `${(i * 41) % 92}vh`, width: `${34 + ((i * 13) % 40)}px`, animationDelay: `${((i * 29) % 90) / 100}s`,
           '--spin': `${((i * 97) % 720) - 360}deg`,
@@ -350,7 +372,8 @@ export function Effects() {
       {kind === 'Big Fish' && <svg class="whopper" viewBox="0 0 36 36">{SHAPES['Big Fish']}</svg>}
       {(kind === 'TRIPLE 1 GANG' || kind === 'TRIPLE 5 GANG') && <div class="crew">{[0, 1, 2].map((i) => <svg key={i} viewBox="0 0 36 36">{SHAPES[kind]}</svg>)}</div>}
       {kind === 'Mathe-Mann' && SUMS.map(([t, x, y], i) => <b key={t} class="sum" style={{ left: `${x}%`, top: `${y}%`, animationDelay: `${0.25 + i * 0.22}s` }}>{t}</b>)}
-      {kind === 'Double In' && <><i class="door l" /><i class="door r" /></>}
+      {kind === 'Verlesen' && <div class="letters">{CHART.map((t, i) => <b key={t} style={{ fontSize: `${17 - i * 3}vmin` }}>{t}</b>)}</div>}
+      {kind === 'Ragequit' && <><i class="door l" /><i class="door r" /></>}
       {kind === 'Frühstart' && <i class="checkers" />}
       {kind === 'Fabi' && <i class="torch" />}
       {hero && <Picture art={hero} class="hero" />}

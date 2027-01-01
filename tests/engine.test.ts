@@ -3,7 +3,7 @@ import { awards } from '../src/engine/awards';
 import type { Dart, Mult } from '../src/engine/board';
 import { checkouts, oneDartFinish } from '../src/engine/checkout';
 import { fit } from '../src/engine/fit';
-import { addAction, applyBull, bullFor, firstOrder, isHole8Check, newLeg, nextOrder, replaceDart, replay, undo } from '../src/engine/match';
+import { addAction, applyBull, bullFor, firstOrder, isHole8Check, newLeg, nextOrder, ragequit, replaceDart, replay, undo } from '../src/engine/match';
 import { fromRow, pack, toRow } from '../src/engine/pack';
 import { blankCheck, callRest, detect, detectInLeg, detectTurn, finishTier, laySingle, misdialed, street, thrown111, wrongField } from '../src/engine/specials';
 import { crownTitles, crowns } from '../src/engine/crowns';
@@ -633,7 +633,7 @@ describe('Wünsche nach Version 0.11.0', () => {
   });
   it('trennt Triple 0 beim Punkten von Fehlversuchen beim Check', () => {
     const t = (start: number) => replay(solo(start, '0 0 0')).leg.turns[0];
-    expect([blankCheck(t(60), 'master'), blankCheck(t(60), 'double'), blankCheck(t(301), 'master')]).toEqual([true, false, false]);
+    expect([blankCheck(t(60), 'x01'), blankCheck(t(61), 'x01'), blankCheck(t(301), 'x01'), blankCheck(t(3), 'killer'), blankCheck(t(20), 'cricket')]).toEqual([true, false, false, true, false]);
   });
   it('kennt falsche Triples und Doubles, auch bei Double-Double, aber nicht im Zweifel', () => {
     const w = (t: string, rest: number, out: 'double' | 'master' | 'single' = 'master', left = 3) => wrongField(d(t), rest, out, left);
@@ -659,9 +659,9 @@ describe('Wünsche nach Version 0.11.0', () => {
   it('erkennt Fabi nur in der ersten Aufnahme und in der richtigen Reihenfolge', () => {
     expect(story(301, '20 5 19')).toEqual(['Fabi, bist du es?']);
     expect(story(501, '5 20 19')).toEqual(['Fabi, bist du es?']);
-    expect(story(301, '19 5 20')).toEqual([]);
+    expect(story(301, '19 5 20')).toEqual(['Signature-Wurf (20, 5, 19)']);
     expect(story(301, 'T20 5 19')).toEqual([]);
-    expect(story(301, '1 2 3 20 5 19')).toEqual([]);
+    expect(story(301, '1 2 3 20 5 19')).toEqual(['Signature-Wurf (20, 5, 19)']);
   });
   it('merkt, wenn jemand mehrmals nur die 7 trifft', () => {
     expect(story(501, '7 T7 7')).toEqual([]);
@@ -671,7 +671,7 @@ describe('Wünsche nach Version 0.11.0', () => {
   it('hält nur weit entfernte Felder beim Überwerfen für einen Rechenfehler', () => {
     expect(story(3, '19')).toEqual(['MATHE-MANN!']);
     expect(story(8, '16')).toEqual(['MATHE-MANN!']);
-    expect(story(20, '20', { out: 'double' })).toEqual(['MATHE-MANN!']); // Double vergessen
+    expect(story(20, '20', { out: 'double' })).toEqual(['SINGLE OUT!!1']); // Double vergessen
     expect(story(3, '20')).toEqual([]); // liegt neben der 1
     expect(story(3, '19', { out: 'single' })).toEqual([]); // liegt neben der 3
     expect(story(12, '2 1 1 D13')).toEqual([]); // neben der 4
@@ -842,5 +842,59 @@ describe('Training', () => {
   it('mischt je Durchgang, jedes Feld kommt gleich oft', () => {
     const t = newTraining({ ...base, kind: 'checkout', rounds: 3, fields: fieldsFor('double'), mix: true });
     for (let r = 0; r < 3; r++) expect(new Set(t.targets.slice(r * 21, r * 21 + 21)).size).toBe(21);
+  });
+});
+
+describe('Wünsche nach Version 0.14.0', () => {
+  const solo = (start: number, t: string, cfg: Partial<Config> = {}, players = ['a']) => computeStats([play(match({ start, ...cfg }, players), t)], 'a');
+  const named = (...x: Parameters<typeof solo>) => Object.keys(solo(...x).named).filter((k) => k !== 'DOUBLE IN!');
+  it('erkennt Souverän und Deuxty-deux, aber nicht über zwei Aufnahmen', () => {
+    for (const [t, name] of [['20 20 20', 'Souverän!'], ['19 19 19', 'Souverän!'], ['1 20 1', 'Deuxty-deux'], ['20 1 1', 'Deuxty-deux']]) expect(detect(ds(t))?.name, t).toBe(name);
+    for (const t of ['20 20 19', '20 20 T20', '18 18 18', 'T20 1 1', '20 1 D1']) expect(['Souverän', 'Deuxty-deux'], t).not.toContain(detect(ds(t))?.kind);
+    expect(named(501, '5 20 20 20 5 1')).not.toContain('Souverän!');
+  });
+  it('erkennt SINGLE OUT statt MATHE-MANN', () => {
+    expect(named(19, '19')).toEqual(['SINGLE OUT!!1']);
+    expect(named(40, '20 20', { out: 'master' })).toEqual(['SINGLE OUT!!1']);
+    expect(named(19, '19', { out: 'single' })).toEqual([]);
+    expect(named(18, '19')).toEqual([]);
+    expect(named(40, 'D20')).toEqual([]);
+  });
+  it('hält absichtliches Überwerfen nicht für einen Rechenfehler', () => {
+    expect(named(40, '20 13 19')).toEqual([]); // 7 Rest, holt sich die 40 zurück
+    expect(named(40, '20 18 T19')).toEqual([]); // 2 Rest
+    expect(named(63, 'T20 19')).toEqual([]); // 3 Rest
+  });
+  it('erkennt einen falschen Rest und trennt Verlesen von Verrechnen', () => {
+    for (const out of ['double', 'master'] as const) {
+      expect(named(38, 'D20', { out }), out).toEqual(['Verlesen!']);
+      expect(named(58, '20 D20', { out }), out).toEqual(['MATHE-MANN!']);
+      expect(named(63, 'T20 0 0', { out }), out).toEqual(['MATHE-MANN!']);
+      expect(named(63, 'T20 0', { out }), out).toEqual([]); // läuft noch
+    }
+    expect(solo(38, 'D20').wrong).toEqual({});
+    expect(named(38, 'T20')).toEqual([]); // wollte mit der Single 20 die D9 stellen
+    expect(named(63, 'T20 T1', { out: 'master' })).toEqual([]); // aus Spaß
+    expect(named(63, 'T1 T20', { out: 'master' })).toEqual([]);
+    for (const [rest, t] of [[61, 'T20'], [60, 'T20'], [99, 'T20 0 0'], [77, 'T20 0 0'], [65, 'T15 0 0'], [57, 'T17 0 0'], [63, 'T13 0 0']] as const) expect(named(rest, t), `${t} bei ${rest}`).not.toContain('MATHE-MANN!');
+  });
+  it('zählt Fabis Wurf auch später im Leg, aber getrennt', () => {
+    expect(named(501, '20 5 19')).toEqual(['Fabi, bist du es?']);
+    expect(named(501, '1 2 4 19 20 5')).toEqual(['Signature-Wurf (20, 5, 19)']);
+  });
+  it('erkennt den Ragequit nur, wenn der Aussteiger allein angefangen hätte und alle anderen bleiben', () => {
+    // a checkt, b hat 60, c 40, d 20
+    const last = { ...play(match({ start: 60 }, ['b', 'c', 'd', 'a']), '0 0 0 20 0 0 20 20 0 20 D20'), done: 1 };
+    expect(replay(last).winner).toBe('a');
+    expect(ragequit(last, ['c', 'd', 'a'])).toBe('b');
+    expect(ragequit(last, ['a', 'c', 'd'])).toBeUndefined(); // andere Reihenfolge
+    expect(ragequit(last, ['b', 'd', 'a'])).toBeUndefined(); // c war nicht dran
+    expect(ragequit(last, ['c', 'd', 'e'])).toBeUndefined();
+    expect(ragequit(last, ['c', 'd'])).toBeUndefined();
+    const tied = { ...play(match({ start: 60 }, ['b', 'c', 'a']), '0 0 0 0 0 0 20 D20'), done: 1 };
+    expect(ragequit(tied, ['c', 'a'])).toBeUndefined();
+    const next = { ...play(match({ start: 40 }, ['c', 'd', 'a']), 'D20'), id: 'n', done: 2, quit: 'b' };
+    expect(fromRow(JSON.parse(JSON.stringify(toRow(pack(next), { app: '', legs: {}, order: [], score: {}, stats: '' })))).quit).toBe('b');
+    expect(awards('b', [next], [], () => () => undefined).career.quits).toBe(1);
   });
 });

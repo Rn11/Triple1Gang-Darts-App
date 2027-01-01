@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'preact/hooks';
-import { ChartColumn, ChevronRight, Crown, Dumbbell, Heart, Lock, Medal, Pencil, Star, Trophy } from 'lucide-preact';
+import { ChartColumn, ChevronRight, Crown, Dumbbell, Flame, Heart, Lock, Medal, Pencil, Star, Trophy } from 'lucide-preact';
 import { STAGES, awards, type Awards, type Title, type TitleKind } from '../engine/awards';
 import { CROWNS, crownTitles, crowns } from '../engine/crowns';
 import { average, computeStats, form, inAllModes } from '../engine/stats';
@@ -42,7 +42,7 @@ export const titleOf = (id: string): Title | undefined => {
   return (chosen in CROWNS ? crownsOf(id) : awardsOf(id).titles).find((t) => t.id === chosen && t.done);
 };
 export const TitleName = ({ t }: { t: Title }) => <span class={`title ${t.kind ?? ''}`}>{t.name}</span>;
-const TITLE_ICON: Record<TitleKind, [typeof Star, string]> = { hard: [Star, 'Besonders schwer'], special: [Heart, 'Der Gang gewidmet'], crown: [Crown, 'Kann nur einer haben'] };
+const TITLE_ICON: Record<TitleKind, [typeof Star, string]> = { medium: [Flame, 'Mittelschwer'], hard: [Star, 'Besonders schwer'], special: [Heart, 'Der Gang gewidmet'], crown: [Crown, 'Kann nur einer haben'] };
 export function TitleIcon({ kind, size }: { kind: TitleKind; size: number }) {
   const [I, label] = TITLE_ICON[kind];
   return <I size={size} class={`t-${kind}`} aria-label={label} />;
@@ -146,6 +146,7 @@ export function Player({ id }: { id: string }) {
           <button role="radio" aria-checked={!title} onClick={() => wear()}><span>Keinen Titel zeigen</span></button>
         </div>}
         <Locked list={a.titles.filter((t) => !t.kind)} />
+        <Locked title="Mittelschwer" list={a.titles.filter((t) => t.kind === 'medium')} />
         <h3>Nur einer kann sie haben</h3>
         <p class="hint">Diese Titel gehören dem Besten aller Profile und wechseln, sobald jemand besser ist. Bei Gleichstand teilt man sie sich.</p>
         <ul class="rows locked">{kings.filter((t) => !t.done).map((t) => (

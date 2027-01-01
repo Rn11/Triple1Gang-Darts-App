@@ -41,7 +41,7 @@ export function NewProfile({ onClose }: { onClose: (saved?: string) => void }) {
   );
 }
 
-const TITLE_GROUPS = [['Nur einer kann sie haben', 'crown'], ['Titel', undefined], ['Der Gang gewidmet', 'special'], ['Besonders schwer', 'hard']] as const;
+const TITLE_GROUPS = [['Nur einer kann sie haben', 'crown'], ['Titel', undefined], ['Mittelschwer', 'medium'], ['Der Gang gewidmet', 'special'], ['Besonders schwer', 'hard']] as const;
 export function ProfileEditor({ id, onClose }: { id?: string; onClose: (saved?: string) => void }) {
   const old = db.profiles.find((p) => p.id === id);
   const [p, setP] = useState<Profile>(() => old ?? {

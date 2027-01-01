@@ -14,6 +14,8 @@ export interface Career {
   modes: Set<Mode>;
   /** Siege in Matches gegen andere, allein gewinnt jeder */
   duels: Rate;
+  /** Nach dem höchsten Rest ausgestiegen, siehe ragequit in match.ts */
+  quits: number;
 }
 
 interface TitleDef {
@@ -23,8 +25,8 @@ interface TitleDef {
   have: (r: Career) => number;
   kind?: TitleKind;
 }
-/** `hard`: besonders schwer. `special`: einem aus der Gang gewidmet. `crown`: kann nur einer haben, siehe crowns.ts */
-export type TitleKind = 'special' | 'crown' | 'hard';
+/** `medium`: mittelschwer. `hard`: besonders schwer. `special`: einem aus der Gang gewidmet. `crown`: kann nur einer haben, siehe crowns.ts */
+export type TitleKind = 'special' | 'crown' | 'medium' | 'hard';
 const sumOf = (x: Record<string, number>) => Object.values(x).reduce((a, b) => a + b, 0);
 const named = (r: Career, re: RegExp) => Object.entries(r.s.named).reduce((n, [k, c]) => (re.test(k) ? n + c : n), 0);
 
@@ -38,30 +40,30 @@ export const TITLES: Record<string, TitleDef> = {
   five2: { name: 'Pate der 5er-Gang', text: 'Wirf 5555-mal die Triple 5', goal: 5555, have: (r) => r.s.fields[5]?.[2] ?? 0, kind: 'hard' },
   cup1: { name: 'Turniersieger', text: 'Gewinne ein Turnier', goal: 1, have: (r) => r.trophies.length },
   cup3: { name: 'Pokalsammler', text: 'Gewinne 3 Turniere', goal: 3, have: (r) => r.trophies.length },
-  cup10: { name: 'Legende', text: 'Gewinne 10 Turniere', goal: 10, have: (r) => r.trophies.length },
+  cup10: { name: 'Legende', text: 'Gewinne 10 Turniere', goal: 10, have: (r) => r.trophies.length, kind: 'medium' },
   // Der Schlüssel stammt aus der Zeit, als die Schwellen niedriger waren, ebenso play50 und play250
   win10: { name: 'Siegertyp', text: 'Gewinne 100 Matches', goal: 100, have: (r) => r.s.matches.hit },
-  win500: { name: 'Seriensieger', text: 'Gewinne 500 Matches', goal: 500, have: (r) => r.s.matches.hit },
+  win500: { name: 'Seriensieger', text: 'Gewinne 500 Matches', goal: 500, have: (r) => r.s.matches.hit, kind: 'medium' },
   win1000: { name: 'Dominator', text: 'Gewinne 1000 Matches', goal: 1000, have: (r) => r.s.matches.hit, kind: 'hard' },
   win2500: { name: 'Endgegner', text: 'Gewinne 2500 Matches', goal: 2500, have: (r) => r.s.matches.hit, kind: 'hard' },
   play50: { name: 'Stammspieler', text: 'Spiele 500 Matches', goal: 500, have: (r) => r.s.matches.of },
-  play250: { name: 'Urgestein', text: 'Spiele 1000 Matches', goal: 1000, have: (r) => r.s.matches.of },
+  play250: { name: 'Urgestein', text: 'Spiele 1000 Matches', goal: 1000, have: (r) => r.s.matches.of, kind: 'medium' },
   play5000: { name: 'Gehört zum Inventar', text: 'Spiele 5000 Matches', goal: 5000, have: (r) => r.s.matches.of, kind: 'hard' },
   play10000: { name: 'Wohnt am Oche', text: 'Spiele 10.000 Matches', goal: 10000, have: (r) => r.s.matches.of, kind: 'hard' },
   over9000: { name: 'OVER 9000!', text: 'Wirf über 9000 Darts', goal: 9001, have: (r) => r.s.darts },
   streak5: { name: 'Unaufhaltsam', text: 'Gewinne 5 Matches in Folge', goal: 5, have: (r) => r.streak },
   modes: { name: 'Allrounder', text: 'Gewinne in jedem der 5 Spielmodi', goal: 5, have: (r) => r.modes.size },
   max1: { name: 'Maximum', text: 'Wirf eine 180', goal: 1, have: (r) => r.s.named['180!'] ?? 0 },
-  max10: { name: '180-Maschine', text: 'Wirf 10-mal die 180', goal: 10, have: (r) => r.s.named['180!'] ?? 0 },
+  max10: { name: '180-Maschine', text: 'Wirf 10-mal die 180', goal: 10, have: (r) => r.s.named['180!'] ?? 0, kind: 'medium' },
   max100: { name: 'Maximalist', text: 'Wirf 100-mal die 180', goal: 100, have: (r) => r.s.named['180!'] ?? 0, kind: 'hard' },
-  avg60: { name: 'Scharfschütze', text: 'Spiele ein X01-Match mit 60 Average', goal: 60, have: (r) => Math.floor(r.s.bestMatch?.value ?? 0) },
+  avg60: { name: 'Scharfschütze', text: 'Spiele ein X01-Match mit 60 Average', goal: 60, have: (r) => Math.floor(r.s.bestMatch?.value ?? 0), kind: 'medium' },
   out100: { name: 'Eiskalt', text: 'Checke 100 oder mehr', goal: 100, have: (r) => r.s.highestCheckout?.value ?? 0 },
   out170: { name: 'Big Fish', text: 'Checke die 170', goal: 1, have: (r) => r.s.checks['Big Fish'] ?? 0, kind: 'hard' },
   gag106: { name: '106!', text: 'Checke die 106 über D8, D25 und D20 in einer Aufnahme', goal: 1, have: (r) => r.s.gag106[3], kind: 'hard' },
   nine: { name: 'Neun-Darter', text: 'Gewinne ein 501-Leg mit 9 Darts', goal: 1, have: (r) => +((r.s.short501?.value ?? 99) <= 9), kind: 'hard' },
   six: { name: 'Sechs-Darter', text: 'Gewinne ein 301-Leg mit 6 Darts', goal: 1, have: (r) => +((r.s.short301?.value ?? 99) <= 6), kind: 'hard' },
   out160: { name: 'Hochseeangler', text: 'Checke 160 oder mehr', goal: 1, have: (r) => r.s.finishes[160], kind: 'hard' },
-  quasi: { name: 'Quasi 106', text: 'Checke die 106 über D8, D25 und D20 in zwei Aufnahmen', goal: 1, have: (r) => r.s.quasi106 },
+  quasi: { name: 'Quasi 106', text: 'Checke die 106 über D8, D25 und D20 in zwei Aufnahmen', goal: 1, have: (r) => r.s.quasi106, kind: 'medium' },
   tops: { name: 'Tops-Tops', text: 'Checke mit zwei D20 hintereinander', goal: 1, have: (r) => r.s.checks['Tops-Tops'] ?? 0 },
   tops20: { name: 'Tops-Model', text: 'Checke 20-mal mit zwei D20 hintereinander', goal: 20, have: (r) => r.s.checks['Tops-Tops'] ?? 0, kind: 'hard' },
   good: { name: 'Formstark', text: `Spiele 10 gute Matches (ab ${GOOD_FROM} Average)`, goal: 10, have: (r) => r.s.good[GOOD_FROM] },
@@ -73,21 +75,26 @@ export const TITLES: Record<string, TitleDef> = {
   notruf: { name: 'Leitstelle', text: 'Setze 5 Dartnotrufe ab, SUPER zählt mit', goal: 5, have: (r) => named(r, /dartnotruf/i) },
   shanghai: { name: 'Shanghai-Express', text: 'Wirf 20 Shanghais', goal: 20, have: (r) => named(r, /^(\d+er-)?Shanghai/) },
   snacks: { name: 'Snackmeister', text: 'Wirf 50 Portionen Chips, Flips oder Zwiebelringe', goal: 50, have: (r) => named(r, SNACKS) },
-  snacks2: { name: 'Snackgroßmeister', text: 'Wirf 250 Portionen Chips, Flips oder Zwiebelringe', goal: 250, have: (r) => named(r, SNACKS) },
+  snacks2: { name: 'Snackgroßmeister', text: 'Wirf 250 Portionen Chips, Flips oder Zwiebelringe', goal: 250, have: (r) => named(r, SNACKS), kind: 'medium' },
   snacks3: { name: 'Snack-Imperator', text: 'Wirf 1000 Portionen Chips, Flips oder Zwiebelringe', goal: 1000, have: (r) => named(r, SNACKS), kind: 'hard' },
   sides: { name: 'Nur was zu trinken', text: 'Bestell 10-mal nur die Beilagen', goal: 10, have: (r) => named(r, /^Nur /) },
-  blank: { name: 'Luftikus', text: 'Wirf 10-mal Triple 0', goal: 10, have: (r) => r.s.blank.scoring + r.s.blank.finish },
+  blank: { name: 'Luftikus', text: 'Wirf 10-mal Triple 0 beim Punkten', goal: 10, have: (r) => r.s.blank.scoring },
   over180: { name: 'Zu viel des Guten', text: 'Überwirf dich mit einer 180', goal: 1, have: (r) => r.s.overBust[180] },
   robin: { name: 'Robin Hood', text: 'Triff mit einem Dart einen anderen', goal: 1, have: (r) => r.s.specials.robin ?? 0 },
   wood: { name: 'Holzfäller', text: 'Triff 25-mal das Holz', goal: 25, have: (r) => r.s.specials.wood ?? 0 },
   oelf: { name: 'Robbenflüsterer', text: 'Wirf 11-mal ÖLF! ÖLF!', goal: 11, have: (r) => r.s.named['ÖLF! ÖLF!'] ?? 0 },
   math: { name: 'Mathe-Mann', text: 'Verrechne dich 5-mal', goal: 5, have: (r) => r.s.named['MATHE-MANN!'] ?? 0 },
+  blind: { name: 'Brille vergessen', text: 'Verlies dich 3-mal beim Rest', goal: 3, have: (r) => r.s.named['Verlesen!'] ?? 0 },
+  single: { name: 'Single Out', text: 'Wirf 10-mal die Single statt des Doubles zum Check', goal: 10, have: (r) => r.s.named['SINGLE OUT!!1'] ?? 0 },
+  cool: { name: 'Der Souverän', text: 'Wirf 50-mal dreimal die Single 20 oder dreimal die Single 19', goal: 50, have: (r) => r.s.named['Souverän!'] ?? 0 },
+  deux: { name: 'Monsieur Deux', text: 'Wirf 22-mal 20, 1, 1', goal: 22, have: (r) => r.s.named['Deuxty-deux'] ?? 0 },
+  quit: { name: 'Ragequitter', text: 'Steig 5-mal aus, obwohl du als Nächstes anfangen müsstest', goal: 5, have: (r) => r.quits },
   laid: { name: 'Architekt', text: 'Leg dir 25-mal aus einem unmöglichen Rest einen Check', goal: 25, have: (r) => r.s.named['Gut gelegt!'] ?? 0 },
   tactic: { name: 'Mit System daneben', text: 'Wirf 50 taktische Nullen', goal: 50, have: (r) => r.s.tactical },
   doublein: { name: 'Mit der Tür ins Haus', text: 'Beginne 10 Legs mit einem Double', goal: 10, have: (r) => r.s.named['DOUBLE IN!'] ?? 0 },
   street: { name: 'Straßenbauamt', text: 'Bilde 10-mal eine Straße', goal: 10, have: (r) => r.s.named['Straße!'] ?? 0 },
   bull10: { name: 'Matador', text: 'Checke 10-mal mit dem Bullseye', goal: 10, have: (r) => r.s.checks['Bullseye-Finish'] ?? 0 },
-  bulls: { name: 'Stierkämpfer', text: 'Checke 75, 100 oder 125 nur mit Bulls', goal: 1, have: (r) => [75, 100, 125].reduce((n, x) => n + (r.s.bulls[x] ?? 0), 0) },
+  bulls: { name: 'Stierkämpfer', text: 'Checke 75, 100 oder 125 nur mit Bulls', goal: 1, have: (r) => [75, 100, 125].reduce((n, x) => n + (r.s.bulls[x] ?? 0), 0), kind: 'medium' },
   bullrow: { name: 'Die ganze Herde', text: 'Checke 50, 75, 100, 125 und 150, jede davon nur mit Bulls', goal: 5, have: (r) => Object.keys(r.s.bulls).length, kind: 'hard' },
   bull150: { name: 'El Toro', text: 'Checke die 150 mit drei Bullseyes', goal: 1, have: (r) => r.s.bulls[150] ?? 0, kind: 'hard' },
   cola: { name: 'Mit Cola, bitte', text: 'Wirf 10 Snacks mit großer Cola', goal: 10, have: (r) => named(r, /^(?!Leere).*(Chips|Flips|Zwiebelringe) Cola/) },
@@ -96,9 +103,9 @@ export const TITLES: Record<string, TitleDef> = {
   saltbae: { name: 'Salzstreuer', text: 'Wirf 15 Snacks mit einer Prise Salz', goal: 15, have: (r) => named(r, /^(?!Nur ).*mit einer Prise Salz/) },
   xxl: { name: 'XXL-Menü', text: 'Wirf 5 große Portionen', goal: 5, have: (r) => named(r, /^Große /) },
   asia: { name: 'Asia-Snack', text: 'Wirf 3 Snack-Shanghais, etwa Chips Shanghai', goal: 3, have: (r) => named(r, /^(Chips|Flips|Zwiebelringe) Shanghai/) },
-  royal1: { name: 'Chips Royal', text: 'Wirf T20, T5 und T1 in einer Aufnahme', goal: 1, have: (r) => named(r, /^Chips Royal/), kind: 'hard' },
-  royal2: { name: 'Flips Royal', text: 'Wirf T19, T7 und T3 in einer Aufnahme', goal: 1, have: (r) => named(r, /^Flips Royal/), kind: 'hard' },
-  royal3: { name: 'Herr der Zwiebelringe', text: 'Wirf Zwiebelringe Royal: Bullseye mit T5 und T1 oder mit T7 und T3', goal: 1, have: (r) => named(r, /^Zwiebelringe Royal/), kind: 'hard' },
+  royal1: { name: 'Chips Royal', text: 'Wirf T20, T5 und T1 in einer Aufnahme', goal: 1, have: (r) => named(r, /^Chips Royal/), kind: 'medium' },
+  royal2: { name: 'Flips Royal', text: 'Wirf T19, T7 und T3 in einer Aufnahme', goal: 1, have: (r) => named(r, /^Flips Royal/), kind: 'medium' },
+  royal3: { name: 'Herr der Zwiebelringe', text: 'Wirf Zwiebelringe Royal: Bullseye mit T5 und T1 oder mit T7 und T3', goal: 1, have: (r) => named(r, /^Zwiebelringe Royal/), kind: 'medium' },
   // Gewidmet, aber jeder kann sie bekommen
   frank: { name: 'FRÄNKSETÄNK', text: 'Nimm das Casino aus: zwei Aufnahmen nur in der 7 im selben Leg', goal: 1, have: (r) => r.s.named['FRÄNKSETÄNK'] ?? 0, kind: 'special' },
   fabi: { name: 'Fabi, bist du es?', text: 'Wirf 10-mal 20, 5, 19 oder 5, 20, 19 zu Beginn eines Legs', goal: 10, have: (r) => r.s.named['Fabi, bist du es?'] ?? 0, kind: 'special' },
@@ -127,7 +134,7 @@ const MILESTONES: Record<string, MilestoneDef> = {
   high: { name: 'Finishes ab 100', steps: [5, 25, 100, 500], have: (r) => r.s.finishes[100] },
   wins: { name: 'Gewonnene Matches', steps: [100, 500, 1000, 2500], have: (r) => r.duels.hit },
   darts: { name: 'Geworfene Darts', steps: [1000, 10000, 50000, 100000], have: (r) => r.s.darts },
-  zero: { name: 'Triple 0', steps: [25, 100, 500, 1000], have: (r) => r.s.blank.scoring + r.s.blank.finish },
+  zero: { name: 'Triple 0', steps: [25, 100, 500, 1000], have: (r) => r.s.blank.scoring },
 };
 export interface Milestone {
   id: string;
@@ -174,7 +181,7 @@ export function awards(player: string, matches: Match[], tours: Tournament[], re
     if (won) modes.add(m.cfg.mode);
   }
   const trophies = tours.filter((t) => t.players.includes(player) && buildTournament(t, results(t)).champion === player).sort((a, b) => b.at - a.at);
-  const r: Career = { s: computeStats(mine, player, view), trophies, streak, modes, duels };
+  const r: Career = { s: computeStats(mine, player, view), trophies, streak, modes, duels, quits: matches.filter((m) => m.done && m.quit === player).length };
   const titles = Object.entries(TITLES).map(([id, { name, text, goal, have, kind }]): Title => {
     const n = have(r);
     return { id, name, text, goal, have: Math.min(n, goal), done: n >= goal, kind };
@@ -187,6 +194,6 @@ export function awards(player: string, matches: Match[], tours: Tournament[], re
       return { id, name, steps, have: n, stage: steps.filter((x) => n >= x).length };
     }),
     // Die besonders schweren ganz unten. Ohne sort, das hält in alten WebViews die Reihenfolge nicht
-    titles: ([undefined, 'special', 'hard'] as const).flatMap((kind) => titles.filter((t) => t.kind === kind)),
+    titles: ([undefined, 'medium', 'special', 'hard'] as const).flatMap((kind) => titles.filter((t) => t.kind === kind)),
   };
 }

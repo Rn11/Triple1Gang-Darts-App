@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ArrowDown, ArrowUp, GripVertical, Plus, X } from 'lucide-preact';
 import { CLASSES, CLASS_IDS, SKILLS, SKILL_IDS, skillsOf, type SkillId } from '../engine/dartpg-data';
-import { applyBull, firstOrder, newLeg, startFor } from '../engine/match';
+import { applyBull, firstOrder, newLeg, ragequit, startFor } from '../engine/match';
 import { DEFAULT_CONFIG, MODE_NAMES, OUT_NAMES, type Config, type Hero, type LegOrder, type Match, type Mode, type OutMode } from '../engine/types';
 import { TEST, activeProfiles, db, lastMatch, longBreak, profile, saveMatch, set, uid, useDb } from '../store';
 import { Avatar, Page, Seg, Sheet, Stepper, Toggle, swap } from './bits';
@@ -138,7 +138,9 @@ export function Bulls({ order, groups, title, onDone, onClose }: { order: string
 }
 
 export function startMatch(cfg: Config, order: string[], tour?: Match['tour'], bulls?: string[][], test?: boolean): string {
-  const m: Match = { id: test ? TEST : uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bulls)], ...(tour ? { tour } : {}) };
+  const last = tour || test || longBreak() ? undefined : lastMatch();
+  const quit = last && ragequit(last, order);
+  const m: Match = { id: test ? TEST : uid(), at: Date.now(), players: order, cfg, legs: [newLeg(cfg, order, bulls)], ...(tour ? { tour } : {}), ...(quit ? { quit } : {}) };
   saveMatch(m);
   return m.id;
 }
