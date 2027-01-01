@@ -4,13 +4,16 @@ import android.annotation.TargetApi;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.CalendarContract;
 import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.RenderProcessGoneDetail;
@@ -24,6 +27,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.window.OnBackInvokedDispatcher;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -57,6 +61,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (Build.VERSION.SDK_INT >= 35) keepClearOfBars();
         try {
             web = new WebView(this);
         } catch (RuntimeException e) {
@@ -84,7 +89,25 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Bridge(), "T1G");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         setContentView(web);
+        if (Build.VERSION.SDK_INT >= 36) listenForBack();
         if (state == null || web.restoreState(state) == null) web.loadUrl(START);
+    }
+
+    /** Ab Android 15 liegt die App immer hinter Leisten, Kameraloch und Tastatur. Der Rand hält sie wie bisher davon frei. */
+    @TargetApi(35)
+    private void keepClearOfBars() {
+        View content = findViewById(android.R.id.content);
+        content.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets i = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(i.left, i.top, i.right, i.bottom);
+            return WindowInsets.CONSUMED;
+        });
+    }
+
+    /** Ab Android 16 ruft das System onBackPressed nicht mehr auf. */
+    @TargetApi(36)
+    private void listenForBack() {
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::goBack);
     }
 
     private static int chromeVersion(String agent) {
@@ -153,6 +176,10 @@ public class MainActivity extends Activity {
             super.onBackPressed();
             return;
         }
+        goBack();
+    }
+
+    private void goBack() {
         web.evaluateJavascript("window.t1gBack ? window.t1gBack() : false", handled -> {
             if (!"true".equals(handled)) moveTaskToBack(true);
         });
