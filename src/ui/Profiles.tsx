@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks';
 import { ChartColumn, Pencil, Plus } from 'lucide-preact';
-import { activeProfiles, canMerge, db, doubles, isAdmin, mergeProfiles, ownProfile, remove, save, setDevice, uid, useDb, type Profile } from '../store';
+import { activeProfiles, canMerge, db, doubles, isAdmin, mergeProfiles, ownProfile, gamesOf, remove, save, set, setDevice, sortedProfiles, uid, useDb, type Profile, type Settings } from '../store';
 import { AdminAccess } from './Group';
 import { TitleName, awardsOf, titleOf, wonTitles } from './Player';
-import { Avatar, COLORS, Face, ICONS, Page, Sheet, Toggle, go, stamp } from './bits';
+import { Avatar, COLORS, Face, ICONS, Page, Seg, Sheet, Toggle, go, stamp } from './bits';
 
 async function shrink(file: File): Promise<string> {
   const img = await createImageBitmap(file);
@@ -143,18 +143,21 @@ const cups = (id: string) => {
 /** Zweite Zeile in der Liste: Titel, Matches und Trophäen */
 function About({ p }: { p: Profile }) {
   const title = titleOf(p.id);
-  return <small>{p.wish && 'Löschung beantragt, '}{p.guest && 'zählt nicht zur Statistik, '}{title && <><TitleName t={title} />, </>}{[`${db.matches.filter((m) => m.done && m.players.includes(p.id)).length} Matches`, cups(p.id)].filter(Boolean).join(', ')}</small>;
+  return <small>{p.wish && 'Löschung beantragt, '}{p.guest && 'zählt nicht zur Statistik, '}{title && <><TitleName t={title} />, </>}{[`${gamesOf(p.id)} ${gamesOf(p.id) === 1 ? 'Match' : 'Matches'}`, cups(p.id)].filter(Boolean).join(', ')}</small>;
 }
 
+const SORTS: [Settings['sort'], string][] = [['created', 'Erstellt'], ['name', 'Name'], ['games', 'Matches']];
+
 export function Profiles() {
-  useDb();
+  const { settings } = useDb();
   const [edit, setEdit] = useState<string>();
-  const list = activeProfiles();
+  const list = sortedProfiles();
   return (
     <Page title="Spielerprofile" foot={<button class="primary" onClick={() => setEdit('')}><Plus size={20} />Neuer Spieler</button>}>
       {!list.length && <p class="empty">Noch keine Spieler. Lege für jeden aus der Gang ein Profil an, dann werden Statistiken mitgeschrieben.</p>}
       {db.group && isAdmin() && list.filter((p) => p.wish).map((p) => <Wish key={p.id} p={p} />)}
       {doubles().map((d) => <Double key={d[0].id} list={d} />)}
+      {list.length > 1 && <div class="labelled"><span>Sortieren nach</span><Seg label="Sortieren nach" value={settings.sort} options={SORTS} onChange={(sort) => set({ sort })} /></div>}
       <ul class="rows">
         {list.map((p) => (
           <li key={p.id}><button onClick={() => go('player-' + p.id)}><Avatar id={p.id} size={48} /><span>{p.name}<About p={p} /></span></button>
